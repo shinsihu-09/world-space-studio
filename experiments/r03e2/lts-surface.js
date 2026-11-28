@@ -1,5 +1,5 @@
 // R03E2-A: isolated nonlinear surface-water graph experiment.
-// Fixed terrain, scalar Manning roughness, externally forced rain only.
+// Fixed terrain, scalar Manning roughness, externally forced rain; optional two-pool hydrology.
 // NOT the coupled native solver; does not write state, CP36, or public assets.
 import {validateSimulationGrid} from '../../preview/engine/simulation-grid.js';
 import {compensatedSum} from '../../preview/engine/simulation-state.js';
@@ -10,7 +10,7 @@ const check=(v,c)=>{if(!v)throw Error('LTS_SURFACE_'+c);};
 const nonnegative=x=>Number.isFinite(x)&&x>=0;
 const tolerance=(...xs)=>1e-8+1e-12*Math.max(1,...xs.map(Math.abs));
 const MARGIN=1-64*Number.EPSILON;
-export function solveSurfaceTrial(grid,{initial,bed,rainRate,period,manningN=.035,safety=.25,slopeFloor=1e-8,quantum=15}){
+export function solveSurfaceTrial(grid,{initial,bed,rainRate,period,manningN=.035,safety=.25,slopeFloor=1e-8,quantum=15,soil=null}){
   validateSimulationGrid(grid);
   const n=grid.cellCount,m=grid.edgeCount;
   for(const [v,key,pred] of [[initial,'INITIAL',nonnegative],[bed,'BED',Number.isFinite],[rainRate,'RAIN',nonnegative]])
@@ -19,6 +19,12 @@ export function solveSurfaceTrial(grid,{initial,bed,rainRate,period,manningN=.03
   const ticks=60/quantum;
   check((period instanceof Uint8Array||period instanceof Float64Array)&&period.length===n&&period.every(x=>Number.isFinite(x)&&x>=quantum&&x<=60&&Number.isInteger(x/quantum)&&ticks%(x/quantum)===0),'PERIOD');
   check(Number.isFinite(manningN)&&manningN>=.005&&manningN<=1&&Number.isFinite(safety)&&safety>0&&safety<=.5&&Number.isFinite(slopeFloor)&&slopeFloor>=1e-12&&slopeFloor<=1e-3,'CONFIG');
+  if(soil!==null){
+    check(soil&&Object.keys(soil).sort().join('|')==='capacity|evaporationRate|infiltrationRate|initial','SOIL_SCHEMA');
+    for(const k of ['capacity','evaporationRate','infiltrationRate','initial'])check(soil[k] instanceof Float64Array&&soil[k].length===n&&soil[k].every(nonnegative),'SOIL_'+k);
+    for(let i=0;i<n;i++)check(soil.initial[i]<=soil.capacity[i],'SOIL_CAPACITY');
+  }
+  const soilWater=soil===null?null:soil.initial.slice(),infiltrated=new Float64Array(n),surfaceEvap=new Float64Array(n),soilEvap=new Float64Array(n);
   const water=initial.slice(),rain=new Float64Array(n),head=new Float64Array(n),fw=new Float64Array(m),rv=new Float64Array(m);
   const demand=new Float64Array(n),conductance=new Float64Array(n),ratio=new Float64Array(n),out=new Float64Array(n),incoming=new Float64Array(n);
   const q=new Float64Array(m),cadence=new Float64Array(m),groups=new Map();
@@ -34,6 +40,17 @@ export function solveSurfaceTrial(grid,{initial,bed,rainRate,period,manningN=.03
     demand.fill(0);conductance.fill(0);out.fill(0);incoming.fill(0);
     for(let i=0;i<n;i++){
       const v=rainRate[i]*grid.areas[i]*quantum;rain[i]+=v;water[i]+=v;
+      if(soil!==null){
+        // Same source ordering as native hydrology: rain, surface evaporation,
+        // soil evaporation, then infiltration. Rates are m/s and capacity m3.
+        const demand=soil.evaporationRate[i]*grid.areas[i]*quantum,inf=soil.infiltrationRate[i]*grid.areas[i]*quantum;
+        check(nonnegative(demand)&&nonnegative(inf),'SOIL_RATE');
+        const se=Math.min(water[i],demand),te=Math.min(soilWater[i],demand-se);
+        water[i]-=se;soilWater[i]-=te;surfaceEvap[i]+=se;soilEvap[i]+=te;
+        const moved=Math.min(water[i],inf,soil.capacity[i]-soilWater[i]);
+        check(nonnegative(moved),'INFILTRATION');water[i]-=moved;soilWater[i]+=moved;infiltrated[i]+=moved;
+        check(nonnegative(soilWater[i])&&soilWater[i]<=soil.capacity[i],'SOIL_CAPACITY');
+      }
       head[i]=bed[i]+water[i]/grid.areas[i];check(nonnegative(water[i])&&Number.isFinite(head[i]),'SOURCE');
     }
     const edges=[];for(const [every,group] of schedule)if(tick%every===0)for(const e of group)edges.push(e);
@@ -70,16 +87,27 @@ export function solveSurfaceTrial(grid,{initial,bed,rainRate,period,manningN=.03
     const a=grid.edgeCells[2*e],b=grid.edgeCells[2*e+1],v=fw[e]-rv[e],g=fw[e]+rv[e];
     net[a]-=v;net[b]+=v;gross[a]+=g;gross[b]+=g;
   }
-  let maxLocalResidualM3=0,maxLocalToleranceRatio=0;
+  let maxLocalResidualM3=0,maxLocalToleranceRatio=0,maxSoilResidualM3=0;
   for(let i=0;i<n;i++){
-    const res=water[i]-compensatedSum([initial[i],rain[i],net[i]]),t=tolerance(initial[i],water[i],rain[i],gross[i]);
+    const res=water[i]-compensatedSum([initial[i],rain[i],net[i],-surfaceEvap[i],-infiltrated[i]]),t=tolerance(initial[i],water[i],rain[i],gross[i],surfaceEvap[i],infiltrated[i]);
+    if(soil!==null){
+      const sres=soilWater[i]-compensatedSum([soil.initial[i],infiltrated[i],-soilEvap[i]]),st=tolerance(soil.initial[i],soilWater[i],infiltrated[i],soilEvap[i]);
+      check(Math.abs(sres)<=st,'SOIL_BALANCE');
+      check(surfaceEvap[i]+soilEvap[i]<=soil.evaporationRate[i]*grid.areas[i]*60+tolerance(surfaceEvap[i],soilEvap[i]),'EVAP_BOUND');
+      check(infiltrated[i]<=soil.infiltrationRate[i]*grid.areas[i]*60+tolerance(infiltrated[i]),'INFILTRATION_BOUND');
+      maxSoilResidualM3=Math.max(maxSoilResidualM3,Math.abs(sres));maxLocalToleranceRatio=Math.max(maxLocalToleranceRatio,Math.abs(sres)/st);
+    }
     check(Math.abs(res)<=t&&Math.abs(rain[i]-rainRate[i]*grid.areas[i]*60)<=tolerance(rain[i]),'CELL_BALANCE');
     maxLocalResidualM3=Math.max(maxLocalResidualM3,Math.abs(res));maxLocalToleranceRatio=Math.max(maxLocalToleranceRatio,Math.abs(res)/t);
   }
-  const start=compensatedSum(initial),end=compensatedSum(water),rainM3=compensatedSum(rain),residualM3=end-compensatedSum([start,rainM3]);
-  check(Math.abs(residualM3)<=tolerance(start,end,rainM3),'GLOBAL_BALANCE');
+  const start=compensatedSum(initial),end=compensatedSum(water),rainM3=compensatedSum(rain),surfaceEvapM3=compensatedSum(surfaceEvap),soilEvapM3=compensatedSum(soilEvap),infiltrationM3=compensatedSum(infiltrated);
+  const soilStart=soil===null?0:compensatedSum(soil.initial),soilEnd=soil===null?0:compensatedSum(soilWater);
+  const surfaceResidualM3=end-compensatedSum([start,rainM3,-surfaceEvapM3,-infiltrationM3]),soilResidualM3=soilEnd-compensatedSum([soilStart,infiltrationM3,-soilEvapM3]);
+  const residualM3=compensatedSum([end,soilEnd])-compensatedSum([start,soilStart,rainM3,-surfaceEvapM3,-soilEvapM3]);
+  check(Math.abs(surfaceResidualM3)<=tolerance(start,end,rainM3,infiltrationM3,surfaceEvapM3)&&Math.abs(soilResidualM3)<=tolerance(soilStart,soilEnd,infiltrationM3,soilEvapM3),'POOL_BALANCE');
+  check(Math.abs(residualM3)<=tolerance(start,end,soilStart,soilEnd,rainM3,surfaceEvapM3,soilEvapM3),'GLOBAL_BALANCE');
   check(events===schedule.reduce((s,[every,edges])=>s+ticks/every*edges.length,0),'EVENT_COVERAGE');
-  return {water,forward:fw,reverse:rv,summary:{seconds:60,quantum,cells:n,edges:m,mixedEdges,events,active,limited,rainM3,residualM3,maxLocalResidualM3,maxLocalToleranceRatio}};
+  return {water,soilWater,forward:fw,reverse:rv,postings:{rain,infiltrated,surfaceEvap,soilEvap},summary:{seconds:60,quantum,cells:n,edges:m,mixedEdges,events,active,limited,rainM3,residualM3,maxLocalResidualM3,maxLocalToleranceRatio,...(soil===null?{}:{surfaceStartM3:start,surfaceEndM3:end,soilStartM3:soilStart,soilEndM3:soilEnd,infiltrationM3,surfaceEvapM3,soilEvapM3,surfaceResidualM3,soilResidualM3,maxSoilResidualM3})}};
 }
 export function earthSurfaceInput(state){
   const g=state.grid,n=g.cellCount,f=state.fields,start=state.clock.ticks,end=start+60000000n;
