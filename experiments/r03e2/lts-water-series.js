@@ -1,6 +1,6 @@
 // R03E2-C2: bounded sequential two-pool shadow experiment. No production writes.
 // Prescribed evaporation is a sensitivity assumption, not observed latent heat.
-import {solveSurfaceTrial} from './lts-surface.js';
+import {solveSurfaceTrial,DEFAULT_SURFACE_OPTIMIZED} from './lts-surface.js';
 import {earthSoilInput} from './lts-soil.js';
 import {depthError} from './lts-convergence.js';
 import {compensatedSum} from '../../preview/engine/simulation-state.js';
@@ -13,7 +13,7 @@ const tolerance=(...v)=>1e-8+1e-12*Math.max(1,...v.map(Math.abs));
 const MAX_INTERVALS=60;
 const STEP=60000000n;
 const sum=compensatedSum;
-export function runWaterSeries(grid,input,forcing,{optimized=true}={}){
+export function runWaterSeries(grid,input,forcing,{optimized=DEFAULT_SURFACE_OPTIMIZED}={}){
   check(typeof optimized==='boolean','OPTIMIZATION_MODE');
   validateSimulationGrid(grid);
   check(input.soil&&Array.isArray(forcing)&&forcing.length>0&&forcing.length<=MAX_INTERVALS,'INTERVALS');

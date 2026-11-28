@@ -10,7 +10,9 @@ const check=(v,c)=>{if(!v)throw Error('LTS_SURFACE_'+c);};
 const nonnegative=x=>Number.isFinite(x)&&x>=0;
 const tolerance=(...xs)=>1e-8+1e-12*Math.max(1,...xs.map(Math.abs));
 const MARGIN=1-64*Number.EPSILON;
-export function solveSurfaceTrial(grid,{initial,bed,rainRate,period,manningN=.035,safety=.25,slopeFloor=1e-8,quantum=15,soil=null},{optimized=true}={}){
+// R03E3-B benchmark: caching candidate was slower on the measured runner.
+export const DEFAULT_SURFACE_OPTIMIZED=false;
+export function solveSurfaceTrial(grid,{initial,bed,rainRate,period,manningN=.035,safety=.25,slopeFloor=1e-8,quantum=15,soil=null},{optimized=DEFAULT_SURFACE_OPTIMIZED}={}){
   check(typeof optimized==='boolean','OPTIMIZATION_MODE');
   validateSimulationGrid(grid);
   const n=grid.cellCount,m=grid.edgeCount;
