@@ -7,15 +7,18 @@ import {createEarth,stepEarth} from '../preview/earth-model.js';
 import {encodeEarth} from '../preview/earth-persistence.js';
 
 function fixture(){
- const g=createSimulationGrid({level:1,radius:1000}),n=g.cellCount;
+ // Smallest radius supported by validateWorldConfig; no production contract change.
+ const g=createSimulationGrid({level:1,radius:100_000}),n=g.cellCount;
  return {g,input:{initial:new Float64Array(n),bed:new Float64Array(n),rainRate:new Float64Array(n),period:new Uint8Array(n).fill(60)}};
 }
 test('lake at rest remains at rest on mixed clocks',()=>{
  const {g,input}=fixture();input.period[0]=30;
- for(let i=0;i<g.cellCount;i++){input.bed[i]=i%3;input.initial[i]=(4-input.bed[i])*g.areas[i];}
+ // Nonflat lake, with binary-exact 2/4 m depths to test true zero head gradient.
+ for(let i=0;i<g.cellCount;i++){input.bed[i]=2*(i%2);input.initial[i]=(4-input.bed[i])*g.areas[i];}
  const r=solveSurfaceTrial(g,input);
- assert.ok(r.summary.mixedEdges>0);assert.ok(r.summary.active===0||r.forward.every(v=>v<1e-6)&&r.reverse.every(v=>v<1e-6));
- for(let i=0;i<g.cellCount;i++)assert.ok(Math.abs(r.water[i]-input.initial[i])<1e-6);
+ assert.ok(r.summary.mixedEdges>0);assert.equal(r.summary.active,0);
+ assert.ok(r.forward.every(v=>v===0)&&r.reverse.every(v=>v===0));
+ assert.deepEqual(r.water,input.initial);
 });
 test('nonlinear wet/dry flow conserves mass and obeys downhill head and budget',()=>{
  const {g,input}=fixture();const a=g.edgeCells[0],b=g.edgeCells[1];
