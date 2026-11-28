@@ -6,7 +6,8 @@ url=os.environ.get('PREVIEW_URL','http://127.0.0.1:8000')
 with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     browser=p.chromium.launch(headless=True,executable_path=os.environ.get("CHROMIUM_EXECUTABLE") or None)
     try:
-        page=browser.new_page(accept_downloads=True,viewport={'width':820,'height':1180})
+        context=browser.new_context(accept_downloads=True,viewport={'width':820,'height':1180})
+        page=context.new_page()
         errors=[]
         page.on('pageerror',lambda error: errors.append(str(error)))
         response=page.goto(url,wait_until='domcontentloaded',timeout=20000)
@@ -24,10 +25,55 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         dest=Path(tmp)/'cp36.json'; d.value.save_as(dest)
         cp=json.loads(dest.read_text()); assert cp['version']==36
         expect(page.locator('#status')).to_have_text('내보내기 완료')
+        expect(page.locator('#storage')).to_have_text('기기에 자동 저장됨')
+        page.reload(wait_until='domcontentloaded')
+        expect(page.locator('#time')).to_have_text('60초',timeout=30000)
+        expect(page.locator('#storage')).to_have_text('기기 저장본 복원됨')
+        # Create another accepted generation and then restore a valid imported file.
+        page.locator('#step').click()
+        expect(page.locator('#time')).to_have_text('120초',timeout=30000)
+        page.locator('#file').set_input_files(str(dest))
+        expect(page.locator('#time')).to_have_text('60초',timeout=30000)
+        bad=Path(tmp)/'bad.json'; bad.write_text('{bad')
+        page.locator('#file').set_input_files(str(bad))
+        expect(page.locator('#load')).to_be_enabled(timeout=30000)
+        expect(page.locator('#time')).to_have_text('60초')
+        expect(page.locator('#status')).not_to_have_text('계산 완료')
+        # Concurrent tab cannot overwrite a generation committed by another tab.
+        stale=context.new_page(); stale.goto(url,wait_until='domcontentloaded')
+        expect(stale.locator('#time')).to_have_text('60초',timeout=30000)
+        page.locator('#step').click(); expect(page.locator('#time')).to_have_text('120초',timeout=30000)
+        stale.locator('#rain').fill('30'); stale.locator('#step').click(); expect(stale.locator('#time')).to_have_text('120초',timeout=30000)
+        expect(stale.locator('#storage')).to_contain_text('다른 탭')
+        stale.close()
+        # Force failure after a put request: a real IDB transaction must roll back.
+        assert page.evaluate("""async () => {
+          const p=await import(new URL('persistence.js',location.href));
+          const before=await p.readRecord();const orig=IDBObjectStore.prototype.put;
+          IDBObjectStore.prototype.put=function(...args){orig.apply(this,args);throw Error('injected failure after put');};
+          let rejected=false;try{await p.commitRecord(before.token,before.previous,before.current);}catch{rejected=true;}finally{IDBObjectStore.prototype.put=orig;}
+          return rejected&&JSON.stringify(await p.readRecord())===JSON.stringify(before);
+        }""")
+        # Corrupt current record in this test-only browser context, keep previous.
+        page.evaluate("""() => new Promise((resolve,reject)=>{
+          const q=indexedDB.open('world-space-studio:pages-preview:v1',1);
+          q.onerror=()=>reject(q.error);q.onsuccess=()=>{const db=q.result,tx=db.transaction('worlds','readwrite'),s=tx.objectStore('worlds'),g=s.get('accepted');
+          g.onsuccess=()=>{const v=g.result;v.current='broken';s.put(v,'accepted');};tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>{db.close();reject(tx.error);};};})""")
+        page.reload(wait_until='domcontentloaded')
+        expect(page.locator('#time')).to_have_text('60초',timeout=30000)
+        expect(page.locator('#storage')).to_have_text('이전 정상 저장본 복원됨')
         page.locator('#level').select_option('2'); page.locator('#reset').click()
         expect(page.locator('#cells')).to_have_text('96',timeout=30000)
         expect(page.locator('#time')).to_have_text('0초')
+        # Both generations corrupt: boot a volatile preview and do not overwrite the damaged record.
+        page.evaluate("""() => new Promise((resolve,reject)=>{
+          const q=indexedDB.open('world-space-studio:pages-preview:v1',1);
+          q.onerror=()=>reject(q.error);q.onsuccess=()=>{const db=q.result,tx=db.transaction('worlds','readwrite'),s=tx.objectStore('worlds'),g=s.get('accepted');g.onsuccess=()=>{const v=g.result;v.current='bad-current';v.previous='bad-previous';s.put(v,'accepted');};tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>{db.close();reject(tx.error);};};})""")
+        page.reload(wait_until='domcontentloaded'); expect(page.locator('#storage')).to_contain_text('기기 저장소 복원 실패',timeout=30000)
+        page.locator('#step').click(); expect(page.locator('#time')).to_have_text('60초',timeout=30000)
+        expect(page.locator('#storage')).to_contain_text('비활성화')
+        assert page.evaluate("""async () => {const p=await import(new URL('persistence.js',location.href));const r=await p.readRecord();return r.current==='bad-current'&&r.previous==='bad-previous';}""")
         assert not errors,errors
-        print('PASS: Chromium UI, module Worker, calculation, conservation display, canvas, CP36 export, reset')
+        print('PASS: Chromium UI, module Worker, calculation, conservation display, canvas, CP36 export/import, persistence, corrupt-current fallback, stale-tab conflict, reset')
     finally:
         browser.close()
