@@ -140,3 +140,17 @@ export function inspectGlobalClimateForcing(state, { cellIndex = 0 } = {}) {
     stencilEntries: context.stencilEntries, stencilTypedBytes: context.stencilTypedBytes, nativeSeriesValueCount: context.nativeSeriesValueCount,
     nativeSeriesNumericBytes: context.nativeSeriesNumericBytes, nativeSeriesStorage: context.nativeSeriesStorage, modelCellTimeRateBanks: 0, samplesPerAxis: 4 });
 }
+/** EXPERIMENT ONLY: alternate mapping context. No default mapping is changed. */
+export function prepareExperimentalConservativeContext(grid,input,startTicks,endTicks,rows) {
+  validateGlobalRainfallInputMetadata(input); validateSimulationGrid(grid); validateGlobalClimateRange(startTicks,endTicks);
+  if(grid.radius!==input.mapping.radiusM||grid.cellCount*16>GLOBAL_CLIMATE_MAX_STENCIL_ENTRIES) throw new RangeError('EXPERIMENT_GRID');
+  if(!Array.isArray(rows)||rows.length!==5||rows.some(row=>!Array.isArray(row)||row.length!==grid.cellCount||row.some(x=>!Number.isFinite(x)||x<0))) throw new RangeError('EXPERIMENT_RATES');
+  const rates=rows.map(row=>Float64Array.from(row,x=>x/1000));
+  const checkedDay=t=>{if(t<startTicks||t>=endTicks)throw new RangeError('EXPERIMENT_INTERVAL');return dayAt(t);};
+  const context=Object.freeze({areaByCell:grid.areas,spatiallyDistributed:true,processId:'forcing.experimental-conservative-r2-v1',
+    rateByCellAt(t,i){if(!Number.isInteger(i)||i<0||i>=grid.cellCount)throw new RangeError('EXPERIMENT_CELL');return rates[checkedDay(t)][i];},
+    nextBoundary(t){validateGlobalClimateRange(t,t);if(t<startTicks||t>endTicks)throw new RangeError('EXPERIMENT_INTERVAL');return t===GLOBAL_CLIMATE_END_TICKS?t:(t/GLOBAL_CLIMATE_DAY_TICKS+1n)*GLOBAL_CLIMATE_DAY_TICKS;},
+    isZeroRange(a,b){validateGlobalClimateRange(a,b);if(a<startTicks||b>endTicks)throw new RangeError('EXPERIMENT_INTERVAL');if(a===b)return true;for(let d=Number(a/GLOBAL_CLIMATE_DAY_TICKS);BigInt(d)*GLOBAL_CLIMATE_DAY_TICKS<b;d++)if(rates[d].some(x=>x!==0))return false;return true;}
+  });
+  contexts.set(context,{grid,input,startTicks,endTicks});return context;
+}
