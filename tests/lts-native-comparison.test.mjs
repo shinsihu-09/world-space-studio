@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {compareNativeWaterInterval} from '../experiments/r03e2/lts-native-comparison.js';
+import {publicEarthInputs} from '../preview/earth-public-inputs.js';
+import {createEarth,stepEarth} from '../preview/earth-model.js';
+import {encodeEarth} from '../preview/earth-persistence.js';
+test('same initial Earth: actual native transition and isolated candidate are compared without replacing CP36',async()=>{
+ const files=await publicEarthInputs(),s=stepEarth(await createEarth(new Map(files.map(f=>[f.name,new Uint8Array(f.bytes)]))));
+ const before=await encodeEarth(s),r=compareNativeWaterInterval(s);
+ console.log('R03F3A_NATIVE',JSON.stringify(r));
+ assert.equal(r.cells,49152);assert.equal(r.edges,99406);
+ assert.equal(r.startTicks,'60000000');assert.equal(r.endTicks,'120000000');
+ assert.equal(r.candidateAccepted,true);assert.equal(r.productionApproved,false);
+ assert.ok(r.reasons.includes('NATIVE_COUPLING_NOT_REPRODUCED'));
+ assert.ok(r.reasons.includes('NATIVE_ADAPTIVE_TIMESTEP_NOT_REPRODUCED'));
+ assert.ok(r.candidate.maxLocalToleranceRatio<=1);
+ for(const k of ['surface','soil'])assert.ok(Number.isFinite(r.errors[k].maxDepthM));
+ for(const k of ['rain','evaporation','forward','reverse'])assert.ok(Number.isFinite(r.errors[k].absoluteL1));
+ assert.ok(Math.abs(r.candidate.rainM3-r.native.rainM3)<=1e-5);
+ assert.equal(await encodeEarth(s),before);
+});
