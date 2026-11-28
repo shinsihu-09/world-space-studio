@@ -1,6 +1,9 @@
 {
   "calculate.js": "974c87471c965cd063540d9a3b500298cba6f1cf4e43b602165a3f0bd39137bd",
   "earth-model.js": "0e99530198816db9a1374821d6cf2b36026c5e949796096f22d9a41925acf0af",
+  "earth-ui.js": "54c23bfc84de1aa21492bfe4ee14d9728a05c782f20c65f9e02e61e1d1041bcb",
+  "earth-worker.js": "93d96a9dd5b49640847b63bdda8fcb0e06f7ac210a71d5044a6475997ea53391",
+  "earth.html": "1b1677534d74e8697409f9cc6f064d5f18dbea2028d8277fa73535da02954036",
   "engine/checkpoint-grid-geometry.js": "75af7aa1a76a4cdcb09b27cf3ee540cbe2c88d5a49b0e3334447d37814d59645",
   "engine/common-input-contract.js": "408c52c4677c72f0863a02d670972127cb26a40c8ab276f15e93f46b70fe354b",
   "engine/composite-input-contract.js": "2e618705436692a8411d51482bd16ec1772b3573be9f98a4695658e83a07aa44",
@@ -61,9 +64,9 @@
   "engine/vegetation.js": "c1a2b89ad6324c3f2d3976f66814445e153367dfcccdcb08db043d4c91e434e3",
   "engine/week-climate-contract.js": "40eec8c7083e75e5b1b047daecbf3ae3b0665baa18d0f6efa5c7a7c6a23acbad",
   "engine/world-core.js": "b0637de9fb016052a497fea6c824e2fb9c671af9b5eed7c8bf4c00f51a14ba33",
-  "index.html": "1300df346a61e789d4e6194f1e491abf6bdda6e350dc0169508fea799783ed7c",
+  "index.html": "89c0c0d56e7f6eae81f44bfe4712715ccca58c3586466863cb03357033f132e0",
   "model.js": "a2e60721cb0e91af95341be7c2ecfba8b9f6e22182c114415669faade0bddb98",
   "persistence.js": "bac2ab5b4e8a07b1f76121ce8dc68e42ccdba8b2a8f7bbf3f0954c21c644dea9",
-  "style.css": "477cbdcd5c3caf2cd6249344e963386f37b80d2a55e983f52a00ca4e3a93c1d9",
+  "style.css": "f0c9d6d1521b97ed60aa48982589319572aedeb0708a07f42482f8fc0fda73c4",
   "ui.js": "a0209c0cd30d09a18dccf7cf5bda62fcdb3f6b6c64c03ae7a5be8ddd93088a4f"
 }
