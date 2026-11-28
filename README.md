@@ -15,3 +15,17 @@ python -m http.server 8000 --directory public-build
 Open http://localhost:8000. Start a synthetic world, advance the native water/erosion model in 60-second increments, view the six cube faces, and export CP36. Export only; importing account checkpoints is deliberately unsupported. The worker isolates computation from the UI. The preview does not represent measured Earth terrain or a calibrated prediction.
 
 For Cloudflare Workers, the included `wrangler.json` binds only the generated `public-build` directory and routes requests to the gateway first. After authenticating with your own Cloudflare account, run `npm run build` and `npx wrangler deploy` for a separate preview service. Do not deploy the old account API, old `dist` directory or private backups. No live Cloudflare deployment has been performed by this repository setup. No general open-source license is granted by this README.
+
+## Automated verification and Cloudflare connection
+
+Run `npm test && npm run build && node standalone/http-smoke.mjs` (Node 22.16.0). The local adapter serves only the checked assets through the preview gateway; it does not emulate all Cloudflare routing or prove live deployment. The GitHub workflow additionally exercises the browser Worker, canvas and CP36 export with Chromium.
+
+For a separate Cloudflare Workers preview, open Workers & Pages → Create application → GitHub, select `shinsihu-09/world-space-studio` and configure:
+
+- Worker name: `world-space-studio-preview` (matches `wrangler.json`)
+- Production branch: `main`; root directory: repository root
+- Build command: `npm test && npm run build && node standalone/http-smoke.mjs`
+- Deploy command: `npx wrangler deploy`
+- Build variable: `NODE_VERSION=22.16.0`
+
+No account API secrets or private data are required. Verify the actual assigned `workers.dev` URL before replacing any existing site. This preview uses synthetic terrain and is not an account migration. A Cloudflare account owner must authorize the Git integration; do not paste an API token into a public repository or conversation.
