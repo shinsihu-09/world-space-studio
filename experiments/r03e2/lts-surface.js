@@ -18,7 +18,8 @@ export function solveSurfaceTrial(grid,{initial,bed,rainRate,period,manningN=.03
   const n=grid.cellCount,m=grid.edgeCount;
   for(const [v,key,pred] of [[initial,'INITIAL',nonnegative],[bed,'BED',Number.isFinite],[rainRate,'RAIN',nonnegative]])
     check(v instanceof Float64Array&&v.length===n&&v.every(pred),key);
-  check([15,7.5,3.75,1.875].includes(quantum),'QUANTUM');
+  // R03F2-B: exact dyadic subdivision, bounded to 1024 ticks per minute.
+  check([15,7.5,3.75,1.875,.9375,.46875,.234375,.1171875,.05859375].includes(quantum),'QUANTUM');
   const ticks=60/quantum;
   check((period instanceof Uint8Array||period instanceof Float64Array)&&period.length===n&&period.every(x=>Number.isFinite(x)&&x>=quantum&&x<=60&&Number.isInteger(x/quantum)&&ticks%(x/quantum)===0),'PERIOD');
   check(Number.isFinite(manningN)&&manningN>=.005&&manningN<=1&&Number.isFinite(safety)&&safety>0&&safety<=.5&&Number.isFinite(slopeFloor)&&slopeFloor>=1e-12&&slopeFloor<=1e-3,'CONFIG');
