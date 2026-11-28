@@ -22,10 +22,14 @@ test('midpoint fails closed on unstable extreme gradient without mutating inputs
  const before=input.initial.slice(),r=solveMidpointTrial(g,input);
  assert.equal(r.accepted,false);assert.equal(r.result,null);assert.match(r.reason,/STABILITY/);assert.deepEqual(input.initial,before);
 });
-test('actual Earth midpoint vs Euler at equal edge-work, with finer midpoint reference and unchanged CP36',async()=>{
+test('actual Earth original midpoint rejection and SSPRK2 vs Euler at equal edge-work, unchanged CP36',async()=>{
  const files=await publicEarthInputs(),s=stepEarth(await createEarth(new Map(files.map(f=>[f.name,new Uint8Array(f.bytes)]))));
- const before=await encodeEarth(s),r=compareMidpointRefinement(s.grid,earthSoilInput(s));
- console.log('R03F3B3_MIDPOINT',JSON.stringify(r));
+ const before=await encodeEarth(s),input=earthSoilInput(s),original=compareMidpointRefinement(s.grid,input);
+ console.log('R03F3B3_MIDPOINT_REJECTION',JSON.stringify(original));
+ assert.equal(original.accepted,false);assert.equal(original.reason,'CORRECTOR_STABILITY');assert.equal(original.productionApproved,false);
+ assert.ok(original.stability.donorExceeded||original.stability.conductanceExceeded);
+ const r=compareMidpointRefinement(s.grid,input,{scheme:'ssprk2'});
+ console.log('R03F3B3_SSPRK2',JSON.stringify(r));
  const screen=assessMidpointReport(r);console.log('R03F3B4_SCREEN',JSON.stringify(screen));
  assert.equal(screen.productionApproved,false);
  assert.equal(r.accepted,true);assert.equal(r.productionApproved,false);assert.equal(r.rows.length,3);
@@ -35,4 +39,11 @@ test('actual Earth midpoint vs Euler at equal edge-work, with finer midpoint ref
    for(const k of ['forward','reverse'])assert.ok(Number.isFinite(row.midpointError[k].relativeL1)&&Number.isFinite(row.eulerError[k].relativeL1));
  }
  assert.equal(await encodeEarth(s),before);
+});
+
+test('SSPRK2 can transport across a wet/dry front without spending unreceived water',()=>{
+ const {g,input}=fixture();input.initial.fill(0);input.initial[0]=g.areas[0]*2;
+ const before=input.initial.slice(),r=solveMidpointTrial(g,input,{scheme:'ssprk2'});
+ assert.equal(r.accepted,true);assert.equal(r.scheme,'ssprk2');assert.ok(r.result.water.every(v=>v>=0));assert.ok(r.result.water.some((v,i)=>i!==0&&v>0));assert.ok(r.result.summary.maxLocalToleranceRatio<=1);
+ assert.deepEqual(input.initial,before);assert.equal(r.productionApproved,false);
 });
