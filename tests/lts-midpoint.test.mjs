@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createSimulationGrid} from '../preview/engine/simulation-grid.js';
+import {solveMidpointTrial,compareMidpointRefinement} from '../experiments/r03e2/lts-midpoint.js';
+import {earthSoilInput} from '../experiments/r03e2/lts-soil.js';
+import {publicEarthInputs} from '../preview/earth-public-inputs.js';
+import {createEarth,stepEarth} from '../preview/earth-model.js';
+import {encodeEarth} from '../preview/earth-persistence.js';
+function fixture(){
+ const g=createSimulationGrid({level:2,radius:100_000}),n=g.cellCount,z=()=>new Float64Array(n);
+ return {g,input:{initial:Float64Array.from(g.areas,a=>2*a),bed:z(),rainRate:z(),soil:{initial:z(),capacity:Float64Array.from(g.areas,a=>a/1024),infiltrationRate:z(),evaporationRate:z()}}};
+}
+test('midpoint preserves stationary lake exactly and rejects budget before work',()=>{
+ const {g,input}=fixture(),r=solveMidpointTrial(g,input);
+ assert.equal(r.accepted,true);assert.deepEqual(r.result.water,input.initial);assert.ok(r.result.forward.every(v=>v===0)&&r.result.reverse.every(v=>v===0));
+ assert.equal(r.edgeEvaluations,2*g.edgeCount*4);assert.equal(r.productionApproved,false);
+ const denied=solveMidpointTrial(g,input,{maxEdgeEvaluations:1});assert.equal(denied.result,null);assert.equal(denied.edgeEvaluations,0);
+});
+test('midpoint fails closed on unstable extreme gradient without mutating inputs',()=>{
+ const {g,input}=fixture();input.manningN=.005;input.initial=Float64Array.from(g.areas,(a,i)=>a*(i%2?512:2048));
+ const before=input.initial.slice(),r=solveMidpointTrial(g,input);
+ assert.equal(r.accepted,false);assert.equal(r.result,null);assert.match(r.reason,/STABILITY/);assert.deepEqual(input.initial,before);
+});
+test('actual Earth midpoint vs Euler at equal edge-work, with finer midpoint reference and unchanged CP36',async()=>{
+ const files=await publicEarthInputs(),s=stepEarth(await createEarth(new Map(files.map(f=>[f.name,new Uint8Array(f.bytes)]))));
+ const before=await encodeEarth(s),r=compareMidpointRefinement(s.grid,earthSoilInput(s));
+ console.log('R03F3B3_MIDPOINT',JSON.stringify(r));
+ assert.equal(r.accepted,true);assert.equal(r.productionApproved,false);assert.equal(r.rows.length,3);
+ assert.equal(r.referenceQuantum,1.875);
+ for(const row of r.rows){
+   assert.equal(row.edgeEvaluations,row.euler.events);assert.ok(row.midpoint.maxLocalToleranceRatio<=1);
+   for(const k of ['forward','reverse'])assert.ok(Number.isFinite(row.midpointError[k].relativeL1)&&Number.isFinite(row.eulerError[k].relativeL1));
+ }
+ assert.equal(await encodeEarth(s),before);
+});
