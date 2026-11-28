@@ -1,3 +1,4 @@
+import {observeEarth} from './earth-observe.js';
 import {EARTH_INPUTS,createEarth,stepEarth} from './earth-model.js';
 import {getSimulationDiagnostics,validateSimulationState} from './engine/simulation-state.js';
 import {encodeEarth,replayImport,recoverEarthRecord,readEarthRecord,commitEarthRecord} from './earth-persistence.js';
@@ -19,6 +20,8 @@ self.onmessage=async({data})=>{if(busy){self.postMessage({error:'이미 계산 �
    // Fail closed at the verified five-day forcing horizon; never silently repeat or extrapolate.
    if(state.clock.ticks+60000000n>432000000000n)throw Error('기존 5일 강제력 자료 범위를 초과할 수 없습니다.');
    const candidate=stepEarth(state);if(!validateSimulationState(candidate).conserved)throw Error('물질 보존 검사 실패');recordCalculationInterval(state,candidate);const result=frame(candidate);state=candidate;sendFrame(result,await persist());
+ }else if(data?.type==='observe'){
+   if(!state)throw Error('실제 지구를 먼저 초기화하세요.');self.postMessage({observation:observeEarth(state,data.id,data.kind)});
  }else if(data?.type==='export'){
    if(!state)throw Error('실제 지구를 먼저 초기화하세요.');const text=await encodeEarth(state);self.postMessage({checkpoint:text});
  }else throw Error('지원하지 않는 요청입니다.');

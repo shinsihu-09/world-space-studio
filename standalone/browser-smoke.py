@@ -98,6 +98,23 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator('#earthStatus')).to_contain_text('Invalid input digest',timeout=30000)
         expect(page.locator('#earthStep')).to_be_disabled()
         expect(page.locator('#earthExport')).to_be_disabled()
+        # Fixed viewport: controls on an adjacent panel, never above the globe.
+        for w,h in [(1366,768),(820,1180),(390,844),(844,390)]:
+            page.set_viewport_size({'width':w,'height':h})
+            page.locator('[data-panel="earth"]').click()
+            expect(page.locator('#earthGlobe')).to_be_visible()
+            assert page.evaluate("""()=>{const g=document.querySelector('.studio-viewport').getBoundingClientRect(),p=document.querySelector('.studio-tools').getBoundingClientRect(),d=document.scrollingElement;return g.width>100&&g.height>50&&(g.right<=p.left+1||g.bottom<=p.top+1)&&d.scrollHeight<=innerHeight+1&&d.scrollWidth<=innerWidth+1}"""), (w,h)
+            page.locator('#advanced summary').click()
+            page.locator('#fallback').click()
+            expect(page.locator('#earthMap')).to_be_visible()
+            expect(page.locator('#earthGlobe')).to_be_hidden()
+            page.locator('#fallback').click()
+            expect(page.locator('#earthGlobe')).to_be_visible()
+            page.locator('#advanced summary').click()
+            page.locator('[data-panel="calc"]').click(); expect(page.locator('#earthStep')).to_be_visible()
+            page.locator('[data-panel="save"]').click(); expect(page.locator('#earthFiles')).to_be_visible()
+        page.set_viewport_size({'width':820,'height':1180})
+        assert page.evaluate("""async()=>{const m=await import(new URL('earth-observe.js',location.href)),s=await import(new URL('model.js',location.href));const world=s.step(s.start(2),10),id=world.grid.cellIds[0],a=m.observeEarth(world,id),d=m.observeEarth(world,id,'drainage');return a.summary.totalColumns===0&&a.scope.observedWaterTable===false&&d.flowAvailable&&d.path[0]===id&&d.edges.length===4}""")
         # Exercise the actual 3D adapter on a public synthetic fixture, never on private data.
         assert page.evaluate("""async()=>{
           const m=await import(new URL('earth-globe.js',location.href)),core=await import(new URL('engine/world-core.js',location.href));

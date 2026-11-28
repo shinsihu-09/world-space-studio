@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url)), src=join(root,'preview'), dest=join(root,'public-build');
 const manifest=JSON.parse(await readFile(join(root,'standalone/assets-manifest.json'),'utf8'));
 const expected=Object.keys(manifest).sort();
-const allowed=p=>/^(index\.html|style\.css|ui\.js|model\.js|calculate\.js|persistence\.js|earth-model\.js|earth-persistence\.js|earth-worker\.js|earth-ui\.js|earth-globe\.js|earth\.html|engine\/[a-z0-9-]+\.js)$/.test(p);
+const allowed=p=>/^(index\.html|style\.css|ui\.js|model\.js|calculate\.js|persistence\.js|earth-model\.js|earth-persistence\.js|earth-worker\.js|earth-ui\.js|earth-globe\.js|earth-observe\.js|earth\.html|engine\/[a-z0-9-]+\.js)$/.test(p);
 async function list(dir,prefix=''){const result=[];for(const e of await readdir(dir,{withFileTypes:true})){const p=prefix+e.name;if(e.isDirectory())result.push(...await list(join(dir,e.name),p+'/'));else if(e.isFile())result.push(p);else throw Error(`Non-regular asset: ${p}`);}return result.sort();}
 if(expected.some(p=>!allowed(p))||JSON.stringify(await list(src))!==JSON.stringify(expected))throw Error('Asset allowlist mismatch');
 const staging=await mkdtemp(join(root,'.build-stage-'));
