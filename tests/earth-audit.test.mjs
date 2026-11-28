@@ -1,0 +1,10 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {start,step} from '../preview/model.js';
+import {assertEarthGrid,assertEarthTransition} from '../preview/earth-model.js';
+import {previewFrame} from '../preview/earth-preview.js';
+import {buildTopology,makeGeometry,makeColors} from '../preview/earth-globe.js';
+test('W1 independent mesh accepts native uniform grid',()=>{const s=start(2);const a=assertEarthGrid(s);assert.equal(a.cells,96);assert.equal(a.components,1);});
+test('W1 independent mesh rejects changed area',()=>{const s=start(2),areas=s.grid.areas.slice();areas[0]*=1.001;assert.throws(()=>assertEarthGrid({...s,grid:{...s.grid,areas}}),/CELL_AREA/);});
+test('W1 independent transition accepts native step with exact local history',()=>{const a=start(2),b=step(a,10);assert.equal(assertEarthTransition(a,b).localWater.status,'checked');});
+test('W1 independent transition rejects local water redistribution',()=>{const a=start(2),b=step(a,10),surfaceWater=b.fields.surfaceWater.slice(),i=surfaceWater.findIndex(x=>x>1);assert.ok(i>=0);surfaceWater[i]-=1;surfaceWater[(i+1)%surfaceWater.length]+=1;assert.throws(()=>assertEarthTransition(a,{...b,fields:{...b.fields,surfaceWater}}),/거절/);});
+test('public ETOPO preview is read-only display, finite heights, unknown water',()=>{const a=previewFrame(),b=previewFrame();assert.equal(a.ids.length,6144);assert.ok(a.terrain.every(Number.isFinite));assert.ok(a.depth.every(Number.isNaN));assert.equal(a.time,undefined);assert.equal(a.preview,true);a.terrain[0]=99;assert.notEqual(b.terrain[0],99);const t=buildTopology(b.ids);assert.ok(makeGeometry(t,b).every(Number.isFinite));assert.ok(makeColors(t,b,'terrain',1).every(Number.isFinite));});

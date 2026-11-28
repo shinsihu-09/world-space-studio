@@ -2,7 +2,7 @@
 import {parseCheckpoint} from './engine/simulation-checkpoint.js';
 import {validateSimulationState} from './engine/simulation-state.js';
 import {exportState} from './model.js';
-import {stepEarth} from './earth-model.js';
+import {stepEarth,assertEarthGrid} from './earth-model.js';
 import {nextRecord} from './persistence.js';
 export const EARTH_MAX_BYTES=32*1024*1024, EARTH_MAX_REPLAY_STEPS=10;
 const DB='world-space-studio:earth-fixed-v1', STORE='worlds', KEY='accepted';
@@ -16,7 +16,7 @@ export async function validateEarthText(text){bounded(text);const cp=JSON.parse(
  if(cp?.format!=='world-space-studio'||cp.version!==36||cp.dataKind!=='accepted-simulation-state'||g?.cellCount!==49152||g.level!==7||g.minLevel!==6||g.topology!=='cube-sphere-leaf-fv-v1'||!Array.isArray(g.cellIds)||g.cellIds.length!==49152)throw Error('고정 전구 CP36 프로필 불일치');
  if(!/^(0|[1-9]\d{0,12})$/.test(s.clock?.ticks??'')||!Number.isSafeInteger(s.clock?.step)||s.clock.step<0||s.clock.step>7200||BigInt(s.clock.ticks)!==BigInt(s.clock.step)*60000000n||s.revision!==s.clock.step)throw Error('고정 60초 계산 시계 불일치');
  const p=await parseCheckpoint(cp);if(!validateSimulationState(p.simulation).conserved||p.simulation.grid.edgeCount!==99406)throw Error('전구 물질/경계 검증 실패');const normalized=await exportState(p.simulation);if(normalized.integrity.value!==cp.integrity.value)throw Error('CP36 정규화 불일치');
- if(await digest(immutableProfile(normalized))!==PROFILE_SHA)throw Error('전구 원본 격자·강제력·설정 불일치');return p.simulation;
+ if(await digest(immutableProfile(normalized))!==PROFILE_SHA)throw Error('전구 원본 격자·강제력·설정 불일치');assertEarthGrid(p.simulation);return p.simulation;
 }
 export async function encodeEarth(state){const text=JSON.stringify(await exportState(state));bounded(text);return text;}
 function physical(cp){delete cp.integrity;for(const obj of [cp.simulation.hydrology.lastRun,cp.simulation.erosion.lastRun,cp.simulation.lastStep])if(obj)delete obj.processingMs;return cp;}
