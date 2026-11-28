@@ -29,3 +29,7 @@ For a separate Cloudflare Workers preview, open Workers & Pages → Create appli
 - Build variable: `NODE_VERSION=22.16.0`
 
 No account API secrets or private data are required. Verify the actual assigned `workers.dev` URL before replacing any existing site. This preview uses synthetic terrain and is not an account migration. A Cloudflare account owner must authorize the Git integration; do not paste an API token into a public repository or conversation.
+
+## GitHub Pages (preferred preview host)
+
+Open repository Settings → Pages → Build and deployment → Source → GitHub Actions. The `pages-deploy.yml` workflow builds and tests the project-prefix static preview and uploads **only** `public-build`; it deploys only from `main`. After enabling Pages, use Actions → Deploy standalone preview to Pages → Run workflow on main (or push a reviewed change). Expected URL: https://shinsihu-09.github.io/world-space-studio/ (verify deployment output before use). Pages does not execute the Cloudflare gateway or any account API; all simulation calculations are browser-side. CP36 export is supported; persistence/import and the full Earth data and original UI are not yet implemented in this preview. The optional Cloudflare configuration remains for a future backend. Never publish private backups or unreviewed assets.
