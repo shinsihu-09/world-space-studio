@@ -1,5 +1,5 @@
 """Real browser acceptance on a locally served, allowlisted preview. Requires playwright."""
-import json, os, tempfile
+import json, os, tempfile, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 url=os.environ.get('PREVIEW_URL','http://127.0.0.1:8000')
@@ -174,7 +174,17 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         ep.locator('[data-panel="earth"]').click()
         expect(ep.locator('#earthAutoStop')).to_be_visible()
         ep.locator('#globePlus').click()
-        ep.wait_for_function("Number(document.querySelector('#earthTime').textContent.replace(/[^0-9]/g,''))>=180",timeout=180000)
+        # CSP deliberately disallows string eval. Poll genuine visible state in
+        # Python; allow later multiples if the next frame arrives before polling.
+        deadline=time.monotonic()+180
+        while True:
+            elapsed=int(''.join(c for c in ep.locator('#earthTime').inner_text() if c.isdigit()) or '0')
+            if elapsed>=180:
+                break
+            assert ep.locator('#earthAuto').get_attribute('aria-pressed')=='true', ep.locator('#earthAutoStatus').inner_text()
+            assert time.monotonic()<deadline, (elapsed,ep.locator('#earthStatus').inner_text(),ep.locator('#earthAutoStatus').inner_text(),ep.locator('#earthStorage').inner_text())
+            ep.wait_for_timeout(100)
+        assert elapsed%60==0
         ep.locator('#earthAutoStop').click()
         ep.locator('[data-panel="calc"]').click()
         expect(ep.locator('#earthAuto')).to_have_attribute('aria-pressed','false')
