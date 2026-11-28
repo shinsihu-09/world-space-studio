@@ -10,29 +10,33 @@ const check=(v,c)=>{if(!v)throw Error('LTS_SURFACE_'+c);};
 const nonnegative=x=>Number.isFinite(x)&&x>=0;
 const tolerance=(...xs)=>1e-8+1e-12*Math.max(1,...xs.map(Math.abs));
 const MARGIN=1-64*Number.EPSILON;
-export function solveSurfaceTrial(grid,{initial,bed,rainRate,period,manningN=.035,safety=.25,slopeFloor=1e-8}){
+export function solveSurfaceTrial(grid,{initial,bed,rainRate,period,manningN=.035,safety=.25,slopeFloor=1e-8,quantum=15}){
   validateSimulationGrid(grid);
   const n=grid.cellCount,m=grid.edgeCount;
   for(const [v,key,pred] of [[initial,'INITIAL',nonnegative],[bed,'BED',Number.isFinite],[rainRate,'RAIN',nonnegative]])
     check(v instanceof Float64Array&&v.length===n&&v.every(pred),key);
-  check(period instanceof Uint8Array&&period.length===n&&period.every(x=>[15,30,60].includes(x)),'PERIOD');
+  check([15,7.5,3.75,1.875].includes(quantum),'QUANTUM');
+  const ticks=60/quantum;
+  check((period instanceof Uint8Array||period instanceof Float64Array)&&period.length===n&&period.every(x=>Number.isFinite(x)&&x>=quantum&&x<=60&&Number.isInteger(x/quantum)&&ticks%(x/quantum)===0),'PERIOD');
   check(Number.isFinite(manningN)&&manningN>=.005&&manningN<=1&&Number.isFinite(safety)&&safety>0&&safety<=.5&&Number.isFinite(slopeFloor)&&slopeFloor>=1e-12&&slopeFloor<=1e-3,'CONFIG');
   const water=initial.slice(),rain=new Float64Array(n),head=new Float64Array(n),fw=new Float64Array(m),rv=new Float64Array(m);
   const demand=new Float64Array(n),conductance=new Float64Array(n),ratio=new Float64Array(n),out=new Float64Array(n),incoming=new Float64Array(n);
-  const q=new Float64Array(m),cadence=new Uint8Array(m),groups={15:[],30:[],60:[]};
+  const q=new Float64Array(m),cadence=new Float64Array(m),groups=new Map();
   let events=0,limited=0,active=0,mixedEdges=0;
   for(let e=0;e<m;e++){
     const a=grid.edgeCells[2*e],b=grid.edgeCells[2*e+1];
-    cadence[e]=Math.min(period[a],period[b]);groups[cadence[e]].push(e);if(period[a]!==period[b])mixedEdges++;
+    cadence[e]=Math.min(period[a],period[b]);const every=cadence[e]/quantum;
+    if(!groups.has(every))groups.set(every,[]);groups.get(every).push(e);if(period[a]!==period[b])mixedEdges++;
   }
-  // Sources use common 15 s quadrature; only shared-edge evaluation is multirate.
-  for(const tick of [15,30,45,60]){
+  // Common source quadrature; integer counters prevent floating scheduling drift.
+  const schedule=[...groups.entries()].sort((a,b)=>a[0]-b[0]);
+  for(let tick=1;tick<=ticks;tick++){
     demand.fill(0);conductance.fill(0);out.fill(0);incoming.fill(0);
     for(let i=0;i<n;i++){
-      const v=rainRate[i]*grid.areas[i]*15;rain[i]+=v;water[i]+=v;
+      const v=rainRate[i]*grid.areas[i]*quantum;rain[i]+=v;water[i]+=v;
       head[i]=bed[i]+water[i]/grid.areas[i];check(nonnegative(water[i])&&Number.isFinite(head[i]),'SOURCE');
     }
-    const edges=[...groups[15],...(tick%30===0?groups[30]:[]),...(tick===60?groups[60]:[])];
+    const edges=[];for(const [every,group] of schedule)if(tick%every===0)for(const e of group)edges.push(e);
     for(const e of edges){
       const a=grid.edgeCells[2*e],b=grid.edgeCells[2*e+1],d=head[a]-head[b],dist=grid.centerDistances[e];
       const depth=Math.max(0,Math.max(head[a],head[b])-Math.max(bed[a],bed[b]));
@@ -74,17 +78,20 @@ export function solveSurfaceTrial(grid,{initial,bed,rainRate,period,manningN=.03
   }
   const start=compensatedSum(initial),end=compensatedSum(water),rainM3=compensatedSum(rain),residualM3=end-compensatedSum([start,rainM3]);
   check(Math.abs(residualM3)<=tolerance(start,end,rainM3),'GLOBAL_BALANCE');
-  check(events===4*groups[15].length+2*groups[30].length+groups[60].length,'EVENT_COVERAGE');
-  return {water,forward:fw,reverse:rv,summary:{seconds:60,cells:n,edges:m,mixedEdges,events,active,limited,rainM3,residualM3,maxLocalResidualM3,maxLocalToleranceRatio}};
+  check(events===schedule.reduce((s,[every,edges])=>s+ticks/every*edges.length,0),'EVENT_COVERAGE');
+  return {water,forward:fw,reverse:rv,summary:{seconds:60,quantum,cells:n,edges:m,mixedEdges,events,active,limited,rainM3,residualM3,maxLocalResidualM3,maxLocalToleranceRatio}};
 }
-export function compareEarthSurfaceTrial(state){
+export function earthSurfaceInput(state){
   const g=state.grid,n=g.cellCount,f=state.fields,start=state.clock.ticks,end=start+60000000n;
   check(g.cellCount===49152&&state.provenance.forcingVersion==='noaa-r2-global-daily-prate-v1'&&start/GLOBAL_CLIMATE_DAY_TICKS===(end-1n)/GLOBAL_CLIMATE_DAY_TICKS,'PROFILE');
   const ctx=prepareGlobalRainfallContext(g,state.provenance.rainfallInput,start,end);
   const bed=Float64Array.from(f.bedrockElevation,(v,i)=>v+f.sedimentMass[i]/(f.solidDensity[i]*(1-f.porosity[i])*g.areas[i]));
   const rainRate=Float64Array.from(g.areas,(_,i)=>ctx.rateByCellAt(start,i));
   const period=Uint8Array.from(g.cellIds,id=>Number(id.split('/')[1])===g.level?30:60);
-  const input={initial:f.surfaceWater,bed,rainRate,period,manningN:state.hydrology.config.manningN};
+  return {initial:f.surfaceWater,bed,rainRate,period,manningN:state.hydrology.config.manningN};
+}
+export function compareEarthSurfaceTrial(state){
+  const g=state.grid,n=g.cellCount,input=earthSurfaceInput(state);
   const mixed=solveSurfaceTrial(g,input),reference=solveSurfaceTrial(g,{...input,period:new Uint8Array(n).fill(15)});
   let maxDepthDifferenceM=0;const differences=new Float64Array(n);
   for(let i=0;i<n;i++){differences[i]=Math.abs(mixed.water[i]-reference.water[i]);maxDepthDifferenceM=Math.max(maxDepthDifferenceM,differences[i]/g.areas[i]);}
