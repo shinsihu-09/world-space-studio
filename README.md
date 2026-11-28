@@ -1,15 +1,17 @@
-# World Space Studio
+# World Space Studio — standalone preview
 
-Earth-scale simulation project. Independent-hosting migration in progress.
+This is the first independent browser preview of the native World Space Studio engine. It is a limited synthetic terrain test, not the complete original Earth simulation or the new regional-time-step research engine. No private research data, account API, recovery checkpoint or user data is bundled. Source contracts retain public references to original external data providers, but the preview does not fetch those datasets. The original project and its full history remain separately preserved.
 
-This public repository currently contains a standalone preview gateway and its tests, not the complete simulation engine. Historical project source and research data remain in a separate backup pending redistribution and privacy review. No live deployment is configured.
+## Run
 
-## Local verification
-
-Use Node.js 22 or later:
+Node.js 22+. No npm dependencies are needed for the preview or tests.
 
 ```sh
-node --test standalone/worker.test.mjs
+npm test
+npm run build
+python -m http.server 8000 --directory public-build
 ```
 
-The preview gateway disables the previous account API and passes read-only requests to a separately reviewed static asset binding. It must not be deployed with the original project directory or unreviewed assets. Configure independent authentication and storage before enabling account features.
+Open http://localhost:8000. Start a synthetic world, advance the native water/erosion model in 60-second increments, view the six cube faces, and export CP36. Export only; importing account checkpoints is deliberately unsupported. The worker isolates computation from the UI. The preview does not represent measured Earth terrain or a calibrated prediction.
+
+For Cloudflare Workers, the included `wrangler.json` binds only the generated `public-build` directory and routes requests to the gateway first. After authenticating with your own Cloudflare account, run `npm run build` and `npx wrangler deploy` for a separate preview service. Do not deploy the old account API, old `dist` directory or private backups. No live Cloudflare deployment has been performed by this repository setup. No general open-source license is granted by this README.

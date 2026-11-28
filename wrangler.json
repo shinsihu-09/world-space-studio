@@ -1,0 +1,1 @@
+{"name":"world-space-studio-preview","main":"standalone/worker.mjs","compatibility_date":"2026-11-28","assets":{"directory":"./public-build","binding":"ASSETS","run_worker_first":true,"not_found_handling":"none"}}
