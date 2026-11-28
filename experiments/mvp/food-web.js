@@ -30,8 +30,8 @@ export function createFoodWeb({bgc=createBiogeochemistry(),herbivore=.02,predato
  const extra={C,N:Object.fromEntries(organic.map(p=>[p,C[p]*STOICH.N])),P:Object.fromEntries(organic.map(p=>[p,C[p]*STOICH.P]))};
  const s={schema:'mvp-synthetic-food-web-v1',ticks:bgc.ticks,bgc,extra,last:null,productionApproved:false};validate(s);return s;
 }
-export function advanceFoodWeb(state){
- const before=validate(state),bgc=advanceBiogeochemistry(state.bgc),v=stocks({...state,bgc}),postings=[];
+export function advanceFoodWeb(state,{rainFraction=.001}={}){
+ const before=validate(state),bgc=advanceBiogeochemistry(state.bgc,{rainFraction}),v=stocks({...state,bgc}),postings=[];
  const move=(k,kind,from,to,amount)=>{
    const unit='kg_'+k;v[k]=transferStock(v[k],{from,to,amount,unit},unit);postings.push({element:k,kind,from,to,amount,unit});
  };
@@ -82,3 +82,6 @@ export function advanceFoodWeb(state){
  next.last={seconds:60,feeding,aquaticGrowthKg,residualKg,postings:allPostings,biomassKgC:Object.fromEntries(['plant',...organic].map(p=>[p,v.C[p]])),scope:'synthetic biomass cohorts; shared nutrients; no population counts, movement or native feedback; nested BGC diagnostics pre-feeding'};
  return next;
 }
+
+// Readback of validated, copied elemental pools for downstream events.
+export {validate as validateFoodWeb};

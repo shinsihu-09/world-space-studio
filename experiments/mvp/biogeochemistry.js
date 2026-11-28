@@ -25,7 +25,7 @@ export function createBiogeochemistry({heat=createPlanetHeat({longitudeDeg:180})
  const s={schema:'mvp-synthetic-bgc-v1',ticks:heat.ticks,heat,detritalCarbon,nitrogen:nutrient(STOICH.N,availableN),phosphorus:nutrient(STOICH.P,availableP),last:null,productionApproved:false};
  validate(s);return s;
 }
-export function advanceBiogeochemistry(state){
+export function advanceBiogeochemistry(state,{rainFraction=.001}={}){
  const start=validate(state),v=stocks(state),postings=[];
  const move=(element,kind,from,to,amount)=>{
    const unit='kg_'+element;
@@ -47,7 +47,7 @@ export function advanceBiogeochemistry(state){
  // Apply the nutrient cap before fixation/transpiration, not as a correction
  // afterwards. Heat/water remain owned by the existing stage 04/03 modules.
  const prepared={...state.heat,planet:{...state.heat.planet,carbon:{atmosphere:v.C.atmosphere,plant:v.C.plant}}};
- const heat=advancePlanetHeat(prepared,{maxGrowthKg}),growthKg=heat.planet.last.growthKg;
+ const heat=advancePlanetHeat(prepared,{maxGrowthKg,rainFraction}),growthKg=heat.planet.last.growthKg;
  check(nn(growthKg)&&growthKg<=maxGrowthKg,'GROWTH');
  move('C','fixation','atmosphere','plant',growthKg);
  check(close(v.C.plant,heat.planet.carbon.plant)&&close(v.C.atmosphere,heat.planet.carbon.atmosphere),'CARBON_OWNER');
