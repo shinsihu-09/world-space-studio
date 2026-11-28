@@ -26,6 +26,13 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         cp=json.loads(dest.read_text()); assert cp['version']==36
         expect(page.locator('#status')).to_have_text('내보내기 완료')
         expect(page.locator('#storage')).to_have_text('기기에 자동 저장됨')
+        # Inspection must leave active time and persistent bytes untouched.
+        before=page.evaluate("async()=>JSON.stringify(await (await import(new URL('persistence.js',location.href))).readRecord())")
+        page.locator('#inspectFile').set_input_files(str(dest))
+        expect(page.locator('#status')).to_have_text('검사 완료 (세계 변경 없음)',timeout=30000)
+        expect(page.locator('#inspection')).to_contain_text('현재 합성 미리보기 호환')
+        expect(page.locator('#time')).to_have_text('60초')
+        assert page.evaluate("async()=>JSON.stringify(await (await import(new URL('persistence.js',location.href))).readRecord())")==before
         page.reload(wait_until='domcontentloaded')
         expect(page.locator('#time')).to_have_text('60초',timeout=30000)
         expect(page.locator('#storage')).to_have_text('기기 저장본 복원됨')

@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {start,step,exportState} from '../preview/model.js';
-import {restoreText,encodeState,recoverRecord,nextRecord,MAX_FILE_BYTES} from '../preview/persistence.js';
+import {restoreText,inspectText,MAX_INSPECT_BYTES,encodeState,recoverRecord,nextRecord,MAX_FILE_BYTES} from '../preview/persistence.js';
 const token='11111111-1111-1111-1111-111111111111',token2='22222222-2222-2222-2222-222222222222';
 const initial=await encodeState(start(2)), advanced=await encodeState(step(start(2)));
 const edit=(text,fn)=>{const cp=JSON.parse(text);fn(cp);return JSON.stringify(cp);};
@@ -13,3 +13,7 @@ test('atomic record generations and conflict',()=>{const a=nextRecord(null,null,
 test('new and current recovery',async()=>{assert.equal((await recoverRecord(null)).state,null);const r=await recoverRecord(nextRecord(null,null,advanced,initial,token));assert.equal(r.state.clock.ticks,60000000n);assert.equal(r.recovered,false);});
 test('corrupt latest fallback',async()=>{const r=await recoverRecord(nextRecord(null,null,'bad',initial,token));assert.equal(r.recovered,true);assert.equal(r.previous,initial);assert.equal(r.state.clock.ticks,0n);});
 test('both corrupt or metadata invalid fail closed',async()=>{await assert.rejects(recoverRecord(nextRecord(null,null,'bad','bad',token)),/두 저장본/);await assert.rejects(recoverRecord({schema:2,token,current:initial}),/메타데이터/);});
+
+test('read-only inspection identifies preview-compatible CP36',async()=>{const r=await inspectText(advanced);assert.equal(r.cells,96);assert.equal(r.ticks,'60000000');assert.equal(r.previewCompatible,true);assert.equal(r.integrity,JSON.parse(advanced).integrity.value);});
+test('inspection rejects tampering, invalid version and excessive depth',async()=>{await assert.rejects(inspectText(edit(advanced,x=>x.simulation.fields.surfaceWater[0]++)));await assert.rejects(inspectText(edit(initial,x=>x.version=35)));await assert.rejects(inspectText('['.repeat(49)+'0'+']'.repeat(49)));});
+test('inspection bounds before native parse',async()=>{await assert.rejects(inspectText('x'.repeat(MAX_INSPECT_BYTES+1)),/크기/);await assert.rejects(inspectText(edit(initial,x=>x.simulation.grid.cellCount=49171)),/격자/);});

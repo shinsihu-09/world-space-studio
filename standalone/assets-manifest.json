@@ -1,5 +1,5 @@
 {
-  "calculate.js": "74527fda1f094c1718fe0c9955b8e6931a21a0047231e2364a29ca8a38b48416",
+  "calculate.js": "974c87471c965cd063540d9a3b500298cba6f1cf4e43b602165a3f0bd39137bd",
   "engine/checkpoint-grid-geometry.js": "75af7aa1a76a4cdcb09b27cf3ee540cbe2c88d5a49b0e3334447d37814d59645",
   "engine/common-input-contract.js": "408c52c4677c72f0863a02d670972127cb26a40c8ab276f15e93f46b70fe354b",
   "engine/composite-input-contract.js": "2e618705436692a8411d51482bd16ec1772b3573be9f98a4695658e83a07aa44",
@@ -56,9 +56,9 @@
   "engine/vegetation.js": "c1a2b89ad6324c3f2d3976f66814445e153367dfcccdcb08db043d4c91e434e3",
   "engine/week-climate-contract.js": "40eec8c7083e75e5b1b047daecbf3ae3b0665baa18d0f6efa5c7a7c6a23acbad",
   "engine/world-core.js": "b0637de9fb016052a497fea6c824e2fb9c671af9b5eed7c8bf4c00f51a14ba33",
-  "index.html": "5b975034f408fcce71e9336a332e188591e936eb527fed601fff6e5ed6bf1acb",
+  "index.html": "1300df346a61e789d4e6194f1e491abf6bdda6e350dc0169508fea799783ed7c",
   "model.js": "a2e60721cb0e91af95341be7c2ecfba8b9f6e22182c114415669faade0bddb98",
-  "persistence.js": "517eb0c395585b2175f64002ed15533ed62f56805a72385375c7e4f9f98263f7",
+  "persistence.js": "bac2ab5b4e8a07b1f76121ce8dc68e42ccdba8b2a8f7bbf3f0954c21c644dea9",
   "style.css": "477cbdcd5c3caf2cd6249344e963386f37b80d2a55e983f52a00ca4e3a93c1d9",
-  "ui.js": "fb41aaadf9e50071448dc7f2e82a01c3db0d01948ae820d09f4c86c71f2ee44c"
+  "ui.js": "a0209c0cd30d09a18dccf7cf5bda62fcdb3f6b6c64c03ae7a5be8ddd93088a4f"
 }

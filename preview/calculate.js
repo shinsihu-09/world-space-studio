@@ -1,5 +1,5 @@
 import {start,step,snapshot,exportState} from './model.js';
-import {restoreText,encodeState,recoverRecord,readRecord,commitRecord} from './persistence.js';
+import {restoreText,inspectText,encodeState,recoverRecord,readRecord,commitRecord} from './persistence.js';
 let state=null,busy=false,token=null,previous=null,writable=false,booted=false;
 async function persist(){
   if(!writable)return '기기 저장이 비활성화되었습니다. CP36 파일을 내보내세요.';
@@ -18,6 +18,7 @@ self.onmessage=async ({data})=>{
    else if(data.type==='reset'){state=start(data.level);storage=await persist();}
    else if(data.type==='step'){state=step(state,data.rain);storage=await persist();}
    else if(data.type==='restore'){const candidate=await restoreText(data.text);state=candidate;storage=await persist();}
+   else if(data.type==='inspect'){self.postMessage({inspection:await inspectText(data.text)});return;}
    else if(data.type==='export'){self.postMessage({checkpoint:await exportState(state)});return;}
    else throw Error('잘못된 요청');
    self.postMessage({state:snapshot(state),storage});
