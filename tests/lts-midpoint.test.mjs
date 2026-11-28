@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSimulationGrid} from '../preview/engine/simulation-grid.js';
 import {solveMidpointTrial,compareMidpointRefinement} from '../experiments/r03e2/lts-midpoint.js';
+import {assessMidpointReport} from '../experiments/r03e2/lts-midpoint-screen.js';
 import {earthSoilInput} from '../experiments/r03e2/lts-soil.js';
 import {publicEarthInputs} from '../preview/earth-public-inputs.js';
 import {createEarth,stepEarth} from '../preview/earth-model.js';
@@ -25,6 +26,8 @@ test('actual Earth midpoint vs Euler at equal edge-work, with finer midpoint ref
  const files=await publicEarthInputs(),s=stepEarth(await createEarth(new Map(files.map(f=>[f.name,new Uint8Array(f.bytes)]))));
  const before=await encodeEarth(s),r=compareMidpointRefinement(s.grid,earthSoilInput(s));
  console.log('R03F3B3_MIDPOINT',JSON.stringify(r));
+ const screen=assessMidpointReport(r);console.log('R03F3B4_SCREEN',JSON.stringify(screen));
+ assert.equal(screen.productionApproved,false);
  assert.equal(r.accepted,true);assert.equal(r.productionApproved,false);assert.equal(r.rows.length,3);
  assert.equal(r.referenceQuantum,1.875);
  for(const row of r.rows){
