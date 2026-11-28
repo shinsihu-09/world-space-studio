@@ -32,7 +32,8 @@ export function createPlanetHeat({planet=createPlanetWater(),latitudeDeg=0,longi
  const state={schema:'mvp-synthetic-planet-heat-v1',mode:'synthetic-closed-loop',planet,ticks:planet.ticks,latitudeDeg,longitudeDeg,iceM3,capacityJPerK,heatJ:{land:landK*capacityJPerK.land,air:airK*capacityJPerK.air,ocean:oceanK*capacityJPerK.ocean},last:null,productionApproved:false};
  validate(state);return state;
 }
-export function advancePlanetHeat(state){
+export function advancePlanetHeat(state,{maxGrowthKg=null}={}){
+ check(maxGrowthKg===null||nn(maxGrowthKg),'GROWTH_CAP');
  validate(state);
  const a=state.planet.areaM2,cap=state.capacityJPerK,h={...state.heatJ};
  const temperature=k=>h[k]/cap[k],light=solarFraction(state.ticks+30000000n,state.latitudeDeg,state.longitudeDeg);
@@ -57,7 +58,7 @@ export function advancePlanetHeat(state){
  const evaporationFactor=k=>Math.min(2,Math.max(0,(temperature(k)-FREEZE)/20));
  // The existing water-cycle owner posts rain and evaporation once.
  // Temperature-dependent fractions are deliberately illustrative.
- const planet=advancePlanetWater(state.planet,{rainFraction:.001,surfaceEvapFraction:.0001*evaporationFactor('land'),oceanEvapFraction:.0002*evaporationFactor('ocean'),lightFraction:light});
+ const planet=advancePlanetWater(state.planet,{rainFraction:.001,surfaceEvapFraction:.0001*evaporationFactor('land'),oceanEvapFraction:.0002*evaporationFactor('ocean'),lightFraction:light,maxGrowthKg});
  for(const p of planet.last.postings){
    const j=p.amountM3*LATENT_VAPOR_J_M3;
    if(p.kind==='landRain')add('condensation','land',j);

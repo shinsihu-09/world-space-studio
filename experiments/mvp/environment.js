@@ -35,9 +35,9 @@ export function createLandFeedback({areaM2=100,soilWaterM3=1,atmosphereWaterM3=1
  check(nn(areaM2)&&areaM2>0&&[soilWaterM3,atmosphereWaterM3,plantCarbonKg,atmosphereCarbonKg].every(nn),'INITIAL');
  return {schema:'mvp-synthetic-land-feedback-v1',ticks:0n,areaM2,water:{soil:soilWaterM3,atmosphere:atmosphereWaterM3},carbon:{plant:plantCarbonKg,atmosphere:atmosphereCarbonKg},last:null,productionApproved:false};
 }
-export function advanceLandFeedback(state,{rainFraction=.01,lightFraction=1}={}){
+export function advanceLandFeedback(state,{rainFraction=.01,lightFraction=1,maxGrowthKg=null}={}){
  check(state?.schema==='mvp-synthetic-land-feedback-v1'&&typeof state.ticks==='bigint'&&state.ticks>=0n&&state.ticks%60000000n===0n,'STATE');
- check(nn(state.areaM2)&&state.areaM2>0&&unit(rainFraction)&&unit(lightFraction),'CONFIG');
+ check(nn(state.areaM2)&&state.areaM2>0&&unit(rainFraction)&&unit(lightFraction)&&(maxGrowthKg===null||nn(maxGrowthKg)),'CONFIG');
  const w=state.water,c=state.carbon;
  check(Object.keys(w).sort().join('|')==='atmosphere|soil'&&Object.keys(c).sort().join('|')==='atmosphere|plant'&&[...Object.values(w),...Object.values(c)].every(nn),'POOLS');
  const rain=w.atmosphere*rainFraction;
@@ -47,7 +47,7 @@ export function advanceLandFeedback(state,{rainFraction=.01,lightFraction=1}={})
  // Growth drives water demand; available water constrains accepted growth.
  // 0.01 m3 water per kg_C is an illustrative coupling coefficient.
  const potentialKg=state.areaM2*1e-5*60*lightFraction*moisture*cover;
- const growthKg=Math.min(potentialKg,c.atmosphere,water.soil/.01);
+ const growthKg=Math.min(potentialKg,c.atmosphere,water.soil/.01,maxGrowthKg??Infinity);
  const demandM3=potentialKg*.01;
  const transpirationM3=Math.min(water.soil,growthKg*.01);
  const carbon=transferStock(c,{from:'atmosphere',to:'plant',amount:growthKg,unit:'kg_C'},'kg_C');

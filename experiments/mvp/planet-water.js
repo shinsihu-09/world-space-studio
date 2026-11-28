@@ -10,7 +10,7 @@ const fraction=v=>nn(v)&&v<=1;
 const pools=['atmosphere','surface','soil','river','ocean'];
 const close=(a,b,scale=0)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=1e-8+1e-12*Math.max(1,Math.abs(a),Math.abs(b),Math.abs(scale));
 const total=w=>sum(pools.map(k=>w[k]));
-const defaults=Object.freeze({rainFraction:.1,landRainFraction:.8,infiltrationFraction:.5,runoffFraction:.2,baseflowFraction:.03,riverOutflowFraction:.5,surfaceEvapFraction:.01,oceanEvapFraction:.02,lightFraction:1});
+const defaults=Object.freeze({rainFraction:.1,landRainFraction:.8,infiltrationFraction:.5,runoffFraction:.2,baseflowFraction:.03,riverOutflowFraction:.5,surfaceEvapFraction:.01,oceanEvapFraction:.02,lightFraction:1,maxGrowthKg:null});
 function validateState(s){
  check(s?.schema==='mvp-synthetic-planet-water-v1'&&typeof s.ticks==='bigint'&&s.ticks>=0n&&s.ticks%60000000n===0n,'STATE');
  check(nn(s.areaM2)&&s.areaM2>0&&nn(s.soilCapacityM3),'CONFIG');
@@ -24,7 +24,7 @@ export function createPlanetWater({areaM2=100,soilCapacityM3=2,atmosphere=1,surf
 export function advancePlanetWater(state,options={}){
  validateState(state);
  check(Object.keys(options).every(k=>Object.hasOwn(defaults,k)),'OPTION');
- const p={...defaults,...options};check(Object.values(p).every(fraction),'FRACTION');
+ const p={...defaults,...options};check(Object.entries(p).every(([k,v])=>k==='maxGrowthKg'?(v===null||nn(v)):fraction(v)),'FRACTION');
  let w={...state.water};const postings=[];
  const move=(kind,from,to,amount)=>{
    w=transferStock(w,{from,to,amount,unit:'m3'},'m3');
@@ -41,7 +41,7 @@ export function advancePlanetWater(state,options={}){
  move('oceanEvaporation','ocean','atmosphere',w.ocean*p.oceanEvapFraction);
  // Reuse stage 02 growth/transpiration; its rain is disabled because
  // rainfall has already been posted once by this water-cycle owner.
- const land=advanceLandFeedback({schema:'mvp-synthetic-land-feedback-v1',ticks:state.ticks,areaM2:state.areaM2,water:{soil:w.soil,atmosphere:w.atmosphere},carbon:state.carbon},{rainFraction:0,lightFraction:p.lightFraction});
+ const land=advanceLandFeedback({schema:'mvp-synthetic-land-feedback-v1',ticks:state.ticks,areaM2:state.areaM2,water:{soil:w.soil,atmosphere:w.atmosphere},carbon:state.carbon},{rainFraction:0,lightFraction:p.lightFraction,maxGrowthKg:p.maxGrowthKg});
  move('transpiration','soil','atmosphere',land.last.transpirationM3);
  check(close(w.soil,land.water.soil)&&close(w.atmosphere,land.water.atmosphere),'LAND_COUPLING');
  const start=total(state.water),end=total(w),residualM3=end-start;
