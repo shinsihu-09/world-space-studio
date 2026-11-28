@@ -86,6 +86,7 @@
   "engine/w3-adaptive-candidate.js": "56f54fafc942d9f93c125d832cbd1232376416cdf7bea119d1fa786668893dd6",
   "engine/w3-adaptive-replay.js": "373514851f1bd100e55365920bcbffe339654e88f8410ae6afe2d75146dc0a25",
   "engine/w3-adaptive-store.js": "0af1573de45df225d32631b02ba61227f7c64f8d6fb1b931272554ac904a2dbb",
+  "engine/w3-lts-water-trial.js": "7d77c54b197e3b8a5d92cd4746fb68325c99e92bc8d7f5990ad72fdf73697923",
   "engine/w3-remesh-trial.js": "6db90cd7b55e3c883977c0a9a55a220f69801800aebe2a33528a3dd6d1f84279",
   "engine/week-climate-contract.js": "40eec8c7083e75e5b1b047daecbf3ae3b0665baa18d0f6efa5c7a7c6a23acbad",
   "engine/world-core.js": "b0637de9fb016052a497fea6c824e2fb9c671af9b5eed7c8bf4c00f51a14ba33",
