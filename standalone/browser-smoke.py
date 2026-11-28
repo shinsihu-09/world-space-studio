@@ -107,6 +107,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator('#inputs li')).to_have_count(5)
         expect(page.locator('#earthStep')).to_be_disabled()
         expect(page.locator('#remeshTrial')).to_be_disabled()
+        for id in ['adaptiveStart','adaptiveReplay','adaptiveExtend']: expect(page.locator('#'+id)).to_be_disabled()
         expect(page.locator('#earthExport')).to_be_disabled()
         page.locator('#earthFiles').set_input_files(str(bad))
         expect(page.locator('#earthStatus')).to_contain_text('이름과 크기')
@@ -187,6 +188,8 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         # Large browser IDB records (sentinels, not valid CP36) exercise transaction capacity and exact bytes.
         assert page.evaluate("""async()=>{const p=await import(new URL('earth-persistence.js',location.href));const a='A'.repeat(17718039),b='B'.repeat(17208724);const t=await p.commitEarthRecord(null,a,null);const u=await p.commitEarthRecord(t,b,a);const r=await p.readEarthRecord();if(r.token!==u||r.current!==b||r.previous!==a)return false;await p.commitEarthRecord(u,'bad-current','bad-previous');return true;}""")
         print('PASS browser two-generation large record capacity and exact readback: 34926763 characters')
+        # Experimental DB is isolated; test CAS using non-world sentinels only.
+        assert page.evaluate("""async()=>{const s=await import(new URL('engine/w3-adaptive-store.js',location.href)),p=await import(new URL('earth-persistence.js',location.href));const fixed=JSON.stringify(await p.readEarthRecord());if(await s.readAdaptiveRecord()!==null)return false;const t=await s.commitAdaptiveRecord(null,{sentinel:1});let stale=false;try{await s.commitAdaptiveRecord(null,{sentinel:2})}catch{stale=true}const r=await s.readAdaptiveRecord();return stale&&r.token===t&&r.capsule.sentinel===1&&JSON.stringify(await p.readEarthRecord())===fixed;}""" )
         # Actual IndexedDB transaction tests, with non-CP36 sentinels confined to the test browser.
         assert page.evaluate("""async()=>{const p=await import(new URL('earth-persistence.js',location.href));const before=await p.readEarthRecord();const t=before.token;let stale=false,aborted=false;try{await p.commitEarthRecord(null,'overwrite',null);}catch{stale=true;}const orig=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(...args){orig.apply(this,args);throw Error('injected');};try{await p.commitEarthRecord(t,'overwrite','bad-current');}catch{aborted=true;}finally{IDBObjectStore.prototype.put=orig;}return stale&&aborted&&JSON.stringify(before)===JSON.stringify(await p.readEarthRecord());}""")
         page.reload(wait_until='domcontentloaded')

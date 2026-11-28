@@ -1,3 +1,5 @@
+import {startAdaptiveCapsule,replayAdaptiveCapsule,extendAdaptiveCapsule} from './engine/w3-adaptive-replay.js';
+import {readAdaptiveRecord,commitAdaptiveRecord} from './engine/w3-adaptive-store.js';
 import {trialRemesh} from './engine/w3-remesh-trial.js';
 import {stockSummary,buildIntervalLedger} from './engine/w2-interval-ledger.js';
 import {observeEarth} from './earth-observe.js';
@@ -26,6 +28,15 @@ self.onmessage=async({data})=>{if(busy){self.postMessage({error:'이미 계산 �
    const candidate=stepEarth(state);if(!validateSimulationState(candidate).conserved)throw Error('물질 보존 검사 실패');const nextLedger=buildIntervalLedger(state,candidate);recordCalculationInterval(state,candidate);const result=frame(candidate,nextLedger);intervalLedger=nextLedger;state=candidate;sendFrame(result,await persist());
  }else if(data?.type==='remeshTrial'){
    if(!state)throw Error('실제 지구를 먼저 초기화하세요.');self.postMessage({remesh:trialRemesh(state,data.id)});
+ }else if(['adaptiveStart','adaptiveReplay','adaptiveExtend'].includes(data?.type)){
+   if(!state)throw Error('실제 지구를 먼저 초기화하세요.');
+   const old=await readAdaptiveRecord();let r;
+   if(data.type==='adaptiveStart'){
+     if(old){if(data.replace!==true)throw Error('기존 실험 기록이 있습니다. 복원하거나 교체를 승인하세요.');await replayAdaptiveCapsule(old.capsule);}
+     r=await startAdaptiveCapsule(state,data.id);
+   }else{if(!old)throw Error('저장된 적응 격자 실험이 없습니다.');r=data.type==='adaptiveReplay'?await replayAdaptiveCapsule(old.capsule):await extendAdaptiveCapsule(old.capsule);}
+   if(data.type!=='adaptiveReplay')await commitAdaptiveRecord(old?.token??null,r.capsule);
+   self.postMessage({adaptive:r.summary});
  }else if(data?.type==='observe'){
    if(!state)throw Error('실제 지구를 먼저 초기화하세요.');self.postMessage({observation:observeEarth(state,data.id,data.kind)});
  }else if(data?.type==='export'){
