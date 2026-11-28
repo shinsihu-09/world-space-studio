@@ -1,0 +1,12 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import worker from './worker.mjs';
+const req = (path, init) => new Request('https://preview.example' + path, init);
+const env = { ASSETS: { fetch: async () => new Response('asset') } };
+for (const path of ['/api/account-world', '/api/account-world/session', '/API/account-world', '/signin-with-chatgpt']) test(`disabled ${path}`, async () => assert.equal((await worker.fetch(req(path, {headers:{'oai-authenticated-user-id':'forged'}}), env)).status,503));
+for (const path of ['/docs/a', '/experiments/a', '/.git/config', '/data/planet-recovery-cp36.json','/data/recovered-world-review.json']) test(`private path ${path}`, async () => assert.equal((await worker.fetch(req(path),env)).status,404));
+for (const path of ['/%61pi/account-world', '//api/account-world']) test(`ambiguous path ${path}`, async () => assert.equal((await worker.fetch(req(path),env)).status,400));
+test('reject write', async () => assert.equal((await worker.fetch(req('/app.js',{method:'POST'}),env)).status,405));
+test('missing binding', async () => assert.equal((await worker.fetch(req('/'),{})).status,503));
+test('static request strips identity and cookies', async () => { const e={ASSETS:{fetch:async r=>{assert.equal(r.headers.get('oai-authenticated-user-id'),null);assert.equal(r.headers.get('cookie'),null);assert.equal(r.headers.get('range'),'bytes=0-1');return new Response('ok');}}}; assert.equal(await (await worker.fetch(req('/app.js',{headers:{'oai-authenticated-user-id':'forged',cookie:'x=y',range:'bytes=0-1'}}),e)).text(),'ok'); });
+test('HEAD forwards', async () => {const e={ASSETS:{fetch:async r=>{assert.equal(r.method,'HEAD');return new Response(null);}}};assert.equal((await worker.fetch(req('/',{method:'HEAD'}),e)).status,200);});
