@@ -203,6 +203,62 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         assert ep.evaluate(fixed_fingerprint)==stopped_record
         assert not ep_errors,ep_errors
         print('PASS actual Earth continuous start, observation zoom, stop, saved reload:',stopped)
+        # Deterministic visibility-event simulation in the actual page, while a
+        # real Worker request is in flight. No OS background claim is made.
+        base_seconds=int(''.join(c for c in stopped if c.isdigit()))
+        ep.evaluate("""()=>{
+          const button=document.querySelector('#earthAuto');
+          if(button.disabled||document.hidden)throw Error('auto not available');
+          button.click();
+          Object.defineProperty(document,'hidden',{configurable:true,value:true});
+          document.dispatchEvent(new Event('visibilitychange'));
+        }""")
+        expect(ep.locator('#earthAuto')).to_have_attribute('aria-pressed','false')
+        expect(ep.locator('#earthTime')).to_have_text(f'{base_seconds+60:,}초',timeout=120000)
+        expect(ep.locator('#earthStep')).to_be_enabled(timeout=120000)
+        expect(ep.locator('#earthAuto')).to_be_disabled()
+        hidden_record=ep.evaluate(fixed_fingerprint)
+        ep.wait_for_timeout(1000)
+        expect(ep.locator('#earthTime')).to_have_text(f'{base_seconds+60:,}초')
+        assert ep.evaluate(fixed_fingerprint)==hidden_record
+        ep.evaluate("""()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));}""")
+        expect(ep.locator('#earthAuto')).to_be_enabled()
+        expect(ep.locator('#earthAuto')).to_have_attribute('aria-pressed','false')
+        ep.wait_for_timeout(500)
+        assert ep.evaluate(fixed_fingerprint)==hidden_record
+        print('PASS Earth auto simulated visibility stop, one in-flight commit, no auto resume')
+        # Real same-origin storage conflict. Another tab commits first; the
+        # stale worker must stop auto and must not overwrite the newer record.
+        other=fresh.new_page()
+        other.goto(url.rstrip('/')+'/earth.html',wait_until='domcontentloaded')
+        expect(other.locator('#earthTime')).to_have_text(f'{base_seconds+60:,}초',timeout=120000)
+        other.locator('[data-panel="calc"]').click()
+        other.locator('#earthStep').click()
+        expect(other.locator('#earthTime')).to_have_text(f'{base_seconds+120:,}초',timeout=120000)
+        expect(other.locator('#earthStorage')).to_contain_text('자동 저장됨')
+        winner=other.evaluate(fixed_fingerprint)
+        assert winner['token']!=hidden_record['token']
+        assert winner['previous']==hidden_record['current']
+        other.close()
+        ep.bring_to_front()
+        expect(ep.locator('#earthAuto')).to_be_enabled()
+        ep.locator('#earthAuto').click()
+        expect(ep.locator('#earthStorage')).to_contain_text('저장 실패',timeout=120000)
+        expect(ep.locator('#earthAuto')).to_have_attribute('aria-pressed','false')
+        expect(ep.locator('#earthAuto')).to_be_disabled()
+        expect(ep.locator('#earthAutoStatus')).to_contain_text('기기 저장 불가')
+        expect(ep.locator('#earthTime')).to_have_text(f'{base_seconds+120:,}초')
+        ep.wait_for_timeout(1000)
+        expect(ep.locator('#earthTime')).to_have_text(f'{base_seconds+120:,}초')
+        assert ep.evaluate(fixed_fingerprint)==winner, 'stale auto overwrote accepted record'
+        ep.reload(wait_until='domcontentloaded')
+        expect(ep.locator('#earthTime')).to_have_text(f'{base_seconds+120:,}초',timeout=120000)
+        ep.locator('[data-panel="calc"]').click()
+        expect(ep.locator('#earthAuto')).to_be_enabled()
+        expect(ep.locator('#earthAuto')).to_have_attribute('aria-pressed','false')
+        assert ep.evaluate(fixed_fingerprint)==winner
+        assert not ep_errors,ep_errors
+        print('PASS Earth auto stale-tab storage conflict, fail-closed repeat, winner preserved')
         fresh.close()
         # Simulate unavailable public module; manual fallback remains safe.
         context.route('**/earth-public-inputs.js',lambda route:route.abort())
