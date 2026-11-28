@@ -10,7 +10,8 @@ const check=(v,c)=>{if(!v)throw Error('LTS_SURFACE_'+c);};
 const nonnegative=x=>Number.isFinite(x)&&x>=0;
 const tolerance=(...xs)=>1e-8+1e-12*Math.max(1,...xs.map(Math.abs));
 const MARGIN=1-64*Number.EPSILON;
-export function solveSurfaceTrial(grid,{initial,bed,rainRate,period,manningN=.035,safety=.25,slopeFloor=1e-8,quantum=15,soil=null}){
+export function solveSurfaceTrial(grid,{initial,bed,rainRate,period,manningN=.035,safety=.25,slopeFloor=1e-8,quantum=15,soil=null},{optimized=true}={}){
+  check(typeof optimized==='boolean','OPTIMIZATION_MODE');
   validateSimulationGrid(grid);
   const n=grid.cellCount,m=grid.edgeCount;
   for(const [v,key,pred] of [[initial,'INITIAL',nonnegative],[bed,'BED',Number.isFinite],[rainRate,'RAIN',nonnegative]])
@@ -36,14 +37,19 @@ export function solveSurfaceTrial(grid,{initial,bed,rainRate,period,manningN=.03
   }
   // Common source quadrature; integer counters prevent floating scheduling drift.
   const schedule=[...groups.entries()].sort((a,b)=>a[0]-b[0]);
+  // Preserve exact arithmetic and traversal order. Cache only invocation-local
+  // immutable-by-convention source products; no cross-call geometry/state cache.
+  const rainStep=optimized?Float64Array.from(rainRate,(v,i)=>v*grid.areas[i]*quantum):null;
+  const evapStep=optimized&&soil!==null?Float64Array.from(soil.evaporationRate,(v,i)=>v*grid.areas[i]*quantum):null;
+  const infiltrationStep=optimized&&soil!==null?Float64Array.from(soil.infiltrationRate,(v,i)=>v*grid.areas[i]*quantum):null;
   for(let tick=1;tick<=ticks;tick++){
     demand.fill(0);conductance.fill(0);out.fill(0);incoming.fill(0);
     for(let i=0;i<n;i++){
-      const v=rainRate[i]*grid.areas[i]*quantum;rain[i]+=v;water[i]+=v;
+      const v=optimized?rainStep[i]:rainRate[i]*grid.areas[i]*quantum;rain[i]+=v;water[i]+=v;
       if(soil!==null){
         // Same source ordering as native hydrology: rain, surface evaporation,
         // soil evaporation, then infiltration. Rates are m/s and capacity m3.
-        const demand=soil.evaporationRate[i]*grid.areas[i]*quantum,inf=soil.infiltrationRate[i]*grid.areas[i]*quantum;
+        const demand=optimized?evapStep[i]:soil.evaporationRate[i]*grid.areas[i]*quantum,inf=optimized?infiltrationStep[i]:soil.infiltrationRate[i]*grid.areas[i]*quantum;
         check(nonnegative(demand)&&nonnegative(inf),'SOIL_RATE');
         const se=Math.min(water[i],demand),te=Math.min(soilWater[i],demand-se);
         water[i]-=se;soilWater[i]-=te;surfaceEvap[i]+=se;soilEvap[i]+=te;
@@ -53,8 +59,12 @@ export function solveSurfaceTrial(grid,{initial,bed,rainRate,period,manningN=.03
       }
       head[i]=bed[i]+water[i]/grid.areas[i];check(nonnegative(water[i])&&Number.isFinite(head[i]),'SOURCE');
     }
-    const edges=[];for(const [every,group] of schedule)if(tick%every===0)for(const e of group)edges.push(e);
-    for(const e of edges){
+    // Retain the reference flattening path for exact A/B regression. The
+    // optimized path traverses the same ordered group arrays without copying edges.
+    const due=[];
+    if(optimized){for(const [every,group] of schedule)if(tick%every===0)due.push(group);}
+    else{const edges=[];for(const [every,group] of schedule)if(tick%every===0)for(const e of group)edges.push(e);due.push(edges);}
+    for(const group of due)for(const e of group){
       const a=grid.edgeCells[2*e],b=grid.edgeCells[2*e+1],d=head[a]-head[b],dist=grid.centerDistances[e];
       const depth=Math.max(0,Math.max(head[a],head[b])-Math.max(bed[a],bed[b]));
       const c=d===0||depth===0?0:grid.edgeLengths[e]*depth**(5/3)/(manningN*dist*Math.sqrt(Math.max(Math.abs(d)/dist,slopeFloor)));
@@ -71,7 +81,7 @@ export function solveSurfaceTrial(grid,{initial,bed,rainRate,period,manningN=.03
       const cfl=conductance[i]===0?1:safety*grid.areas[i]/conductance[i];
       ratio[i]=Math.min(1,mass,cfl)*MARGIN;
     }
-    for(const e of edges){
+    for(const group of due)for(const e of group){
       const a=grid.edgeCells[2*e],b=grid.edgeCells[2*e+1],r=Math.min(ratio[a],ratio[b]),v=q[e]*r;
       if(q[e]!==0){active++;if(r<MARGIN)limited++;}
       if(v>=0){fw[e]+=v;out[a]+=v;incoming[b]+=v;}else{rv[e]-=v;out[b]-=v;incoming[a]-=v;}

@@ -13,7 +13,8 @@ const tolerance=(...v)=>1e-8+1e-12*Math.max(1,...v.map(Math.abs));
 const MAX_INTERVALS=60;
 const STEP=60000000n;
 const sum=compensatedSum;
-export function runWaterSeries(grid,input,forcing){
+export function runWaterSeries(grid,input,forcing,{optimized=true}={}){
+  check(typeof optimized==='boolean','OPTIMIZATION_MODE');
   validateSimulationGrid(grid);
   check(input.soil&&Array.isArray(forcing)&&forcing.length>0&&forcing.length<=MAX_INTERVALS,'INTERVALS');
   const n=grid.cellCount,m=grid.edgeCount;
@@ -25,7 +26,7 @@ export function runWaterSeries(grid,input,forcing){
   for(let k=0;k<forcing.length;k++){
     const row=forcing[k];
     check(row&&Object.keys(row).sort().join('|')==='evaporationRate|rainRate','FORCING');
-    const r=solveSurfaceTrial(grid,{...input,initial:water,rainRate:row.rainRate,soil:{...input.soil,initial:soil,evaporationRate:row.evaporationRate}});
+    const r=solveSurfaceTrial(grid,{...input,initial:water,rainRate:row.rainRate,soil:{...input.soil,initial:soil,evaporationRate:row.evaporationRate}},{optimized});
     if(k){const p=intervals[k-1];check(p.surfaceEndM3===r.summary.surfaceStartM3&&p.soilEndM3===r.summary.soilStartM3,'CHAIN');}
     for(const [a,b] of [[rain,r.postings.rain],[infiltrated,r.postings.infiltrated],[surfaceEvap,r.postings.surfaceEvap],[soilEvap,r.postings.soilEvap],[fw,r.forward],[rv,r.reverse]])add(a,b);
     water=r.water;soil=r.soilWater;intervals.push({index:k,startSeconds:k*60,endSeconds:(k+1)*60,...r.summary});
