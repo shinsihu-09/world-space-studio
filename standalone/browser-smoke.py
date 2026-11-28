@@ -165,6 +165,34 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         assert ep.evaluate(fixed_fingerprint)==fixed_before
         assert not ep_errors,ep_errors
         print('PASS actual Earth adaptive browser branch, UI-selected parent, reload/replay, 2 intervals, fixed CP36 unchanged:',parent)
+        # Continuous mode: real accepted worker steps and persistent stop.
+        ep.locator('[data-panel="calc"]').click()
+        expect(ep.locator('#earthAuto')).to_be_enabled()
+        ep.locator('#earthAuto').click()
+        expect(ep.locator('#earthAuto')).to_have_attribute('aria-pressed','true')
+        expect(ep.locator('#earthStep')).to_be_disabled()
+        ep.locator('[data-panel="earth"]').click()
+        expect(ep.locator('#earthAutoStop')).to_be_visible()
+        ep.locator('#globePlus').click()
+        ep.wait_for_function("Number(document.querySelector('#earthTime').textContent.replace(/[^0-9]/g,''))>=180",timeout=180000)
+        ep.locator('#earthAutoStop').click()
+        ep.locator('[data-panel="calc"]').click()
+        expect(ep.locator('#earthAuto')).to_have_attribute('aria-pressed','false')
+        expect(ep.locator('#earthStep')).to_be_enabled(timeout=120000)
+        expect(ep.locator('#earthStorage')).to_contain_text('자동 저장됨')
+        stopped=ep.locator('#earthTime').inner_text()
+        stopped_record=ep.evaluate(fixed_fingerprint)
+        ep.wait_for_timeout(1000)
+        assert ep.locator('#earthTime').inner_text()==stopped
+        assert ep.evaluate(fixed_fingerprint)==stopped_record
+        ep.reload(wait_until='domcontentloaded')
+        expect(ep.locator('#earthTime')).to_have_text(stopped,timeout=120000)
+        ep.locator('[data-panel="calc"]').click()
+        expect(ep.locator('#earthAuto')).to_have_attribute('aria-pressed','false')
+        expect(ep.locator('#earthAuto')).to_be_enabled()
+        assert ep.evaluate(fixed_fingerprint)==stopped_record
+        assert not ep_errors,ep_errors
+        print('PASS actual Earth continuous start, observation zoom, stop, saved reload:',stopped)
         fresh.close()
         # Simulate unavailable public module; manual fallback remains safe.
         context.route('**/earth-public-inputs.js',lambda route:route.abort())
