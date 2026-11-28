@@ -89,7 +89,83 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         ep.locator('[data-panel="calc"]').click();ep.locator('#earthStep').click()
         expect(ep.locator('#earthTime')).to_have_text('60초',timeout=120000)
         ep.reload(wait_until='domcontentloaded');expect(ep.locator('#earthTime')).to_have_text('60초',timeout=120000)
-        expect(ep.locator('#earthStorage')).to_contain_text('저장본 복원됨');fresh.close()
+        expect(ep.locator('#earthStorage')).to_contain_text('저장본 복원됨')
+        # Real Earth adaptive branch: actual UI taps, Worker computation, independent
+        # IndexedDB, reload/replay, extension, and unchanged accepted fixed world.
+        ep_errors=[]
+        ep.on('pageerror',lambda error: ep_errors.append(str(error)))
+        fixed_fingerprint="""async()=>{
+          const p=await import(new URL('earth-persistence.js',location.href)),r=await p.readEarthRecord();
+          const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),v=>v.toString(16).padStart(2,'0')).join('');
+          return {token:r.token,current:await hash(r.current),previous:r.previous===null?null:await hash(r.previous)};
+        }"""
+        branch_summary="""async()=>{
+          const p=await import(new URL('engine/w3-adaptive-store.js',location.href)),r=await p.readAdaptiveRecord();
+          if(!r)return null;
+          const c=r.capsule;
+          return {token:r.token,schema:c.schema,parent:c.parent,baseDigest:c.baseDigest,forcingDigest:c.forcingDigest,steps:c.steps,intervals:c.intervals};
+        }"""
+        fixed_before=ep.evaluate(fixed_fingerprint)
+        assert ep.evaluate(branch_summary) is None
+        def open_adaptive_tools():
+            ep.locator('[data-panel="earth"]').click()
+            advanced=ep.locator('#advanced')
+            if advanced.get_attribute('open') is None:
+                advanced.locator(':scope > summary').click()
+            details=advanced.locator('details').filter(has=ep.locator('summary',has_text='적응 격자 실험 저장'))
+            if details.get_attribute('open') is None:
+                details.locator(':scope > summary').click()
+        open_adaptive_tools()
+        ep.locator('#adaptiveReplay').click()
+        expect(ep.locator('#adaptiveResult')).to_contain_text('저장된 적응 격자 실험이 없습니다',timeout=30000)
+        assert ep.evaluate(branch_summary) is None
+        # Use only genuine canvas clicks; sample the visible central disk until a
+        # level-6 parent is selected (level-7 children cannot be split here).
+        expect(ep.locator('#earthGlobe')).to_be_visible()
+        globe=ep.locator('#earthGlobe')
+        bounds=globe.bounding_box()
+        assert bounds and min(bounds['width'],bounds['height'])>100
+        scale=min(bounds['width'],bounds['height'])
+        found=False
+        for dx,dy in [(0,0)]+[(x,y) for y in (-.24,-.12,0,.12,.24) for x in (-.24,-.12,0,.12,.24) if x or y]:
+            globe.click(position={'x':bounds['width']/2+dx*scale,'y':bounds['height']/2+dy*scale})
+            if ep.locator('#adaptiveStart').is_enabled():
+                found=True
+                break
+        assert found, 'No visible level-6 Earth cell selected'
+        parent=ep.locator('#cellInfo').inner_text().split(' · ')[0]
+        assert parent.split('/')[1]=='6',parent
+        ep.once('dialog',lambda dialog:dialog.accept())
+        ep.locator('#adaptiveStart').click()
+        expect(ep.locator('#adaptiveResult')).to_contain_text('실험 120초 · 1/3단계',timeout=180000)
+        expect(ep.locator('#adaptiveResult')).to_contain_text('49,155셀')
+        first=ep.evaluate(branch_summary)
+        assert first and first['schema']=='w3-local-replay-v1' and first['parent']==parent and first['steps']==1
+        assert first['baseDigest']==fixed_before['current'], 'Branch did not bind the accepted base CP36'
+        assert first['intervals'][0]['start']=='60000000' and first['intervals'][0]['end']=='120000000'
+        expect(ep.locator('#earthTime')).to_have_text('60초')
+        expect(ep.locator('#earthCells')).to_have_text('49,152')
+        assert ep.evaluate(fixed_fingerprint)==fixed_before
+        ep.reload(wait_until='domcontentloaded')
+        expect(ep.locator('#earthTime')).to_have_text('60초',timeout=120000)
+        open_adaptive_tools()
+        ep.locator('#adaptiveReplay').click()
+        expect(ep.locator('#adaptiveResult')).to_contain_text('실험 120초 · 1/3단계',timeout=180000)
+        assert ep.evaluate(branch_summary)==first, 'Read-only replay modified the stored branch'
+        ep.locator('#adaptiveExtend').click()
+        expect(ep.locator('#adaptiveResult')).to_contain_text('실험 180초 · 2/3단계',timeout=180000)
+        extended=ep.evaluate(branch_summary)
+        assert extended['steps']==2 and extended['token']!=first['token']
+        assert extended['parent']==parent and extended['baseDigest']==first['baseDigest']
+        assert extended['forcingDigest']==first['forcingDigest'] and extended['intervals'][0]==first['intervals'][0]
+        assert extended['intervals'][1]['start']=='120000000' and extended['intervals'][1]['end']=='180000000'
+        assert all(abs(i['rainResidualKg'])<=1e-10*max(1,abs(i['rainKg'])) and abs(i['waterResidualM3'])<=1e-3 and i['postings']>0 and len(i['physicalDigest'])==64 for i in extended['intervals'])
+        expect(ep.locator('#earthTime')).to_have_text('60초')
+        expect(ep.locator('#earthCells')).to_have_text('49,152')
+        assert ep.evaluate(fixed_fingerprint)==fixed_before
+        assert not ep_errors,ep_errors
+        print('PASS actual Earth adaptive browser branch, UI-selected parent, reload/replay, 2 intervals, fixed CP36 unchanged:',parent)
+        fresh.close()
         # Simulate unavailable public module; manual fallback remains safe.
         context.route('**/earth-public-inputs.js',lambda route:route.abort())
         page.locator('a[href="./earth.html"]').click()
