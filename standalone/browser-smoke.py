@@ -82,7 +82,9 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         assert page.evaluate("""async () => {const p=await import(new URL('persistence.js',location.href));const r=await p.readRecord();return r.current==='bad-current'&&r.previous==='bad-previous';}""")
         # Earth mode is separate. Public CI has no private pinned inputs; only test UI and invalid file rejection.
         page.locator('a[href="./earth.html"]').click()
+        expect(page.locator('#earthStorage')).to_have_text('실제 지구 저장소 준비됨',timeout=30000)
         expect(page.locator('#earthStatus')).to_have_text('원본 입력 선택 대기')
+        expect(page.locator('#earthImport')).to_be_disabled()
         expect(page.locator('#inputs li')).to_have_count(5)
         expect(page.locator('#earthStep')).to_be_disabled()
         expect(page.locator('#earthExport')).to_be_disabled()
@@ -96,6 +98,12 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator('#earthStatus')).to_contain_text('Invalid input digest',timeout=30000)
         expect(page.locator('#earthStep')).to_be_disabled()
         expect(page.locator('#earthExport')).to_be_disabled()
+        # Actual IndexedDB transaction tests, with non-CP36 sentinels confined to the test browser.
+        assert page.evaluate("""async()=>{const p=await import(new URL('earth-persistence.js',location.href));const t=await p.commitEarthRecord(null,'bad-current','bad-previous');const before=await p.readEarthRecord();let stale=false,aborted=false;try{await p.commitEarthRecord(null,'overwrite',null);}catch{stale=true;}const orig=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(...args){orig.apply(this,args);throw Error('injected');};try{await p.commitEarthRecord(t,'overwrite','bad-current');}catch{aborted=true;}finally{IDBObjectStore.prototype.put=orig;}return stale&&aborted&&JSON.stringify(before)===JSON.stringify(await p.readEarthRecord());}""")
+        page.reload(wait_until='domcontentloaded')
+        expect(page.locator('#earthStorage')).to_contain_text('실제 지구 저장소 복원 실패',timeout=30000)
+        expect(page.locator('#earthStep')).to_be_disabled()
+        assert page.evaluate("""async()=>{const r=await (await import(new URL('earth-persistence.js',location.href))).readEarthRecord();return r.current==='bad-current'&&r.previous==='bad-previous';}""")
         page.locator('a[href="./index.html"]').click()
         expect(page.locator('#storage')).to_contain_text('기기 저장소 복원 실패',timeout=30000)
         assert page.evaluate("""async () => {const p=await import(new URL('persistence.js',location.href));const r=await p.readRecord();return r.current==='bad-current'&&r.previous==='bad-previous';}""")
