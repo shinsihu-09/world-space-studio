@@ -4,7 +4,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 url=os.environ.get('PREVIEW_URL','http://127.0.0.1:8000')
 with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
-    browser=p.chromium.launch(headless=True,executable_path=os.environ.get("CHROMIUM_EXECUTABLE") or None)
+    browser=p.chromium.launch(headless=True,args=["--use-angle=swiftshader","--enable-unsafe-swiftshader"],executable_path=os.environ.get("CHROMIUM_EXECUTABLE") or None)
     try:
         context=browser.new_context(accept_downloads=True,viewport={'width':820,'height':1180})
         page=context.new_page()
@@ -98,6 +98,20 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator('#earthStatus')).to_contain_text('Invalid input digest',timeout=30000)
         expect(page.locator('#earthStep')).to_be_disabled()
         expect(page.locator('#earthExport')).to_be_disabled()
+        # Exercise the actual 3D adapter on a public synthetic fixture, never on private data.
+        assert page.evaluate("""async()=>{
+          const m=await import(new URL('earth-globe.js',location.href)),core=await import(new URL('engine/world-core.js',location.href));
+          const canvas=document.createElement('canvas');canvas.width=480;canvas.height=320;canvas.style.width='480px';canvas.style.height='320px';document.body.append(canvas);
+          let status='',selected=null;const globe=m.createEarthGlobe(canvas,{onStatus:s=>status=s,onSelect:s=>selected=s});if(!globe)return false;
+          const ids=core.FACE_NAMES.flatMap(f=>Array.from({length:16},(_,i)=>core.createTileId(f,2,i%4,Math.floor(i/4))));
+          const frame={ids,terrain:new Float64Array(ids.length).fill(500),depth:new Float64Array(ids.length).fill(.002),rain:new Float64Array(ids.length).fill(.001),soil:new Float64Array(ids.length).fill(.5),change:new Float64Array(ids.length).fill(1e-5)};
+          const wait=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+          globe.update(frame);await wait();if(!status.includes('3D 표시'))return false;
+          const gl=canvas.getContext('webgl'),pixel=new Uint8Array(4);gl.readPixels(Math.floor(canvas.width/2),Math.floor(canvas.height/2),1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);const terrain=Array.from(pixel);if(terrain[1]<35||gl.getError()!==gl.NO_ERROR)return false;
+          globe.setLayer('water',100);globe.setRelief(100);globe.korea();await wait();gl.readPixels(Math.floor(canvas.width/2),Math.floor(canvas.height/2),1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);if(pixel[2]<=terrain[2]||gl.getError()!==gl.NO_ERROR)return false;
+          const r=canvas.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;const ev=(kind)=>new PointerEvent(kind,{pointerId:1,clientX:x,clientY:y,button:0});canvas.setPointerCapture=()=>{};canvas.dispatchEvent(ev('pointerdown'));canvas.dispatchEvent(ev('pointerup'));
+          const good=selected&&selected.id&&selected.lat>35&&selected.lat<36&&selected.lon>127&&selected.lon<129&&selected.terrain===500&&frame.depth[0]===.002&&status.includes('4.6');canvas.remove();return Boolean(good);
+        }""")
         # Actual IndexedDB transaction tests, with non-CP36 sentinels confined to the test browser.
         assert page.evaluate("""async()=>{const p=await import(new URL('earth-persistence.js',location.href));const t=await p.commitEarthRecord(null,'bad-current','bad-previous');const before=await p.readEarthRecord();let stale=false,aborted=false;try{await p.commitEarthRecord(null,'overwrite',null);}catch{stale=true;}const orig=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(...args){orig.apply(this,args);throw Error('injected');};try{await p.commitEarthRecord(t,'overwrite','bad-current');}catch{aborted=true;}finally{IDBObjectStore.prototype.put=orig;}return stale&&aborted&&JSON.stringify(before)===JSON.stringify(await p.readEarthRecord());}""")
         page.reload(wait_until='domcontentloaded')

@@ -1,10 +1,12 @@
 {
   "calculate.js": "974c87471c965cd063540d9a3b500298cba6f1cf4e43b602165a3f0bd39137bd",
+  "earth-globe.js": "76c2db212bc931c59f9e88db4f8a9458357c6f833ede78a4e55ae2b3f2168c4e",
   "earth-model.js": "0e99530198816db9a1374821d6cf2b36026c5e949796096f22d9a41925acf0af",
   "earth-persistence.js": "c6a1f8d20bb8bb2c9f4b96ada11cf1df4322e229c43ce4e84a4b94f222f3fba2",
-  "earth-ui.js": "0cd87dedf2f20dc4fc29dc10e6885b7bc8a45fc71a2b2510eb8161f23a299deb",
-  "earth-worker.js": "616060ed03e3b0387bfbecfca1cf4ef04046438485d347d83efbf6a13d4d1dde",
-  "earth.html": "93b1bdb407c1a866606bcba9159e570626c73d52c31d31f4b19943f15b8e9c84",
+  "earth-ui.js": "917b3de21460cbf17e74dc0d59a50e9e3ac647675819103b03937136fa5394d0",
+  "earth-worker.js": "cdc859dd235ccc618652b2dd049296c1f2524a9478691e7b809333c5119e625b",
+  "earth.html": "2d4ea084c2ec76cf0bd8bb2287cc449d1dfd7fdf180046fd657c2ef3121e6278",
+  "engine/calculation-observation.js": "dc5fb6b121cec63de0e2872db1d5396b4953a1ac11cf29757357eb9a3ee2c9ec",
   "engine/checkpoint-grid-geometry.js": "75af7aa1a76a4cdcb09b27cf3ee540cbe2c88d5a49b0e3334447d37814d59645",
   "engine/common-input-contract.js": "408c52c4677c72f0863a02d670972127cb26a40c8ab276f15e93f46b70fe354b",
   "engine/composite-input-contract.js": "2e618705436692a8411d51482bd16ec1772b3573be9f98a4695658e83a07aa44",
@@ -68,6 +70,6 @@
   "index.html": "89c0c0d56e7f6eae81f44bfe4712715ccca58c3586466863cb03357033f132e0",
   "model.js": "a2e60721cb0e91af95341be7c2ecfba8b9f6e22182c114415669faade0bddb98",
   "persistence.js": "bac2ab5b4e8a07b1f76121ce8dc68e42ccdba8b2a8f7bbf3f0954c21c644dea9",
-  "style.css": "f0c9d6d1521b97ed60aa48982589319572aedeb0708a07f42482f8fc0fda73c4",
+  "style.css": "d1702934d3c08f8100df5bec2f4ccf9d35da176eba20b6e10ae9a55dc6267598",
   "ui.js": "a0209c0cd30d09a18dccf7cf5bda62fcdb3f6b6c64c03ae7a5be8ddd93088a4f"
 }

@@ -1,11 +1,12 @@
 import {EARTH_INPUTS,createEarth,stepEarth} from './earth-model.js';
 import {getSimulationDiagnostics,validateSimulationState} from './engine/simulation-state.js';
 import {encodeEarth,replayImport,recoverEarthRecord,readEarthRecord,commitEarthRecord} from './earth-persistence.js';
+import {calculationLayerValue,recordCalculationInterval} from './engine/calculation-observation.js';
 let state=null,busy=false,booted=false,writable=false,token=null,previous=null;
 async function persist(){if(!writable)return '기기 저장 비활성화 · CP36을 내보내세요.';try{const text=await encodeEarth(state);token=await commitEarthRecord(token,text,previous);previous=text;return '실제 지구 기기에 자동 저장됨';}catch(e){writable=false;return `실제 지구 저장 실패: ${e.message||e}. 기존 기록 보존 · CP36 내보내기 필요`;}}
-function sendFrame(result,storage){self.postMessage({frame:result,storage},[result.terrain.buffer,result.depth.buffer]);}
+function sendFrame(result,storage){self.postMessage({frame:result,storage},[result.terrain.buffer,result.depth.buffer,result.rain.buffer,result.soil.buffer,result.change.buffer]);}
 // A separate session: never opens or modifies the synthetic IndexedDB.
-function frame(s){const d=getSimulationDiagnostics(s),f=s.fields;const terrain=new Float64Array(s.grid.cellCount),depth=new Float64Array(s.grid.cellCount);for(let i=0;i<terrain.length;i++){terrain[i]=f.bedrockElevation[i]+(f.sedimentMass[i]/(f.solidDensity[i]*(1-f.porosity[i])))/s.grid.areas[i];depth[i]=f.surfaceWater[i]/s.grid.areas[i];}return {cells:d.cells,edges:s.grid.edgeCount,time:d.timeSeconds,water:d.water,waterResidual:d.waterResidual,conserved:d.conserved,ids:s.grid.cellIds,terrain,depth};}
+function frame(s){const d=getSimulationDiagnostics(s),f=s.fields;const terrain=new Float64Array(s.grid.cellCount),depth=new Float64Array(s.grid.cellCount),rain=new Float64Array(s.grid.cellCount),soil=new Float64Array(s.grid.cellCount),change=new Float64Array(s.grid.cellCount);for(let i=0;i<terrain.length;i++){terrain[i]=f.bedrockElevation[i]+(f.sedimentMass[i]/(f.solidDensity[i]*(1-f.porosity[i])))/s.grid.areas[i];depth[i]=f.surfaceWater[i]/s.grid.areas[i];rain[i]=calculationLayerValue(s,"rainfall-interval",i)??NaN;soil[i]=calculationLayerValue(s,"soil-moisture",i)??NaN;change[i]=calculationLayerValue(s,"surface-change",i)??NaN;}return {cells:d.cells,edges:s.grid.edgeCount,time:d.timeSeconds,water:d.water,waterResidual:d.waterResidual,conserved:d.conserved,ids:s.grid.cellIds,terrain,depth,rain,soil,change};}
 self.onmessage=async({data})=>{if(busy){self.postMessage({error:'이미 계산 중입니다.'});return;}busy=true;try{
  if(data?.type==='boot'){
    if(booted||state)throw Error('이미 초기화되었습니다.');booted=true;try{const r=await recoverEarthRecord(await readEarthRecord());state=r.state;token=r.token;previous=r.previous;writable=true;const storage=r.recovered?'실제 지구 이전 정상 저장본 복원됨':state?'실제 지구 기기 저장본 복원됨':'실제 지구 저장소 준비됨';if(state)sendFrame(frame(state),storage);else self.postMessage({empty:true,storage});}catch(e){writable=false;self.postMessage({empty:true,storage:`실제 지구 저장소 복원 실패: ${e.message||e}. 기존 기록 보존`});}
@@ -17,7 +18,7 @@ self.onmessage=async({data})=>{if(busy){self.postMessage({error:'이미 계산 �
    if(!state)throw Error('실제 지구를 먼저 초기화하세요.');
    // Fail closed at the verified five-day forcing horizon; never silently repeat or extrapolate.
    if(state.clock.ticks+60000000n>432000000000n)throw Error('기존 5일 강제력 자료 범위를 초과할 수 없습니다.');
-   const candidate=stepEarth(state);if(!validateSimulationState(candidate).conserved)throw Error('물질 보존 검사 실패');const result=frame(candidate);state=candidate;sendFrame(result,await persist());
+   const candidate=stepEarth(state);if(!validateSimulationState(candidate).conserved)throw Error('물질 보존 검사 실패');recordCalculationInterval(state,candidate);const result=frame(candidate);state=candidate;sendFrame(result,await persist());
  }else if(data?.type==='export'){
    if(!state)throw Error('실제 지구를 먼저 초기화하세요.');const text=await encodeEarth(state);self.postMessage({checkpoint:text});
  }else throw Error('지원하지 않는 요청입니다.');
