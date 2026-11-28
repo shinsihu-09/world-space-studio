@@ -41,3 +41,7 @@ Accepted reset, step and compatible CP36 import are automatically saved in Index
 ## R01B: Read-only checkpoint inspection
 
 The inspection button supports canonical CP36 files up to 32 MiB and 49,170 cells (level <= 7), validated by the native parser and exact reserialization digest. Files are read locally in the calculation Worker; inspection never replaces the running simulation or writes IndexedDB. A valid digest does not establish origin, authorized use or experimental solver provenance. Only the existing synthetic preview profile remains eligible for active import (8 MiB); real-Earth and experimental checkpoints must not be activated until their forcing and execution contracts are integrated. Large-file memory and iPad behavior remain to be tested.
+
+## R02A: native Earth reconstruction (staged, not active in the UI)
+
+`preview/earth-model.js` restores the original 49,152-cell factory using five explicitly provided local files. Each file must match the original name, byte length and SHA-256. No original data is included in the public build. The original 56 engine modules remain unchanged, and four native initialization modules are added byte-for-byte. The current browser remains the synthetic preview; Earth activation, display and persistence will be implemented separately. The fixed-partition native solver uses the pinned five-day NOAA precipitation forcing; no LTS or autonomous weather prediction is enabled. The data notices and source manifests remain in the private development backup. Do not upload private checkpoints or raw data by default.
