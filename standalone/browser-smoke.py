@@ -93,6 +93,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator('#earthImport')).to_be_disabled()
         expect(page.locator('#inputs li')).to_have_count(5)
         expect(page.locator('#earthStep')).to_be_disabled()
+        expect(page.locator('#remeshTrial')).to_be_disabled()
         expect(page.locator('#earthExport')).to_be_disabled()
         page.locator('#earthFiles').set_input_files(str(bad))
         expect(page.locator('#earthStatus')).to_contain_text('이름과 크기')
@@ -129,6 +130,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
             page.locator('[data-panel="calc"]').click(); expect(page.locator('#earthStep')).to_be_visible()
             page.locator('[data-panel="save"]').click(); expect(page.locator('#earthFiles')).to_be_visible()
         page.set_viewport_size({'width':820,'height':1180})
+        assert page.evaluate("""async()=>{const t=await import(new URL('engine/w3-remesh-trial.js',location.href)),m=await import(new URL('model.js',location.href));try{t.trialRemesh(m.start(2),'PX/6/0/0');return false}catch(e){return e.message.includes('PROFILE')}}""")
         assert page.evaluate("""async()=>{const m=await import(new URL('earth-observe.js',location.href)),s=await import(new URL('model.js',location.href));const world=s.step(s.start(2),10),id=world.grid.cellIds[0],a=m.observeEarth(world,id),d=m.observeEarth(world,id,'drainage');return a.summary.totalColumns===0&&a.scope.observedWaterTable===false&&d.flowAvailable&&d.path[0]===id&&d.edges.length===4}""")
         # Exercise the actual 3D adapter on a public synthetic fixture, never on private data.
         assert page.evaluate("""async()=>{
