@@ -13,12 +13,18 @@ const close=(a,b)=>assert.ok(Math.abs(a-b)<=1e-8+1e-12*Math.max(1,Math.abs(a),Ma
 test('reference default restored; one-hour variable forcing and six restart segments preserve stocks',()=>{
  const g=createSimulationGrid({level:1,radius:100_000}),n=g.cellCount,z=()=>new Float64Array(n);
  const input={initial:Float64Array.from(g.areas,(a,i)=>i%3===0?a*.02:0),bed:Float64Array.from(g.areas,(_,i)=>i%5),rainRate:z(),period:Uint8Array.from(g.areas,(_,i)=>i%2?30:60),soil:{initial:Float64Array.from(g.areas,a=>a/2048),capacity:Float64Array.from(g.areas,a=>a/1024),infiltrationRate:z().fill(1e-6),evaporationRate:z()}};
- const forcing=Array.from({length:60},(_,k)=>({rainRate:Float64Array.from(g.areas,(_,i)=>k%20<10&&i%3!==0?1e-5:0),evaporationRate:z().fill(k%20>=10?5e-6:0)}));
+ // Begin with evaporation while some cells have no surface water but have
+ // stored soil water; later rain replenishes both pools. This exercises all
+ // three source pathways rather than allowing rainfall to mask soil loss.
+ const forcing=Array.from({length:60},(_,k)=>({rainRate:Float64Array.from(g.areas,(_,i)=>k%20>=10&&i%3!==0?1e-5:0),evaporationRate:z().fill(k%20<10?5e-6:0)}));
  assert.equal(DEFAULT_SURFACE_OPTIMIZED,false);
  const a=runWaterSeries(g,input,forcing),reference=runWaterSeries(g,input,forcing,{optimized:false});
  assertExactWaterSeries(a,reference);
  assert.deepEqual(solveSurfaceTrial(g,input),solveSurfaceTrial(g,input,{optimized:false}));
  assert.equal(a.summary.seconds,3600);assert.equal(a.intervals.length,60);
+ assert.ok(a.intervals[0].surfaceEvapM3>0,'first dry interval must remove surface water');
+ assert.ok(a.intervals[0].soilEvapM3>0,'first dry interval must remove stored soil water');
+ assert.ok(a.intervals.slice(10,20).some(x=>x.infiltrationM3>0),'wet phase must replenish soil');
  assert.ok(a.summary.surfaceEvapM3>0&&a.summary.soilEvapM3>0&&a.summary.infiltrationM3>0);
  const stocks=input.initial.slice(),soilStocks=input.soil.initial.slice();
  let water=stocks,soil=soilStocks;const chunks=[];
