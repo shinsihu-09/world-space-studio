@@ -1,7 +1,7 @@
 // Read-only, on-demand inspection. No synthetic columns or inferred groundwater.
 import {inspectSurfaceSubsurfaceObservation} from './engine/surface-subsurface-observation.js';
 import {analyzeDrainage,getDrainageCell} from './engine/drainage-analysis.js';
-let cachedState=null,cachedAnalysis=null;
+const cache=new WeakMap();
 export function observeEarth(state,id,kind='section'){
  if(typeof id!=='string'||!state.grid.cellIndex.has(id))throw Error('현재 물리 셀을 선택하세요.');
  if(kind==='section'){
@@ -9,8 +9,8 @@ export function observeEarth(state,id,kind='section'){
   return {kind,id,source:o.source,surface:o.surface,columns:o.columns,summary:o.summary,scope:o.scope};
  }
  if(kind!=='drainage')throw Error('지원하지 않는 관측');
- if(cachedState!==state){cachedAnalysis=analyzeDrainage(state);cachedState=state;}
- const a=cachedAnalysis,c=getDrainageCell(a,id),i=c.index,flow=state.drainage.lastFlow,edges=[];
+ if(!cache.has(state))cache.set(state,analyzeDrainage(state));
+ const a=cache.get(state),c=getDrainageCell(a,id),i=c.index,flow=state.drainage.lastFlow,edges=[];
  for(let e=0;e<state.grid.edgeCount;e++){
   const left=state.grid.edgeCells[2*e],right=state.grid.edgeCells[2*e+1];if(left!==i&&right!==i)continue;
   const other=left===i?right:left;

@@ -1,10 +1,10 @@
 {
   "calculate.js": "974c87471c965cd063540d9a3b500298cba6f1cf4e43b602165a3f0bd39137bd",
-  "earth-globe.js": "76c2db212bc931c59f9e88db4f8a9458357c6f833ede78a4e55ae2b3f2168c4e",
+  "earth-globe.js": "f3a9832008f9c4cf30bd3740c387a1d27aab46e6ee768b5b2c999356aa4ee2b9",
   "earth-model.js": "0e99530198816db9a1374821d6cf2b36026c5e949796096f22d9a41925acf0af",
-  "earth-observe.js": "82069353c822850c6243f34e2ee1cfdf3a40583ef3e2c1b1d7015605928fdcdb",
+  "earth-observe.js": "dd3fc6e80fe695b85e8f89ac9b044e0df9eb3dea38c93861c747b3885811e8ce",
   "earth-persistence.js": "c6a1f8d20bb8bb2c9f4b96ada11cf1df4322e229c43ce4e84a4b94f222f3fba2",
-  "earth-ui.js": "a9c5c92685870b2d8738904216b2d467f301159f587cc104bb811e39939b74da",
+  "earth-ui.js": "dccf465ae3bb23eccc2b61c667487637617598a63c0f548795524f999d40d148",
   "earth-worker.js": "b691733716630823107b954c2c3287ee99cae26a928799cbb4b25c7f2dd79395",
   "earth.html": "ddbefe6bc337ea586b0d94257743f0e4402c6b737ff4d9c9262c0cfe986fb39c",
   "engine/calculation-observation.js": "dc5fb6b121cec63de0e2872db1d5396b4953a1ac11cf29757357eb9a3ee2c9ec",

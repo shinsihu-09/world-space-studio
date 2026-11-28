@@ -129,8 +129,36 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
           const r=canvas.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;const ev=(kind)=>new PointerEvent(kind,{pointerId:1,clientX:x,clientY:y,button:0});canvas.setPointerCapture=()=>{};canvas.dispatchEvent(ev('pointerdown'));canvas.dispatchEvent(ev('pointerup'));
           const good=selected&&selected.id&&selected.lat>35&&selected.lat<36&&selected.lon>127&&selected.lon<129&&selected.terrain===500&&frame.depth[0]===.002&&status.includes('4.6');canvas.remove();return Boolean(good);
         }""")
+        # Full-size mixed-resolution public fixture: rendering workload only, not Earth data.
+        # Rebuild GPU buffers after a real WEBGL_lose_context event without restarting the page.
+        large=page.evaluate("""async()=>{
+          const m=await import(new URL('earth-globe.js',location.href)),core=await import(new URL('engine/world-core.js',location.href));
+          const canvas=document.createElement('canvas');canvas.style.width='480px';canvas.style.height='320px';document.body.append(canvas);
+          let status='',available=true;const globe=m.createEarthGlobe(canvas,{onStatus:s=>status=s,onAvailability:v=>available=v});if(!globe)throw Error('WebGL unavailable');
+          const ids=[];let ordinal=0;for(const f of core.FACE_NAMES)for(let y=0;y<64;y++)for(let x=0;x<64;x++){
+            const id=core.createTileId(f,6,x,y);if(ordinal++%3===0)ids.push(...core.getTileChildren(id));else ids.push(id);
+          }
+          if(ids.length!==49152)throw Error('Incorrect full-size fixture');
+          const frame={ids,terrain:Float64Array.from(ids,(_,i)=>500+i%31),depth:new Float64Array(ids.length).fill(.002),rain:new Float64Array(ids.length).fill(.001),soil:new Float64Array(ids.length).fill(.5),change:new Float64Array(ids.length).fill(1e-5)};
+          const wait=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+          let t=performance.now();if(!globe.update(frame))throw Error('Full-scale frame upload failed');await wait();const firstMs=performance.now()-t;
+          const gl=canvas.getContext('webgl'),pixel=new Uint8Array(4);const read=()=>{gl.readPixels(Math.floor(canvas.width/2),Math.floor(canvas.height/2),1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);if(gl.getError()!==gl.NO_ERROR)throw Error('GL error');return Array.from(pixel);};const first=read();if(first[1]<35)throw Error('No globe pixels');
+          const times=[];for(const l of m.LAYERS){t=performance.now();globe.setLayer(l,1);await wait();read();times.push(performance.now()-t);}
+          const next={...frame,depth:new Float64Array(ids.length).fill(.004)};globe.setLayer('water',100);globe.update(next);await wait();const water=read();if(water[2]<40)throw Error('Water layer missing');
+          const ext=gl.getExtension('WEBGL_lose_context');if(!ext)throw Error('Context-loss test extension unavailable');
+          const event=(name)=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error(name+' timeout')),15000);canvas.addEventListener(name,()=>{clearTimeout(timer);resolve();},{once:true});});
+          const lost=event('webglcontextlost');ext.loseContext();await lost;if(available)throw Error('Lost context not reported');
+          // A new physical frame arriving during graphics loss must be retained for recovery.
+          const latest={...next,depth:new Float64Array(ids.length).fill(.009)};globe.update(latest);await new Promise(r=>setTimeout(r,100));const restored=event('webglcontextrestored');ext.restoreContext();await restored;await wait();if(!available||!status.includes('3D 표시'))throw Error('GPU recovery failed');const recovered=read();if(recovered[2]<water[2])throw Error('Latest frame not restored');
+          if(frame.depth[0]!==.002||next.depth[0]!==.004||latest.depth[0]!==.009)throw Error('Display mutated input');
+          canvas.remove();return {cells:ids.length,firstMs,layerMs:times,contextRecovered:true};
+        }""")
+        print('PASS full-scale synthetic WebGL, six layers, context loss/recovery:',large)
+        # Large browser IDB records (sentinels, not valid CP36) exercise transaction capacity and exact bytes.
+        assert page.evaluate("""async()=>{const p=await import(new URL('earth-persistence.js',location.href));const a='A'.repeat(17718039),b='B'.repeat(17208724);const t=await p.commitEarthRecord(null,a,null);const u=await p.commitEarthRecord(t,b,a);const r=await p.readEarthRecord();if(r.token!==u||r.current!==b||r.previous!==a)return false;await p.commitEarthRecord(u,'bad-current','bad-previous');return true;}""")
+        print('PASS browser two-generation large record capacity and exact readback: 34926763 characters')
         # Actual IndexedDB transaction tests, with non-CP36 sentinels confined to the test browser.
-        assert page.evaluate("""async()=>{const p=await import(new URL('earth-persistence.js',location.href));const t=await p.commitEarthRecord(null,'bad-current','bad-previous');const before=await p.readEarthRecord();let stale=false,aborted=false;try{await p.commitEarthRecord(null,'overwrite',null);}catch{stale=true;}const orig=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(...args){orig.apply(this,args);throw Error('injected');};try{await p.commitEarthRecord(t,'overwrite','bad-current');}catch{aborted=true;}finally{IDBObjectStore.prototype.put=orig;}return stale&&aborted&&JSON.stringify(before)===JSON.stringify(await p.readEarthRecord());}""")
+        assert page.evaluate("""async()=>{const p=await import(new URL('earth-persistence.js',location.href));const before=await p.readEarthRecord();const t=before.token;let stale=false,aborted=false;try{await p.commitEarthRecord(null,'overwrite',null);}catch{stale=true;}const orig=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(...args){orig.apply(this,args);throw Error('injected');};try{await p.commitEarthRecord(t,'overwrite','bad-current');}catch{aborted=true;}finally{IDBObjectStore.prototype.put=orig;}return stale&&aborted&&JSON.stringify(before)===JSON.stringify(await p.readEarthRecord());}""")
         page.reload(wait_until='domcontentloaded')
         expect(page.locator('#earthStorage')).to_contain_text('실제 지구 저장소 복원 실패',timeout=30000)
         expect(page.locator('#earthStep')).to_be_disabled()
