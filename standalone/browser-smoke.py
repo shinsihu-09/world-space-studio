@@ -753,7 +753,13 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
             expect(page.locator('#uPlus')).to_be_enabled()
             expect(page.locator('#uChartSummary')).to_contain_text('10.00000')
             page.screenshot(path=str(artifact/f'editor-{width}x{height}.png'),full_page=True,animations='disabled')
-        print('PASS V5.1 editor dock layout, viewport bounds, central stage and chart')
+            assert page.evaluate("""()=>{const p=document.querySelector('.history-panel'),c=document.querySelector('#uChart');p.scrollTop=0;const r=p.getBoundingClientRect(),g=c.getBoundingClientRect();return innerWidth<600||g.bottom<=r.bottom+1;}"""),(width,height,'chart clipped')
+            if width<600:
+                assert page.locator('.command-deck').bounding_box()['height']<330,(width,height,'mobile control deck too tall')
+            page.locator('.chart-info summary').click()
+            expect(page.locator('#uHistoryMeta')).to_be_visible()
+            page.locator('.chart-info summary').click()
+        print('PASS V5.1 editor dock layout, viewport bounds, central stage, unclipped chart and compact controls')
 
         assert not errors,errors
         print('PASS: Chromium UI, module Worker, calculation, conservation display, canvas, CP36 export/import, persistence, corrupt-current fallback, stale-tab conflict, reset')
