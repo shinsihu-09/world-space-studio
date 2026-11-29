@@ -508,7 +508,20 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator('#mvpStart')).to_be_enabled(timeout=35000)
         expect(page.locator('#mvpTime')).to_have_text('—')
         print('PASS MVP split-profile navigation, native start rejection, original native DB unchanged')
-        # U02 actual native data in one new worker, independent of old stores.
+        # U02 negative control: existing route intentionally blocks the public module.
+        page.goto(url.rstrip('/')+'/unified.html',wait_until='domcontentloaded')
+        expect(page.locator('#uStart')).to_be_enabled(timeout=35000)
+        page.locator('#uStart').click()
+        expect(page.locator('#uStatus')).to_contain_text('공개 원본 로딩 실패',timeout=30000)
+        expect(page.locator('#uTime')).to_have_text('—')
+        expect(page.locator('#uStep')).to_be_disabled()
+        expect(page.locator('#uBundle')).to_be_enabled()
+        # Remove the deliberate fault before positive testing. Fresh document
+        # in the SAME context preserves the existing IndexedDB isolation proof.
+        context.unroute('**/earth-public-inputs.js')
+        page.close()
+        page=context.new_page()
+        page.on('pageerror',lambda error:errors.append(str(error)))
         page.goto(url.rstrip('/')+'/unified.html',wait_until='domcontentloaded')
         expect(page.locator('#uStart')).to_be_enabled(timeout=35000)
         u02_console=[]
@@ -538,6 +551,8 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         box=page.locator('#uMap').bounding_box()
         page.locator('#uMap').click(position={'x':box['width']*0.625,'y':box['height']*0.5})
         expect(page.locator('#uObserve')).to_be_enabled()
+        selected_cell=page.locator('#uSelection').inner_text()
+        assert re.fullmatch(r'[PN][XYZ]/\d+/\d+/\d+',selected_cell),selected_cell
         page.locator('#uObserve').click()
         expect(page.locator('#uStatus')).to_have_text('관측 완료',timeout=30000)
         expect(page.locator('#uObservation')).to_contain_text('surfaceElevationM')
