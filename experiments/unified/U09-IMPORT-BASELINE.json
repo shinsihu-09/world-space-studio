@@ -1,0 +1,179 @@
+{
+  "schema": "ws-static-import-audit-v1",
+  "sourceCommit": "912a6bf5f02628cd486884593dfc517ece737323",
+  "method": "direct literal imports from nine unified files; not Understand Anything output or complete call graph",
+  "nodes": [
+    {
+      "path": "preview/unified-ui.js",
+      "blob": "8d6693fe5be1623111f7005e17d9c453ec20a0c5",
+      "lines": 154
+    },
+    {
+      "path": "preview/unified-worker.js",
+      "blob": "7d7fc088e7c6d2867ecfbd2e7dff358be3a4c6df",
+      "lines": 35
+    },
+    {
+      "path": "preview/unified-core.js",
+      "blob": "c0320e9552936aba9a9b3330fbf2554bc4f4501b",
+      "lines": 136
+    },
+    {
+      "path": "preview/unified-checkpoint.js",
+      "blob": "d1eda15c81cdfab16dc9f50127fdf99922d7edcd",
+      "lines": 79
+    },
+    {
+      "path": "preview/unified-store.js",
+      "blob": "662cf23e8626dab9bd0d8fae6f2c7b5e39b4e5e2",
+      "lines": 34
+    },
+    {
+      "path": "preview/unified-region.js",
+      "blob": "7e6a17f525568839b942aa6a972a698d60e3cc72",
+      "lines": 83
+    },
+    {
+      "path": "preview/unified-ecology.js",
+      "blob": "ba2cac5ab398de1eaa3c866f1851e6970b03ba94",
+      "lines": 122
+    },
+    {
+      "path": "preview/unified-village.js",
+      "blob": "b446c4deaf7c137b9398ef5af562437974b7bb26",
+      "lines": 116
+    },
+    {
+      "path": "preview/unified-history.js",
+      "blob": "b31588ee6897148437657847c41045b1ce09243b",
+      "lines": 67
+    }
+  ],
+  "edges": [
+    {
+      "from": "preview/unified-ui.js",
+      "to": "preview/earth-globe.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-ui.js",
+      "to": "preview/earth-input-bundle.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-ui.js",
+      "to": "preview/unified-history.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-ui.js",
+      "to": "preview/earth-public-inputs.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-worker.js",
+      "to": "preview/unified-checkpoint.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-worker.js",
+      "to": "preview/unified-store.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-core.js",
+      "to": "preview/earth-model.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-core.js",
+      "to": "preview/engine/simulation-state.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-core.js",
+      "to": "preview/engine/w2-interval-ledger.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-core.js",
+      "to": "preview/engine/calculation-observation.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-core.js",
+      "to": "preview/model.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-core.js",
+      "to": "preview/earth-observe.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-core.js",
+      "to": "preview/unified-region.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-core.js",
+      "to": "preview/unified-ecology.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-core.js",
+      "to": "preview/unified-village.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-core.js",
+      "to": "preview/unified-history.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-core.js",
+      "to": "preview/earth-public-inputs.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-checkpoint.js",
+      "to": "preview/unified-core.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-store.js",
+      "to": "preview/unified-checkpoint.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-region.js",
+      "to": "preview/engine/simulation-state.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-region.js",
+      "to": "preview/engine/w1-conservation-audit.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-ecology.js",
+      "to": "preview/engine/simulation-state.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-village.js",
+      "to": "preview/engine/simulation-state.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-village.js",
+      "to": "preview/unified-region.js",
+      "kind": "source-import"
+    },
+    {
+      "from": "preview/unified-village.js",
+      "to": "preview/unified-ecology.js",
+      "kind": "source-import"
+    }
+  ]
+}
