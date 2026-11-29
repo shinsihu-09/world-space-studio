@@ -1,0 +1,18 @@
+name: U10 live public Pages integrity
+on:
+  push:
+    branches: [phase2-u10-live]
+permissions:
+  contents: read
+jobs:
+  public-http:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node experiments/unified/verify-u10-live.mjs
