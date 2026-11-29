@@ -9,7 +9,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,4 +35,11 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:8000/ >/dev/null
-          python standalone/browser-smoke.py
+          WS_SCREENSHOTS=u09-screenshots python standalone/browser-smoke.py
+      - name: Preserve responsive screenshot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unified-responsive-screenshots
+          path: u09-screenshots/*.png
+          if-no-files-found: ignore
