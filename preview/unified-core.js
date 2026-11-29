@@ -2,7 +2,8 @@
 import {EARTH_INPUTS,createEarth,stepEarth} from './earth-model.js';
 import {getSimulationDiagnostics,validateSimulationState} from './engine/simulation-state.js';
 import {stockSummary,buildIntervalLedger} from './engine/w2-interval-ledger.js';
-import {recordCalculationInterval,calculationLayerValue} from './engine/calculation-observation.js';
+import {recordCalculationInterval,calculationLayerValue,calculationInterval} from './engine/calculation-observation.js';
+import {exportState} from './model.js';
 import {observeEarth} from './earth-observe.js';
 import {createBridge,observeRegions,transferWater} from './unified-region.js';
 import {compensatedSum} from './engine/simulation-state.js';
@@ -114,5 +115,18 @@ export function createUnifiedManager({publicLoader=loadPublicEarth}={}){
    state=accepted;physical=candidate;bridge=nextBridge;ecology=nextEcology;village=nextVillage;boundary=counters;latestTransfer=transfer;revision++;ledger=nextLedger;computeMs=ms;return out;
   }finally{busy=false;}
  }
- return Object.freeze({dispatch,status});
+ // Checkpoint identity excludes only nondeterministic execution timing and
+ // runtime session ID. The entire native state, last physical candidate,
+ // observation change array, coupling, ecology and economy remain covered.
+ async function fingerprint(){
+  check(state&&!busy,'CHECKPOINT_BUSY_OR_EMPTY');busy=true;
+  try{
+   const strip=(k,v)=>k==='processingMs'||k==='integrity'?undefined:v;
+   const native=JSON.stringify(await exportState(state),strip);
+   const prior=physical===state?null:JSON.stringify(await exportState(physical),strip);
+   const obs=calculationInterval(physical),payload=JSON.stringify({native,prior,observation:obs?{durationSeconds:obs.durationSeconds,elevationChangeM:obs.elevationChangeM?Array.from(obs.elevationChangeM):null}:null,revision,ledger,bridge,boundary,latestTransfer,ecology,village},strip);
+   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(payload))),v=>v.toString(16).padStart(2,'0')).join('');
+  }finally{busy=false;}
+ }
+ return Object.freeze({dispatch,status,fingerprint});
 }

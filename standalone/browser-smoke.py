@@ -614,6 +614,37 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator('#uVillageCounts')).to_contain_text('누적 생산')
         expect(page.locator('#uVillageBalance')).not_to_have_text('물·C/N/P 수지: —')
         print('PASS U05 village activation, single clock, manual water lock, activity and balance display')
+        # U06 integrated UI storage round trip.
+        page.locator('#uSave').click()
+        expect(page.locator('#uStorageStatus')).to_have_text('기기 저장 완료',timeout=120000)
+        saved_counts=page.locator('#uVillageCounts').inner_text()
+        with page.expect_download() as dl:
+            page.locator('#uExport').click()
+        exported=dl.value.path()
+        page.locator('#uStep').click()
+        expect(page.locator('#uTime')).to_have_text('240초',timeout=60000)
+        page.locator('#uSave').click()
+        expect(page.locator('#uStorageStatus')).to_have_text('기기 저장 완료',timeout=120000)
+        page.reload(wait_until='domcontentloaded')
+        expect(page.locator('#uRestore')).to_be_enabled(timeout=35000)
+        page.locator('#uRestore').click()
+        expect(page.locator('#uTime')).to_have_text('240초',timeout=180000)
+        page.once('dialog',lambda dialog:dialog.accept())
+        page.locator('#uPrevious').click()
+        expect(page.locator('#uTime')).to_have_text('180초',timeout=180000)
+        expect(page.locator('#uVillageCounts')).to_have_text(saved_counts)
+        page.locator('#uStep').click()
+        expect(page.locator('#uTime')).to_have_text('240초',timeout=60000)
+        page.once('dialog',lambda dialog:dialog.accept())
+        page.locator('#uImport').set_input_files(str(exported))
+        expect(page.locator('#uTime')).to_have_text('180초',timeout=180000)
+        expect(page.locator('#uVillageCounts')).to_have_text(saved_counts)
+        print('PASS U06 integrated UI save, reload, previous, continuation and file round trip')
+        # U06 candidate storage exercise in an actual Chromium origin. No old
+        # database writes and no replacement of the active U05 UI manager.
+        result=page.evaluate("""async()=>{const c=await import('./unified-checkpoint.js'),s=await import('./unified-store.js'),old=await import('./earth-persistence.js');const original=await old.readEarthRecord();const m=c.createJournalManager();let id=0,w=null,r=0;const accept=async(kind,extra={})=>{const x=await m.dispatch({kind,requestId:++id,worldId:w,expectedRevision:r,...extra});w=x.snapshot.worldId;r=x.snapshot.revision;return x;};await accept('initialize',{source:'public'});await accept('step');const t=await m.exportCheckpoint(),existing=await s.readUnifiedRecord(),a=await s.commitUnifiedRecord(existing.token,t,existing.current),b=await s.commitUnifiedRecord(a,t,t);let stale=false;try{await s.commitUnifiedRecord(a,t,t);}catch(e){stale=e.message.includes('SAVE_CONFLICT');}const record=await s.readUnifiedRecord(),restored=await s.recoverUnifiedRecord(record),after=await old.readEarthRecord();return {stale,previous:record.previous===t,token:record.token===b,tick:restored.result.snapshot.tick,legacyUnchanged:JSON.stringify(original)===JSON.stringify(after)};}""")
+        assert result=={'stale':True,'previous':True,'token':True,'tick':'60000000','legacyUnchanged':True},result
+        print('PASS U06 candidate actual IndexedDB CAS, previous generation, replay and legacy DB isolation')
         assert not errors,errors
         print('PASS: Chromium UI, module Worker, calculation, conservation display, canvas, CP36 export/import, persistence, corrupt-current fallback, stale-tab conflict, reset')
     finally:

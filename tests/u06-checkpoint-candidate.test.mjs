@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createJournalManager,inspectCheckpoint,restoreCheckpoint} from '../preview/unified-checkpoint.js';
+import {nextRecord,recoverUnifiedRecord} from '../preview/unified-store.js';
+test('U06 actual coupled replay, accepted commands only, state fingerprint, corrupt recovery and stale CAS',async()=>{
+ const m=createJournalManager();let requestId=0,worldId=null,revision=0;
+ const send=(kind,extra={})=>m.dispatch({kind,requestId:++requestId,worldId,expectedRevision:revision,...extra});
+ const accept=async(kind,extra={})=>{const r=await send(kind,extra);worldId=r.snapshot.worldId;revision=r.snapshot.revision;return r;};
+ await accept('initialize',{source:'public'});await accept('step');
+ const foodCellId='PX/7/0/21',waterCellId='PX/7/0/6';
+ await accept('defineRegions',{regions:[{id:'r',cellIds:[foodCellId,waterCellId]}]});await accept('enableEcology');
+ await accept('enableVillage',{regionId:'r',foodCellId,waterCellId});const before=await accept('step');
+ await assert.rejects(send('transferWater',{requests:[{id:'bad',regionId:'r',cellId:waterCellId,kind:'withdraw',amountM3:1}]}),/VILLAGE_OWNS_WATER/);
+ const text=await m.exportCheckpoint(),p=await inspectCheckpoint(text);
+ assert.equal(p.commands.length,5);assert.equal(p.tick,'120000000');assert.equal(p.revision,before.snapshot.revision);
+ const restored=await restoreCheckpoint(text);assert.notEqual(restored.result.snapshot.worldId,before.snapshot.worldId);assert.equal(restored.originWorldId,before.snapshot.worldId);
+ assert.deepEqual(restored.result.snapshot.economy,before.snapshot.economy);assert.deepEqual(restored.result.snapshot.ecology,before.snapshot.ecology);assert.deepEqual(restored.result.snapshot.coupling,before.snapshot.coupling);
+ assert.deepEqual(restored.result.frame.change,before.frame.change);
+ assert.equal((await inspectCheckpoint(await restored.manager.exportCheckpoint())).fingerprint,p.fingerprint);
+ const bad=text.replace(p.fingerprint,'0'.repeat(64));await assert.rejects(inspectCheckpoint(bad),/DIGEST/);
+ const tampered=JSON.parse(text);tampered.payload.fingerprint='0'.repeat(64);tampered.integrity=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(tampered.payload)))),v=>v.toString(16).padStart(2,'0')).join('');
+ await assert.rejects(restoreCheckpoint(JSON.stringify(tampered)),/REPLAY_MISMATCH/);
+ const t1=crypto.randomUUID(),t2=crypto.randomUUID(),record=nextRecord(null,null,text,null,t1),record2=nextRecord(record,t1,text,text,t2);
+ assert.throws(()=>nextRecord(record2,t1,text,text,crypto.randomUUID()),/SAVE_CONFLICT/);
+ const recovered=await recoverUnifiedRecord({...record2,current:bad});assert.ok(recovered.recovered);assert.equal(recovered.result.snapshot.tick,p.tick);
+ await assert.rejects(restoreCheckpoint(text,{cancelled:()=>true}),/CANCELLED/);
+ console.log('U06_CANDIDATE',JSON.stringify({bytes:new TextEncoder().encode(text).byteLength,tick:p.tick,commands:p.commands.length,fingerprint:p.fingerprint,restored:true,staleRejected:true,corruptFallback:true}));
+});

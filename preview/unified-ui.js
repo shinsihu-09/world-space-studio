@@ -6,6 +6,8 @@ const positions={PX:[2,1],NX:[0,1],PY:[1,0],NY:[1,2],PZ:[1,1],NZ:[3,1]};
 function status(s){$('uStatus').textContent=s;}
 function render(){
  const disabled=!ready||busy||runLeft>0;
+ const restoring=['restoreLocal','restorePrevious','importFile'].includes(pending);
+ $('uSave').disabled=disabled||!snapshot;$('uExport').disabled=disabled||!snapshot;$('uRestore').disabled=disabled;$('uPrevious').disabled=disabled;$('uImport').disabled=disabled;$('uCancelRestore').disabled=!restoring;
  $('uStart').disabled=disabled||!!snapshot;$('uBundle').disabled=disabled||!!snapshot;
  $('uStep').disabled=disabled||!snapshot||snapshot.remainingSeconds<60;$('uRun').disabled=$('uStep').disabled;
  $('uPause').disabled=!busy&&!runLeft;$('uReset').disabled=busy||runLeft>0||!ready;$('uObserve').disabled=disabled||!snapshot||!selected;
@@ -59,18 +61,22 @@ $('uMap').onclick=e=>{if(!frame)return;const c=$('uMap'),r=c.getBoundingClientRe
 function boot(){
  stop();worker?.terminate();const gen=++generation;ready=false;busy=false;snapshot=null;frame=null;selected=null;pending=null;requestId=0;
  for(const id of ['uTime','uCells','uCompute','uRemaining'])$(id).textContent='—';$('uObservation').textContent='';$('uSelection').textContent='셀 선택 대기';$('uSource').textContent='자료 없음';$('uWater').textContent='물 저장량: —';$('uAudit').textContent='수지: —';$('uRegionStatus').textContent='등록된 지역 없음';$('uRegionInventory').textContent='지역 재고: —';$('uRegionWater').textContent='지역 지표수: —';$('uCombined').textContent='통합 수지: —';$('uTransferStatus').textContent='이동 기록 없음';
- $('uGlobe').hidden=true;$('uMap').hidden=true;status('Worker 준비 중');render();
+ $('uGlobe').hidden=true;$('uMap').hidden=true;status('Worker 준비 중');$('uStorageStatus').textContent='기기 저장은 명시적으로 실행됩니다.';render();
  worker=new Worker(new URL('./unified-worker.js',import.meta.url),{type:'module'});
  worker.onmessage=({data:m})=>{
   if(gen!==generation)return;
   if(m.kind==='ready'){ready=true;status('초기화 가능');render();return;}
   if(m.requestId!==requestId)return;
+  if(m.kind==='restoreProgress'){const p=m.progress;$('uStorageStatus').textContent='복원 재계산 '+p.done+'/'+p.total;return;}
   const kind=pending;pending=null;busy=false;
-  if(m.error){stop();status('거절: '+m.error);render();return;}
+  if(m.error){stop();status('거절: '+m.error);if(['saveLocal','exportFile','restoreLocal','restorePrevious','importFile'].includes(kind))$('uStorageStatus').textContent='저장/복원 거절: '+m.error;render();return;}
+  if(m.restored){selected=null;$('uSelection').textContent='셀 선택 대기';$('uObservation').textContent='';}
   if(m.snapshot)snapshot=m.snapshot;
+  if(m.storageMessage)$('uStorageStatus').textContent=m.storageMessage;
+  if(m.checkpoint){const url=URL.createObjectURL(new Blob([m.checkpoint],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='world-unified-'+snapshot.timeSeconds+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   if(m.frame){frame=m.frame;render();try{setFallback(fallback||!globe);if(globe&&!globe.update(frame))setFallback(true);}catch(e){setFallback(true);$('uGlobeStatus').textContent='3D 표시 오류: '+String(e.message??e);}}
   if(m.observation)$('uObservation').textContent=JSON.stringify(m.observation.surface??m.observation,null,2);
-  status(kind==='initialize'?'초기화 완료':kind==='step'?'계산 완료':kind==='defineRegions'?'지역 등록 완료':kind==='transferWater'?'자원 이동 완료':kind==='enableEcology'?'생태계 활성화 완료':kind==='enableVillage'?'마을 활성화 완료':'관측 완료');render();
+  status(m.storageMessage??(kind==='initialize'?'초기화 완료':kind==='step'?'계산 완료':kind==='defineRegions'?'지역 등록 완료':kind==='transferWater'?'자원 이동 완료':kind==='enableEcology'?'생태계 활성화 완료':kind==='enableVillage'?'마을 활성화 완료':'관측 완료'));render();
   if(kind==='step'&&runLeft>0){runLeft--;if(runLeft&&!document.hidden&&snapshot.remainingSeconds>=60)timer=setTimeout(()=>{timer=null;if(runLeft)send('step');},100);else stop();}
  };
  worker.onerror=e=>{if(gen!==generation)return;ready=false;busy=false;stop();status('Worker 오류: '+(e.message||'모듈 로딩 실패'));$('uReset').disabled=false;};
@@ -90,7 +96,7 @@ $('uStart').onclick=async()=>{
 };
 $('uBundle').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file||busy||snapshot)return;if(file.size!==BUNDLE_BYTES){status('입력 묶음 크기 불일치');return;}const gen=generation;busy=true;render();try{const files=decodeEarthBundle(await file.arrayBuffer());if(gen!==generation)return;busy=false;send('initialize',{source:'bundle',files});}catch(err){if(gen===generation){busy=false;render();status('입력 오류: '+err.message);}}};
 $('uStep').onclick=()=>send('step');$('uRun').onclick=()=>{runLeft=3;send('step');};
-$('uPause').onclick=()=>{if(pending==='initialize'||(busy&&!pending)){boot();return;}stop();status(busy?'현재 구간 완료 후 정지':'정지');};
+$('uPause').onclick=()=>{if(['restoreLocal','restorePrevious','importFile'].includes(pending)){worker.postMessage({kind:'cancelRestore',requestId});$('uStorageStatus').textContent='복원 취소 요청';return;}if(pending==='initialize'||(busy&&!pending)){boot();return;}stop();status(busy?'현재 구간 완료 후 정지':'정지');};
 $('uReset').onclick=()=>{if(snapshot&&!confirm('저장되지 않은 개발 세션을 종료합니까?'))return;boot();};
 $('uObserve').onclick=()=>send('observe',{cellId:selected});
 $('uRegionCreate').onclick=()=>send('defineRegions',{regions:[{id:'region-1',cellIds:[selected]}]});
@@ -98,4 +104,9 @@ function move(kind){const amountM3=Number($('uAmount').value);if(!Number.isFinit
 $('uWithdraw').onclick=()=>move('withdraw');$('uReturn').onclick=()=>move('return');
 $('uEcoStart').onclick=()=>send('enableEcology');
 $('uVillageStart').onclick=()=>send('enableVillage',{regionId:snapshot.regions[0].id,foodCellId:selected,waterCellId:selected});
+$('uSave').onclick=()=>send('saveLocal');$('uExport').onclick=()=>send('exportFile');
+function restore(kind){if(snapshot&&!confirm('현재 메모리 상태를 검증된 저장본으로 교체합니까?'))return;send(kind);$('uStorageStatus').textContent='복원 검증 중';}
+$('uRestore').onclick=()=>restore('restoreLocal');$('uPrevious').onclick=()=>restore('restorePrevious');
+$('uCancelRestore').onclick=()=>{worker.postMessage({kind:'cancelRestore',requestId});$('uStorageStatus').textContent='복원 취소 요청';};
+$('uImport').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file||busy)return;if(file.size>4*1024*1024){$('uStorageStatus').textContent='파일 크기 제한 초과';return;}if(snapshot&&!confirm('현재 메모리 상태를 검증된 파일로 교체합니까?'))return;const gen=generation;busy=true;pending='readFile';render();try{const text=await file.text();if(gen!==generation)return;busy=false;pending=null;send('importFile',{text});$('uStorageStatus').textContent='파일 복원 검증 중';}catch(e){if(gen===generation){busy=false;pending=null;render();$('uStorageStatus').textContent='파일 읽기 실패: '+e.message;}}};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});window.addEventListener('pagehide',stop);boot();
