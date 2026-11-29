@@ -65,3 +65,5 @@ export function advanceForcedEarthWater(world){
  check(close(endM3,sum([startM3,rainM3,-evaporationM3])),'NATIVE_BALANCE');
  return {schema:'mvp-forced-earth-water-v1',mode:'native-external-forcing',world:next,water:{surface:ledger.end.pools.surface_water.amount/1000,soil:ledger.end.pools.soil_water.amount/1000,atmosphere:null,river:null,ocean:null},last:{startM3,endM3,rainM3,evaporationM3,residualM3,scope:'native external rain/evaporation, no synthetic postings'},productionApproved:false};
 }
+
+export {validateState as validatePlanetWater};

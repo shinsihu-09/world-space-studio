@@ -65,3 +65,5 @@ export function advanceBiogeochemistry(state,{rainFraction=.001}={}){
  next.last={growthKg,temperatureFactor,nutrientCapKg:nutrientCap,maxGrowthKg,residualKg,postings,scope:'synthetic fixed stoichiometry; native mineral and carbon inventories not combined; nested heat/water last is pre-mortality diagnostic'};
  return next;
 }
+
+export {validate as validateBiogeochemistry};

@@ -89,3 +89,5 @@ export function advancePlanetHeat(state,{maxGrowthKg=null,rainFraction=.001}={})
  next.last={seconds:DT,lightFraction:light,temperatureK:Object.fromEntries(keys.map(k=>[k,temperature(k)])),solarJ,outgoingJ,energyJ:afterJ,energyResidualJ,waterM3:waterTotal(next),waterResidualM3,frozenM3,meltedM3,postings,waterPostings:planet.last.postings,scope:'synthetic equinox, fixed capacities, latent energy ledger; no native climate prediction'};
  return next;
 }
+
+export {validate as validatePlanetHeat};
