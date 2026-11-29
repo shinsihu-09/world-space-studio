@@ -9,6 +9,7 @@ import {createBridge,observeRegions,transferWater} from './unified-region.js';
 import {compensatedSum} from './engine/simulation-state.js';
 import {createRegionalEcology,advanceRegionalEcology,observeEcology} from './unified-ecology.js';
 import {createVillage,advanceNativeVillage,observeVillage} from './unified-village.js';
+import {emptyHistory,appendHistory,sampleSnapshot,historyView} from './unified-history.js';
 export const STEP=60000000n,END=432000000000n;
 const check=(v,c)=>{if(!v)throw Error('UNIFIED_'+c);};
 export function inputMap(list){
@@ -48,7 +49,8 @@ function frame(s,physical=s){
 }
 export function createUnifiedManager({publicLoader=loadPublicEarth}={}){
  let state=null,worldId=null,revision=0,ledger=null,computeMs=null,busy=false,lastRequest=0,cancelled=false;
- let bridge=null,physical=null,boundary={inputM3:0,outputM3:0},latestTransfer=null,ecology=null,village=null;
+ let bridge=null,physical=null,boundary={inputM3:0,outputM3:0},latestTransfer=null,ecology=null,village=null,history=emptyHistory();
+ const view=out=>{if(out.snapshot)out.snapshot.history=historyView(history);return out;};
  const status=()=>({worldId,revision,tick:state?String(state.clock.ticks):null,busy});
  async function dispatch(q){
   check(q&&Number.isSafeInteger(q.requestId)&&q.requestId>lastRequest,'DUPLICATE_OR_ORDER');
@@ -65,24 +67,24 @@ export function createUnifiedManager({publicLoader=loadPublicEarth}={}){
     check(candidate.clock.ticks===0n&&candidate.grid.cellCount===49152&&validateSimulationState(candidate).conserved,'INITIAL_AUDIT');
     const id=crypto.randomUUID(),ms=performance.now()-start;
     const out={snapshot:snapshot(candidate,id,1,null,ms),frame:frame(candidate)};
-    state=candidate;physical=candidate;worldId=id;revision=1;computeMs=ms;return out;
+    state=candidate;physical=candidate;worldId=id;revision=1;computeMs=ms;return view(out);
    }
    check(state!==null,'NOT_INITIALIZED');
    if(q.kind==='observe'){
     if(q.cellId!==undefined)return {status:status(),observation:observeEarth(state,q.cellId,q.observationKind??'section')};
-    return {snapshot:snapshot(state,worldId,revision,ledger,computeMs,bridge,physical,boundary,latestTransfer,ecology,village)};
+    return view({snapshot:snapshot(state,worldId,revision,ledger,computeMs,bridge,physical,boundary,latestTransfer,ecology,village)});
    }
    if(q.kind==='defineRegions'){
     check(!bridge,'REGIONS_ALREADY_DEFINED');
     const next=createBridge(state,q.regions);
     const out={snapshot:snapshot(state,worldId,revision+1,ledger,computeMs,next,physical,boundary,latestTransfer)};
-    bridge=next;revision++;return out;
+    bridge=next;revision++;return view(out);
    }
    if(q.kind==='enableEcology'){
     check(bridge&&!ecology,'ECOLOGY_REQUIRES_REGION');
     const next=createRegionalEcology(observeRegions(state,bridge,physical),String(state.clock.ticks));
     const out={snapshot:snapshot(state,worldId,revision+1,ledger,computeMs,bridge,physical,boundary,latestTransfer,next)};
-    ecology=next;revision++;return out;
+    ecology=next;revision++;return view(out);
    }
    if(q.kind==='enableVillage'){
     check(bridge&&ecology&&!village,'VILLAGE_REQUIRES_ECOLOGY');
@@ -91,14 +93,14 @@ export function createUnifiedManager({publicLoader=loadPublicEarth}={}){
     const i=state.grid.cellIndex.get(q.foodCellId),f=state.fields;
     check(f.bedrockElevation[i]+f.sedimentMass[i]/(f.solidDensity[i]*(1-f.porosity[i])*state.grid.areas[i])>0&&f.sedimentMass[i]*f.porosity[i]>0,'VILLAGE_FOOD_LAND');
     const out={snapshot:snapshot(state,worldId,revision+1,ledger,computeMs,bridge,physical,boundary,latestTransfer,ecology,next)};
-    village=next;revision++;return out;
+    village=next;revision++;return view(out);
    }
    if(q.kind==='transferWater'){
     check(bridge&&!village,'REGIONS_REQUIRED_OR_VILLAGE_OWNS_WATER');
     const start=performance.now(),next=transferWater(state,bridge,q.requests);
     const counters={inputM3:boundary.inputM3+next.ledger.nativeBoundary.inputM3,outputM3:boundary.outputM3+next.ledger.nativeBoundary.outputM3};
     const ms=performance.now()-start,out={snapshot:snapshot(next.earth,worldId,revision+1,ledger,ms,next.bridge,physical,counters,next.ledger,ecology),frame:frame(next.earth,physical)};
-    state=next.earth;bridge=next.bridge;boundary=counters;latestTransfer=next.ledger;revision++;computeMs=ms;return out;
+    state=next.earth;bridge=next.bridge;boundary=counters;latestTransfer=next.ledger;revision++;computeMs=ms;return view(out);
    }
    check(q.kind==='step','UNSUPPORTED_COMMAND');check(state.clock.ticks+STEP<=END,'DATA_END');
    const start=performance.now(),candidate=stepEarth(state);
@@ -112,7 +114,8 @@ export function createUnifiedManager({publicLoader=loadPublicEarth}={}){
     if(v.waterLedger){transfer=v.waterLedger;counters={inputM3:boundary.inputM3+transfer.nativeBoundary.inputM3,outputM3:boundary.outputM3+transfer.nativeBoundary.outputM3};}
    }
    const ms=performance.now()-start,out={snapshot:snapshot(accepted,worldId,revision+1,nextLedger,ms,nextBridge,candidate,counters,transfer,nextEcology,nextVillage),frame:frame(accepted,candidate)};
-   state=accepted;physical=candidate;bridge=nextBridge;ecology=nextEcology;village=nextVillage;boundary=counters;latestTransfer=transfer;revision++;ledger=nextLedger;computeMs=ms;return out;
+   const nextHistory=appendHistory(history,sampleSnapshot(out.snapshot));
+   state=accepted;physical=candidate;bridge=nextBridge;ecology=nextEcology;village=nextVillage;boundary=counters;latestTransfer=transfer;revision++;ledger=nextLedger;computeMs=ms;history=nextHistory;return view(out);
   }finally{busy=false;}
  }
  // Checkpoint identity excludes only nondeterministic execution timing and
@@ -128,5 +131,5 @@ export function createUnifiedManager({publicLoader=loadPublicEarth}={}){
    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(payload))),v=>v.toString(16).padStart(2,'0')).join('');
   }finally{busy=false;}
  }
- return Object.freeze({dispatch,status,fingerprint});
+ return Object.freeze({dispatch,status,fingerprint,history:()=>historyView(history)});
 }

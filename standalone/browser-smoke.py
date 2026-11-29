@@ -667,6 +667,18 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
             expect(page.locator('#uLayerLegend')).to_contain_text('지표수')
             page.locator('#uLayer').select_option('terrain')
         print('PASS U07 responsive widths 1280/768/390, tabs, keyboard, touch targets and layers')
+        expect(page.locator('#uHistoryCount')).to_contain_text('승인 표본 3개')
+        page.locator('#uMetric').select_option('alive')
+        expect(page.locator('#uChartSummary')).to_contain_text('10.00000',timeout=10000)
+        with page.expect_download() as csv_dl:
+            page.locator('#uHistoryCSV').click()
+        csv_text=csv_dl.value.path().read_text()
+        assert '60s-raw' in csv_text and 'alive' in csv_text
+        page.locator('#uWindow').select_option('1h')
+        page.locator('#uStep').click()
+        expect(page.locator('#uTime')).to_have_text('240초',timeout=60000)
+        expect(page.locator('#uHistoryCount')).to_contain_text('승인 표본 4개')
+        print('PASS U08 restored history, live accepted sample, metric and CSV export')
         assert not errors,errors
         print('PASS: Chromium UI, module Worker, calculation, conservation display, canvas, CP36 export/import, persistence, corrupt-current fallback, stale-tab conflict, reset')
     finally:

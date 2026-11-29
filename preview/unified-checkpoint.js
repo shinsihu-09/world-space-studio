@@ -2,7 +2,7 @@
 // A checksum detects corruption; replay proves reproducibility, not identity
 // or authorship. A new runtime worldId is generated on restoration.
 import {createUnifiedManager,STEP,END} from './unified-core.js';
-export const CHECKPOINT_SCHEMA='ws-unified-replay-v1',MODEL='u05-native-ecology-village-v1',MAX_BYTES=4*1024*1024,MAX_COMMANDS=8192,MAX_STEPS=Number(END/STEP);
+export const CHECKPOINT_SCHEMA='ws-unified-replay-v2',LEGACY_SCHEMA='ws-unified-replay-v1',MODEL='u05-native-ecology-village-v1',MAX_BYTES=4*1024*1024,MAX_COMMANDS=8192,MAX_STEPS=Number(END/STEP);
 const check=(v,c)=>{if(!v)throw Error('U06_'+c);},nn=x=>Number.isFinite(x)&&x>=0,hex=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 const uuid=s=>typeof s==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(s);
 const id=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,48}$/.test(s);
@@ -30,7 +30,8 @@ function command(q){
  }
 }
 function validatePayload(p){
- check(exact(p,['schema','model','originWorldId','revision','tick','commands','fingerprint'])&&p.schema===CHECKPOINT_SCHEMA&&p.model===MODEL&&uuid(p.originWorldId)&&hex(p.fingerprint),'SCHEMA');
+ const legacy=p?.schema===LEGACY_SCHEMA;
+ check(exact(p,['schema','model','originWorldId','revision','tick','commands','fingerprint',...(legacy?[]:['historyDigest'])])&&(legacy||p.schema===CHECKPOINT_SCHEMA)&&p.model===MODEL&&uuid(p.originWorldId)&&hex(p.fingerprint)&&(legacy||hex(p.historyDigest)),'SCHEMA');
  check(Array.isArray(p.commands)&&p.commands.length<=MAX_COMMANDS&&p.revision===p.commands.length+1,'REVISION');
  let steps=0;
  for(const q of p.commands){check(JSON.stringify(command(q))===JSON.stringify(q),'CANONICAL_COMMAND');if(q.kind==='step')steps++;}
@@ -58,7 +59,7 @@ export function createJournalManager(options={}){
  }
  async function exportCheckpoint(){
   check(!locked&&manager.status().worldId,'JOURNAL_BUSY_OR_EMPTY');locked=true;
-  try{const s=manager.status(),payload=validatePayload({schema:CHECKPOINT_SCHEMA,model:MODEL,originWorldId:s.worldId,revision:s.revision,tick:s.tick,commands:structuredClone(commands),fingerprint:await manager.fingerprint()}),text=JSON.stringify({payload,integrity:await digest(JSON.stringify(payload))});bounded(text);return text;}finally{locked=false;}
+  try{const s=manager.status(),payload=validatePayload({schema:CHECKPOINT_SCHEMA,model:MODEL,originWorldId:s.worldId,revision:s.revision,tick:s.tick,commands:structuredClone(commands),fingerprint:await manager.fingerprint(),historyDigest:await digest(JSON.stringify(manager.history()))}),text=JSON.stringify({payload,integrity:await digest(JSON.stringify(payload))});bounded(text);return text;}finally{locked=false;}
  }
  return Object.freeze({dispatch,status:manager.status,exportCheckpoint});
 }
@@ -72,6 +73,6 @@ export async function restoreCheckpoint(text,{publicLoader,cancelled=()=>false,o
  for(let i=0;i<p.commands.length;i++){const q=p.commands[i];r=await accept(q.kind,q);if(r.frame)lastFrame=r.frame;onProgress({done:i+1,total:p.commands.length,tick:r.snapshot.tick});await new Promise(resolve=>setTimeout(resolve,0));}
  r={...r,frame:lastFrame};
  check(!cancelled(),'CANCELLED');const verified=await inspectCheckpoint(await m.exportCheckpoint());
- check(!cancelled()&&verified.fingerprint===p.fingerprint&&verified.tick===p.tick&&verified.revision===p.revision,'REPLAY_MISMATCH');
+ check(!cancelled()&&verified.fingerprint===p.fingerprint&&verified.tick===p.tick&&verified.revision===p.revision&&(p.schema===LEGACY_SCHEMA||verified.historyDigest===p.historyDigest),'REPLAY_MISMATCH');
  return {manager:m,result:r,originWorldId:p.originWorldId,nextRequestId:requestId+1};
 }

@@ -1,5 +1,6 @@
 import {createEarthGlobe,layerColor} from './earth-globe.js';
 import {decodeEarthBundle,BUNDLE_BYTES} from './earth-input-bundle.js';
+import {METRICS,metricSeries,historyCSV,emptyHistory,numericBytes} from './unified-history.js';
 const $=id=>document.getElementById(id);
 let worker=null,generation=0,ready=false,busy=false,snapshot=null,requestId=0,pending=null,runLeft=0,selected=null,frame=null,timer=null,fallback=false;
 const positions={PX:[2,1],NX:[0,1],PY:[1,0],NY:[1,2],PZ:[1,1],NZ:[3,1]};
@@ -11,6 +12,7 @@ const legends={terrain:'지형 · 고도(m)',water:'지표수 수심(m)','rainfa
 function rows(id,values,empty){const el=$(id);el.replaceChildren();if(!values.length){el.textContent=empty;return;}for(const [a,b] of values){const r=document.createElement('div');r.className='data-row';for(const v of [a,b]){const s=document.createElement('span');s.textContent=String(v);r.append(s);}el.append(r);}}
 
 function render(){
+ updateChart();
  const disabled=!ready||busy||runLeft>0;
  $('uEmptyMap').hidden=!!frame;$('uLayer').disabled=!frame;$('uFallback').disabled=!frame;$('uGlobeReset').disabled=!frame||fallback;$('uPlus').disabled=!frame||fallback;$('uMinus').disabled=!frame||fallback;
  const restoring=['restoreLocal','restorePrevious','importFile'].includes(pending);
@@ -120,4 +122,32 @@ function restore(kind){if(snapshot&&!confirm('현재 메모리 상태를 검증�
 $('uRestore').onclick=()=>restore('restoreLocal');$('uPrevious').onclick=()=>restore('restorePrevious');
 $('uCancelRestore').onclick=()=>{worker.postMessage({kind:'cancelRestore',requestId});$('uStorageStatus').textContent='복원 취소 요청';};
 $('uImport').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file||busy)return;if(file.size>4*1024*1024){$('uStorageStatus').textContent='파일 크기 제한 초과';return;}if(snapshot&&!confirm('현재 메모리 상태를 검증된 파일로 교체합니까?'))return;const gen=generation;busy=true;pending='readFile';render();try{const text=await file.text();if(gen!==generation)return;busy=false;pending=null;send('importFile',{text});$('uStorageStatus').textContent='파일 복원 검증 중';}catch(e){if(gen===generation){busy=false;pending=null;render();$('uStorageStatus').textContent='파일 읽기 실패: '+e.message;}}};
+let chartTimer=null,chartLast=0,chartKey=null;
+for(const m of METRICS){const o=document.createElement('option');o.value=m.id;o.textContent=m.label+' ('+m.unit+')';$('uMetric').append(o);}
+function updateChart(){
+ const h=snapshot?.history??emptyHistory(),id=$('uMetric').value,w=$('uWindow').value;
+ $('uHistoryCount').textContent='승인 표본 '+h.accepted+'개 · 원본 '+h.raw.length+' · 시간 요약 '+h.archive.length;
+ $('uHistoryCSV').disabled=h.accepted===0;
+ const key=(snapshot?.worldId??'empty')+'/'+h.accepted+'/'+id+'/'+w;
+ if(chartKey===key)return;chartKey=key;
+ if(chartTimer!==null)return;
+ chartTimer=setTimeout(()=>{chartTimer=null;chartLast=performance.now();drawChart();},Math.max(0,200-(performance.now()-chartLast)));
+}
+function drawChart(){
+ const h=snapshot?.history??emptyHistory(),s=metricSeries(h,$('uMetric').value,$('uWindow').value),m=s.metric,c=$('uChart'),g=c.getContext('2d'),W=c.width,H=c.height,L=108,R=W-18,T=20,B=H-44;
+ g.clearRect(0,0,W,H);g.fillStyle='#fff';g.fillRect(0,0,W,H);g.font='13px system-ui';g.fillStyle='#151515';
+ $('uHistoryMeta').textContent=m.label+' · '+m.unit+' · '+m.kind+' · '+m.scope+' · '+m.source+' · 수치 저장량 '+numericBytes(h)+' bytes';
+ const values=[...s.raw.map(r=>r.value),...s.archive.flatMap(b=>[b.min,b.max])].filter(Number.isFinite);
+ if(!values.length){g.fillText('시계열 자료 없음',L,T+20);$('uChartSummary').textContent='시계열 자료 없음';return;}
+ let lo=Math.min(...values),hi=Math.max(...values);if(lo===hi){const pad=Math.max(Math.abs(lo)*.01,1e-12);lo-=pad;hi+=pad;}
+ const x=t=>L+(t-s.start)/Math.max(60,s.end-s.start)*(R-L),y=v=>B-(v-lo)/(hi-lo)*(B-T);
+ g.strokeStyle='#ddd';g.lineWidth=1;for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,Y=y(v);g.beginPath();g.moveTo(L,Y);g.lineTo(R,Y);g.stroke();g.fillStyle='#626262';g.fillText(v.toPrecision(5),6,Y+4);}
+ g.fillStyle='#626262';g.fillText(String(s.start)+' s',L,H-12);g.textAlign='right';g.fillText(String(s.end)+' s',R,H-12);g.textAlign='left';
+ for(const b of s.archive){if(!b.count)continue;const X=x((b.start+b.end)/2);g.strokeStyle='#888';g.beginPath();g.moveTo(X,y(b.min));g.lineTo(X,y(b.max));g.stroke();g.fillStyle='#555';g.fillRect(X-2,y(b.mean)-2,4,4);}
+ g.strokeStyle='#151515';g.fillStyle='#151515';g.lineWidth=1.6;let prev=null;
+ for(const r of s.raw){if(r.value===null){prev=null;continue;}const X=x(r.t),Y=y(r.value);if(prev&&r.t-prev.t===60){g.beginPath();g.moveTo(x(prev.t),y(prev.value));g.lineTo(X,Y);g.stroke();}g.fillRect(X-1,Y-1,2,2);prev=r;}
+ const latest=s.raw.at(-1);$('uChartSummary').textContent='최근 표본: '+(latest?.value===null||!latest?'미관측':latest.value.toPrecision(7)+' '+m.unit)+' · 범위 '+s.start+'–'+s.end+'초 · 원본 '+s.raw.length+'개 / 요약 '+s.archive.length+'개';
+}
+$('uMetric').onchange=updateChart;$('uWindow').onchange=updateChart;
+$('uHistoryCSV').onclick=()=>{const h=snapshot?.history;if(!h?.accepted)return;const id=$('uMetric').value,text=historyCSV(h,id,$('uWindow').value),url=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='world-history-'+id+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});window.addEventListener('pagehide',stop);boot();
