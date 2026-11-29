@@ -1,11 +1,18 @@
-import {createEarthGlobe} from './earth-globe.js';
+import {createEarthGlobe,layerColor} from './earth-globe.js';
 import {decodeEarthBundle,BUNDLE_BYTES} from './earth-input-bundle.js';
 const $=id=>document.getElementById(id);
 let worker=null,generation=0,ready=false,busy=false,snapshot=null,requestId=0,pending=null,runLeft=0,selected=null,frame=null,timer=null,fallback=false;
 const positions={PX:[2,1],NX:[0,1],PY:[1,0],NY:[1,2],PZ:[1,1],NZ:[3,1]};
 function status(s){$('uStatus').textContent=s;}
+const tabs=Array.from({length:5},(_,i)=>$('tab-'+i));
+function activateTab(i,focus=false){tabs.forEach((t,j)=>{t.setAttribute('aria-selected',String(i===j));t.tabIndex=i===j?0:-1;$('panel-'+j).hidden=i!==j;});if(focus)tabs[i].focus();}
+tabs.forEach((t,i)=>{t.onclick=()=>activateTab(i);t.onkeydown=e=>{const n=e.key==='ArrowRight'?(i+1)%5:e.key==='ArrowLeft'?(i+4)%5:e.key==='Home'?0:e.key==='End'?4:null;if(n!==null){e.preventDefault();activateTab(n,true);}};});
+const legends={terrain:'지형 · 고도(m)',water:'지표수 수심(m)','rainfall-interval':'최근 강수(m)','soil-moisture':'토양수분(비율)','surface-change':'침식·퇴적(m)','grid-size':'격자 해상도'};
+function rows(id,values,empty){const el=$(id);el.replaceChildren();if(!values.length){el.textContent=empty;return;}for(const [a,b] of values){const r=document.createElement('div');r.className='data-row';for(const v of [a,b]){const s=document.createElement('span');s.textContent=String(v);r.append(s);}el.append(r);}}
+
 function render(){
  const disabled=!ready||busy||runLeft>0;
+ $('uEmptyMap').hidden=!!frame;$('uLayer').disabled=!frame;$('uFallback').disabled=!frame;$('uGlobeReset').disabled=!frame||fallback;$('uPlus').disabled=!frame||fallback;$('uMinus').disabled=!frame||fallback;
  const restoring=['restoreLocal','restorePrevious','importFile'].includes(pending);
  $('uSave').disabled=disabled||!snapshot;$('uExport').disabled=disabled||!snapshot;$('uRestore').disabled=disabled;$('uPrevious').disabled=disabled;$('uImport').disabled=disabled;$('uCancelRestore').disabled=!restoring;
  $('uStart').disabled=disabled||!!snapshot;$('uBundle').disabled=disabled||!!snapshot;
@@ -29,6 +36,9 @@ function render(){
  $('uVillageCounts').textContent=village?'누적 생산 '+village.cumulative.production+' / 교환 '+village.cumulative.trades+' / 소비 '+village.cumulative.consumption+' / 부족 '+village.cumulative.shortages:'활동: —';
  $('uVillageStocks').textContent=village?'지역 물 소유권 '+village.waterClaimsM3.toPrecision(7)+' m³ · 개인 식량 '+village.foodTotalsKg.C.toPrecision(6)+' kg C':'재고: —';
  $('uVillageBalance').textContent=village?.last?'물·C/N/P 수지: '+['water','C','N','P'].map(k=>village.last.residual[k].toPrecision(4)).join(' / '):'물·C/N/P 수지: —';
+ rows('uPeopleList',village?village.people.map(p=>[p.id+' · '+(p.role==='food'?'식량':'물'),(p.alive?'생존':'사망')+' · '+p.cellId]):[],'마을 활성화 후 표시');
+ rows('uEconomyDetail',village?Object.entries(village.cumulative).map(([k,v])=>[({laborMinutes:'노동(인·분)',production:'생산(회)',trades:'교환(회)',consumption:'소비(회)',rejectedTrades:'거절(회)',shortages:'부족(회)',withdrawnM3:'인출(m³)',returnedM3:'반환(m³)'})[k]??k,String(v)]):[],'마을 활성화 후 표시');
+ rows('uLedgerDetail',snapshot?.ledger?[['시작 시각(µs)',snapshot.ledger.startTicks],['종료 시각(µs)',snapshot.ledger.endTicks],['외부 물 유입(m³)',snapshot.coupling.externalInputM3.toPrecision(7)],['외부 물 유출(m³)',snapshot.coupling.externalOutputM3.toPrecision(7)]]:[],'계산 후 표시');
  if(!snapshot)return;
  $('uRegionStatus').textContent=region?region.id+' · '+region.cellIds.join(', ')+' · '+region.areaM2.toPrecision(7)+' m²':'등록된 지역 없음';
  $('uRegionInventory').textContent=region?'지역 재고: '+region.inventoryWaterM3+' m³':'지역 재고: —';
@@ -50,18 +60,19 @@ function drawMap(){
  if(!frame)return;const c=$('uMap'),g=c.getContext('2d'),w=c.width/4;g.clearRect(0,0,c.width,c.height);
  for(let i=0;i<frame.ids.length;i++){
   const [face,l,x,y]=frame.ids[i].split('/'),[a,b]=positions[face],n=2**Number(l),h=frame.terrain[i],shade=h<0?35:Math.min(235,95+Math.max(0,h)/40);
-  g.fillStyle='rgb('+shade+','+shade+','+shade+')';g.fillRect(a*w+Number(x)*w/n,b*w+(n-1-Number(y))*w/n,w/n+.1,w/n+.1);
+  const mode=$('uLayer').value,col=mode==='terrain'?null:layerColor(frame,i,mode,1);g.fillStyle=col?'rgb('+col.map(v=>Math.round(Math.max(0,Math.min(1,v))*255)).join(',')+')':'rgb('+shade+','+shade+','+shade+')';g.fillRect(a*w+Number(x)*w/n,b*w+(n-1-Number(y))*w/n,w/n+.1,w/n+.1);
  }
 }
-function setFallback(on){fallback=on;$('uGlobe').hidden=on;$('uMap').hidden=!on;if(on)drawMap();}
+function setFallback(on){fallback=on;$('uGlobe').hidden=on||!frame;$('uMap').hidden=!on||!frame;if(on)drawMap();render();}
 const globe=createEarthGlobe($('uGlobe'),{onStatus:s=>$('uGlobeStatus').textContent=s,onAvailability:v=>{if(!v)setFallback(true);},onSelect:v=>select(v.id)});
 if(!globe)setFallback(true);
+$('uLayer').onchange=()=>{const mode=$('uLayer').value;$('uLayerLegend').textContent=legends[mode];globe?.setLayer(mode,1);if(fallback)drawMap();};
 $('uGlobeReset').onclick=()=>globe?.reset();$('uPlus').onclick=()=>globe?.zoomBy(1.3);$('uMinus').onclick=()=>globe?.zoomBy(1/1.3);$('uFallback').onclick=()=>setFallback(!fallback||!globe);
 $('uMap').onclick=e=>{if(!frame)return;const c=$('uMap'),r=c.getBoundingClientRect(),w=c.width/4,x=(e.clientX-r.left)*c.width/r.width,y=(e.clientY-r.top)*c.height/r.height;const face=Object.keys(positions).find(k=>positions[k][0]===Math.floor(x/w)&&positions[k][1]===Math.floor(y/w));if(!face)return;const fx=x%w/w,fy=1-y%w/w;let best=null,bestLevel=-1;for(const id of frame.ids){const [f,l,a,b]=id.split('/'),level=Number(l),n=2**level;if(f===face&&level>bestLevel&&Math.floor(fx*n)===Number(a)&&Math.min(n-1,Math.floor(fy*n))===Number(b)){best=id;bestLevel=level;}}if(best)select(best);};
 function boot(){
  stop();worker?.terminate();const gen=++generation;ready=false;busy=false;snapshot=null;frame=null;selected=null;pending=null;requestId=0;
  for(const id of ['uTime','uCells','uCompute','uRemaining'])$(id).textContent='—';$('uObservation').textContent='';$('uSelection').textContent='셀 선택 대기';$('uSource').textContent='자료 없음';$('uWater').textContent='물 저장량: —';$('uAudit').textContent='수지: —';$('uRegionStatus').textContent='등록된 지역 없음';$('uRegionInventory').textContent='지역 재고: —';$('uRegionWater').textContent='지역 지표수: —';$('uCombined').textContent='통합 수지: —';$('uTransferStatus').textContent='이동 기록 없음';
- $('uGlobe').hidden=true;$('uMap').hidden=true;status('Worker 준비 중');$('uStorageStatus').textContent='기기 저장은 명시적으로 실행됩니다.';render();
+ $('uGlobe').hidden=true;$('uMap').hidden=true;$('uLayer').value='terrain';$('uLayerLegend').textContent=legends.terrain;globe?.setLayer('terrain',1);activateTab(0);status('Worker 준비 중');$('uStorageStatus').textContent='기기 저장은 명시적으로 실행됩니다.';render();
  worker=new Worker(new URL('./unified-worker.js',import.meta.url),{type:'module'});
  worker.onmessage=({data:m})=>{
   if(gen!==generation)return;
@@ -75,7 +86,7 @@ function boot(){
   if(m.storageMessage)$('uStorageStatus').textContent=m.storageMessage;
   if(m.checkpoint){const url=URL.createObjectURL(new Blob([m.checkpoint],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='world-unified-'+snapshot.timeSeconds+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   if(m.frame){frame=m.frame;render();try{setFallback(fallback||!globe);if(globe&&!globe.update(frame))setFallback(true);}catch(e){setFallback(true);$('uGlobeStatus').textContent='3D 표시 오류: '+String(e.message??e);}}
-  if(m.observation)$('uObservation').textContent=JSON.stringify(m.observation.surface??m.observation,null,2);
+  if(m.observation){$('uObservation').textContent=JSON.stringify(m.observation.surface??m.observation,null,2);activateTab(0);}
   status(m.storageMessage??(kind==='initialize'?'초기화 완료':kind==='step'?'계산 완료':kind==='defineRegions'?'지역 등록 완료':kind==='transferWater'?'자원 이동 완료':kind==='enableEcology'?'생태계 활성화 완료':kind==='enableVillage'?'마을 활성화 완료':'관측 완료'));render();
   if(kind==='step'&&runLeft>0){runLeft--;if(runLeft&&!document.hidden&&snapshot.remainingSeconds>=60)timer=setTimeout(()=>{timer=null;if(runLeft)send('step');},100);else stop();}
  };

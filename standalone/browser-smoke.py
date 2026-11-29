@@ -593,6 +593,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         m.click(position={'x':bounds['width']*pixel[0],'y':bounds['height']*pixel[1]})
         page.locator('#uRegionCreate').click()
         expect(page.locator('#uStatus')).to_have_text('지역 등록 완료',timeout=30000)
+        page.locator('#tab-1').click()
         expect(page.locator('#uEcoStart')).to_be_enabled()
         page.locator('#uEcoStart').click()
         expect(page.locator('#uStatus')).to_have_text('생태계 활성화 완료',timeout=30000)
@@ -603,6 +604,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator('#uEcoBiomass')).to_contain_text('식물')
         expect(page.locator('#uEcoBalance')).not_to_have_text('C/N/P 수지: —')
         print('PASS U04 region ecology activation, single clock, biomass and conservation display')
+        page.locator('#tab-2').click()
         page.locator('#uVillageStart').click()
         expect(page.locator('#uStatus')).to_have_text('마을 활성화 완료',timeout=30000)
         expect(page.locator('#uVillageStatus')).to_contain_text('10/10명')
@@ -611,7 +613,9 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         page.locator('#uStep').click()
         expect(page.locator('#uTime')).to_have_text('180초',timeout=60000)
         expect(page.locator('#uVillageStatus')).to_contain_text('180초')
+        page.locator('#tab-3').click()
         expect(page.locator('#uVillageCounts')).to_contain_text('누적 생산')
+        page.locator('#tab-4').click()
         expect(page.locator('#uVillageBalance')).not_to_have_text('물·C/N/P 수지: —')
         print('PASS U05 village activation, single clock, manual water lock, activity and balance display')
         # U06 integrated UI storage round trip.
@@ -645,6 +649,24 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         result=page.evaluate("""async()=>{const c=await import('./unified-checkpoint.js'),s=await import('./unified-store.js'),old=await import('./earth-persistence.js');const original=await old.readEarthRecord();const m=c.createJournalManager();let id=0,w=null,r=0;const accept=async(kind,extra={})=>{const x=await m.dispatch({kind,requestId:++id,worldId:w,expectedRevision:r,...extra});w=x.snapshot.worldId;r=x.snapshot.revision;return x;};await accept('initialize',{source:'public'});await accept('step');const t=await m.exportCheckpoint(),existing=await s.readUnifiedRecord(),a=await s.commitUnifiedRecord(existing.token,t,existing.current),b=await s.commitUnifiedRecord(a,t,t);let stale=false;try{await s.commitUnifiedRecord(a,t,t);}catch(e){stale=e.message.includes('SAVE_CONFLICT');}const record=await s.readUnifiedRecord(),restored=await s.recoverUnifiedRecord(record),after=await old.readEarthRecord();return {stale,previous:record.previous===t,token:record.token===b,tick:restored.result.snapshot.tick,legacyUnchanged:JSON.stringify(original)===JSON.stringify(after)};}""")
         assert result=={'stale':True,'previous':True,'token':True,'tick':'60000000','legacyUnchanged':True},result
         print('PASS U06 candidate actual IndexedDB CAS, previous generation, replay and legacy DB isolation')
+        # U07 responsive and accessible tabs on the restored live world.
+        for width,height in [(1280,900),(768,1024),(390,844)]:
+            page.set_viewport_size({'width':width,'height':height})
+            for i in range(5):
+                page.locator('#tab-'+str(i)).click()
+                expect(page.locator('#panel-'+str(i))).to_be_visible()
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(width,height,i)
+                assert page.locator('#tab-'+str(i)).bounding_box()['height']>=44
+            expect(page.locator('#uTime')).to_have_text('180초')
+            page.locator('#tab-4').press('Home')
+            expect(page.locator('#tab-0')).to_be_focused()
+            page.locator('#tab-0').press('ArrowRight')
+            expect(page.locator('#tab-1')).to_be_focused()
+            expect(page.locator('#panel-1')).to_be_visible()
+            page.locator('#uLayer').select_option('water')
+            expect(page.locator('#uLayerLegend')).to_contain_text('지표수')
+            page.locator('#uLayer').select_option('terrain')
+        print('PASS U07 responsive widths 1280/768/390, tabs, keyboard, touch targets and layers')
         assert not errors,errors
         print('PASS: Chromium UI, module Worker, calculation, conservation display, canvas, CP36 export/import, persistence, corrupt-current fallback, stale-tab conflict, reset')
     finally:

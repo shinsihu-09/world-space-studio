@@ -1,0 +1,1 @@
+U07 candidate. U06 accepted CI46245711307 (189/189, browser save/restore). One screen with common controls, five inspector tabs, real data rows, six map modes, graph placeholder. Desktop and portrait/mobile layout, 44px touch targets, keyboard tabs. Existing engine/storage unchanged. CI pending; actual iPad/Safari not tested.
