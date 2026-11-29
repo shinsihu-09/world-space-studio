@@ -603,6 +603,17 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator('#uEcoBiomass')).to_contain_text('식물')
         expect(page.locator('#uEcoBalance')).not_to_have_text('C/N/P 수지: —')
         print('PASS U04 region ecology activation, single clock, biomass and conservation display')
+        page.locator('#uVillageStart').click()
+        expect(page.locator('#uStatus')).to_have_text('마을 활성화 완료',timeout=30000)
+        expect(page.locator('#uVillageStatus')).to_contain_text('10/10명')
+        expect(page.locator('#uWithdraw')).to_be_disabled()
+        expect(page.locator('#uReturn')).to_be_disabled()
+        page.locator('#uStep').click()
+        expect(page.locator('#uTime')).to_have_text('180초',timeout=60000)
+        expect(page.locator('#uVillageStatus')).to_contain_text('180초')
+        expect(page.locator('#uVillageCounts')).to_contain_text('누적 생산')
+        expect(page.locator('#uVillageBalance')).not_to_have_text('물·C/N/P 수지: —')
+        print('PASS U05 village activation, single clock, manual water lock, activity and balance display')
         assert not errors,errors
         print('PASS: Chromium UI, module Worker, calculation, conservation display, canvas, CP36 export/import, persistence, corrupt-current fallback, stale-tab conflict, reset')
     finally:

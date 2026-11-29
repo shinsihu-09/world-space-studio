@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createUnifiedManager} from '../preview/unified-core.js';
+test('U05 single manager native village, shared clock, ownership and failure rollback',async()=>{
+ const m=createUnifiedManager();let id=0,worldId=null,revision=0;
+ const send=(kind,extra={})=>m.dispatch({kind,requestId:++id,worldId,expectedRevision:revision,...extra});
+ const accept=async(kind,extra={})=>{const r=await send(kind,extra);worldId=r.snapshot.worldId;revision=r.snapshot.revision;return r;};
+ await accept('initialize',{source:'public'});await accept('step');
+ const foodCellId='PX/7/0/21',waterCellId='PX/7/0/6';
+ await accept('defineRegions',{regions:[{id:'r',cellIds:[foodCellId,waterCellId]}]});
+ await accept('enableEcology');const seed=await accept('enableVillage',{regionId:'r',foodCellId,waterCellId});
+ assert.equal(seed.snapshot.agents.people.length,10);
+ const before=m.status();await assert.rejects(send('transferWater',{requests:[{id:'bad',regionId:'r',cellId:waterCellId,kind:'withdraw',amountM3:1}]}),/VILLAGE_OWNS_WATER/);assert.deepEqual(m.status(),before);
+ let r=await accept('step');assert.equal(r.snapshot.economy.cumulative.trades,5);assert.equal(r.snapshot.economy.cumulative.consumption,20);assert.equal(r.snapshot.coupling.inventoryM3,1);assert.equal(r.snapshot.economy.waterClaimsM3,1);
+ for(let j=0;j<2;j++)r=await accept('step');
+ assert.equal(r.snapshot.tick,'240000000');assert.equal(r.snapshot.ecology.tick,r.snapshot.tick);assert.equal(r.snapshot.economy.tick,r.snapshot.tick);assert.equal(r.snapshot.ledger.endTicks,r.snapshot.tick);assert.ok(r.snapshot.conserved);
+ assert.equal(r.snapshot.economy.cumulative.trades,15);assert.equal(r.snapshot.economy.cumulative.consumption,60);
+ for(const k of ['water','C','N','P'])assert.ok(Math.abs(r.snapshot.economy.last.residual[k])<1e-8);
+ console.log('U05_UNIFIED',JSON.stringify({tick:r.snapshot.tick,alive:r.snapshot.agents.people.filter(p=>p.alive).length,cumulative:r.snapshot.economy.cumulative,residual:r.snapshot.economy.last.residual,regionalWater:r.snapshot.coupling.inventoryM3}));
+});

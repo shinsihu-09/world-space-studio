@@ -16,7 +16,8 @@ function validatePlot(p){
  check(p.stocks&&Object.keys(p.stocks).sort().join(',')==='C,N,P','ELEMENTS');
  for(const k of E){
   check(Object.keys(p.stocks[k]).sort().join(',')===keys(k).sort().join(',')&&Object.values(p.stocks[k]).every(nn)&&nn(total(p.stocks,k)),'STOCK');
-  check(nn(p.initialTotalsKg?.[k])&&close(total(p.stocks,k),p.initialTotalsKg[k]),'INITIAL_BALANCE');
+  const boundary=p.economyBoundary??{inKg:{C:0,N:0,P:0},outKg:{C:0,N:0,P:0}};
+  check(nn(boundary.inKg?.[k])&&nn(boundary.outKg?.[k])&&nn(p.initialTotalsKg?.[k])&&close(total(p.stocks,k),sum([p.initialTotalsKg[k],boundary.inKg[k],-boundary.outKg[k]])),'INITIAL_BALANCE');
  }
  for(const k of ['N','P'])for(const n of organic)check(close(p.stocks[k][n],p.stocks.C[n]*ratio(k)),'STOICHIOMETRY');
  return p;
@@ -98,4 +99,23 @@ export function advanceRegionalEcology(state,regions,tick){
 }
 export function observeEcology(state){
  validate(state);return structuredClone({...state,plots:state.plots.map(p=>({...p,biomassKgC:Object.fromEntries(['plant','herbivore','predator'].map(n=>[n,p.stocks.C[n]])),totalsKg:Object.fromEntries(E.map(k=>[k,total(p.stocks,k)]))}))});
+}
+
+// Explicit food exchanges with village inventory. Preserve immutable initial totals.
+export function applyEconomyFood(state,regionId,postings){
+ validate(state);check(Array.isArray(postings)&&postings.length<=300,'ECONOMY_POSTINGS');
+ const plots=state.plots.map(p=>{
+  if(p.regionId!==regionId)return p;
+  const stocks=structuredClone(p.stocks),boundary=structuredClone(p.economyBoundary??{inKg:{C:0,N:0,P:0},outKg:{C:0,N:0,P:0}});
+  for(const q of postings){
+   check(E.includes(q.element)&&nn(q.amount)&&q.amount>0,'ECONOMY_AMOUNT');
+   const k=q.element;
+   if(q.kind==='produce'){check(q.from==='plant'&&stocks[k].plant>=q.amount,'ECONOMY_DONOR');stocks[k].plant-=q.amount;boundary.outKg[k]+=q.amount;}
+   else if(q.kind==='consume'){const dst=k==='C'?'carbonSupply':'available';check(q.to===dst,'ECONOMY_RETURN');stocks[k][dst]+=q.amount;boundary.inKg[k]+=q.amount;}
+   else throw Error('U04_ECONOMY_KIND');
+  }
+  return validatePlot({...p,stocks,economyBoundary:boundary});
+ });
+ check(plots.some(p=>p.regionId===regionId),'ECONOMY_REGION');
+ return validate({...state,plots});
 }

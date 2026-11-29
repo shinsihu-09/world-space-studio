@@ -109,11 +109,12 @@
   "persistence.js": "bac2ab5b4e8a07b1f76121ce8dc68e42ccdba8b2a8f7bbf3f0954c21c644dea9",
   "style.css": "731245416671ae8ffefeb976f4dca070a410e461bce1901e91e52e6a3712f010",
   "ui.js": "a0209c0cd30d09a18dccf7cf5bda62fcdb3f6b6c64c03ae7a5be8ddd93088a4f",
-  "unified-core.js": "8a1afc516e39a8f07a43da96b483f71b3d768434e49c23bd9d9da7fd6f87fa0a",
-  "unified-ecology.js": "df4acdb2d28caeece44ddfa46fa5ac7eb0b54cc08ad96f44b26317f488d20611",
+  "unified-core.js": "9a753de82d0a73b743d645137ed6044ffa9d57325cae3f1f804aaba1c12644f8",
+  "unified-ecology.js": "ab1bf650eb265037b0e8ea545676c71a8fbd34e06815c68a766d0cf457d7a032",
   "unified-region.js": "ce1cbd8451e4a09121e22f29a4a20c5e9d11b236ff4275625247f79013955b69",
-  "unified-ui.js": "c8fba82545406b077ef82809ded9be3b621b2563356a62a53ed88388f9066ee1",
+  "unified-ui.js": "c1e1468d1480d29ac6f0a78bf018345c86ff89810cbd30955f130d50824cb07b",
+  "unified-village.js": "27a5078442302451e969601573ff8f61d72915d51c840051b5c53406374ee567",
   "unified-worker.js": "3143500b21cd9411862fe193eabcdee9dd8aa704389c43fc2bdc25c41c952dae",
   "unified.css": "2a25a798c3476ce9cf778c34cdc818eb7ea0b716af312db8dbb0190b8fe083ed",
-  "unified.html": "7883be435d8c661c1a57bbb76925708db5670a50bf397f0c11eb5b0d4fd3ae93"
+  "unified.html": "a0fe91831a150670c63dc903e6deaf16b09ae6e61769b4c5ab609c87ccb35272"
 }
