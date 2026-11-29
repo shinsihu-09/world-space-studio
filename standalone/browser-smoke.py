@@ -1,5 +1,5 @@
 """Real browser acceptance on a locally served, allowlisted preview. Requires playwright."""
-import json, os, tempfile, time
+import json, os, re, tempfile, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 url=os.environ.get('PREVIEW_URL','http://127.0.0.1:8000')
@@ -453,11 +453,18 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         for key in ['#mvpStep','#mvpRun','#mvpStop','#mvpLocalSave','#mvpExport','#mvpImport']:
             expect(page.locator(key)).to_be_visible()
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        # CSP-compatible locator assertion; select 60 intervals to allow time to stop.
+        page.locator('#mvpRunLimit').select_option('60')
         page.locator('#mvpRun').click()
-        page.wait_for_function("parseInt(document.querySelector('#mvpTime').textContent)>=240",timeout=30000)
+        expect(page.locator('#mvpTime')).to_have_text(re.compile(r'^(?:'+'|'.join(str(n) for n in range(240,3661,60))+r')초$'),timeout=30000)
+        expect(page.locator('#mvpStop')).to_be_enabled()
         page.locator('#mvpStop').click()
         expect(page.locator('#mvpLocalSave')).to_be_enabled(timeout=30000)
         saved_time=page.locator('#mvpTime').inner_text()
+        assert 240 <= int(saved_time[:-1]) < 3660, saved_time
+        # Verify that stop prevents further accepted intervals.
+        page.wait_for_timeout(400)
+        expect(page.locator('#mvpTime')).to_have_text(saved_time)
         page.locator('#mvpLocalSave').click()
         expect(page.locator('#mvpStatus')).to_have_text('기기 저장 완료',timeout=30000)
         expect(page.locator('#mvpStorage')).to_contain_text('기기 저장 토큰')
