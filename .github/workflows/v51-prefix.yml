@@ -1,0 +1,41 @@
+name: V5.1 editor prefix preflight (no deploy)
+on:
+  push:
+    branches: [phase3-editor-prefix]
+permissions:
+  contents: read
+concurrency:
+  group: v51-prefix-preflight
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm test
+      - run: npm run build
+      - run: node standalone/pages-smoke.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.57.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Browser smoke under project-site prefix
+        shell: bash
+        run: |
+          set -euo pipefail
+          node standalone/pages-server.mjs > pages-server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat pages-server.log' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:8001/world-space-studio/ >/dev/null; then break; fi
+            sleep 1
+          done
+          PREVIEW_URL=http://127.0.0.1:8001/world-space-studio/ python standalone/browser-smoke.py
+
