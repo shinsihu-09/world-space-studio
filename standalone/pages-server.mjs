@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 const root=new URL('../public-build/',import.meta.url);
 const manifest=JSON.parse(await readFile(new URL('./assets-manifest.json',import.meta.url),'utf8'));
 const prefix='/world-space-studio/';
-const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8'};
+const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',webmanifest:'application/manifest+json',svg:'image/svg+xml',css:'text/css; charset=utf-8'};
 const server=createServer(async(req,res)=>{
   try {
     const p=new URL(req.url,'http://127.0.0.1').pathname;

@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import worker from './worker.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const manifest=JSON.parse(await readFile(join(root,'standalone/assets-manifest.json'),'utf8'));
-const mime={html:'text/html; charset=utf-8',css:'text/css; charset=utf-8',js:'text/javascript; charset=utf-8'};
+const mime={html:'text/html; charset=utf-8',css:'text/css; charset=utf-8',js:'text/javascript; charset=utf-8',webmanifest:'application/manifest+json',svg:'image/svg+xml'};
 // A local test adapter, not a replacement for Cloudflare's actual ASSETS service.
 export async function startServer(port=0){
  const assets=new Map();for(const [p,digest] of Object.entries(manifest)){const b=await readFile(join(root,'public-build',p));if(createHash('sha256').update(b).digest('hex')!==digest)throw Error('Unexpected build bytes: '+p);assets.set('/'+p,b);}

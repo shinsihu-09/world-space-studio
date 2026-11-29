@@ -1,15 +1,15 @@
 import {createEarthGlobe,layerColor} from './earth-globe.js';
 import {decodeEarthBundle,BUNDLE_BYTES} from './earth-input-bundle.js';
 import {METRICS,metricSeries,historyCSV,emptyHistory,numericBytes} from './unified-history.js';
+import {createWorkspace} from './unified-workspace.js';
 const $=id=>document.getElementById(id);
 let worker=null,generation=0,ready=false,busy=false,snapshot=null,requestId=0,pending=null,runLeft=0,selected=null,frame=null,timer=null,fallback=false;
 let chartTimer=null,chartLast=0,chartKey=null;
 for(const m of METRICS){const o=document.createElement('option');o.value=m.id;o.textContent=m.label+' ('+m.unit+')';$('uMetric').append(o);}
 const positions={PX:[2,1],NX:[0,1],PY:[1,0],NY:[1,2],PZ:[1,1],NZ:[3,1]};
 function status(s){$('uStatus').textContent=s;}
-const tabs=Array.from({length:5},(_,i)=>$('tab-'+i));
-function activateTab(i,focus=false){tabs.forEach((t,j)=>{t.setAttribute('aria-selected',String(i===j));t.tabIndex=i===j?0:-1;$('panel-'+j).hidden=i!==j;});if(focus)tabs[i].focus();}
-tabs.forEach((t,i)=>{t.onclick=()=>activateTab(i);t.onkeydown=e=>{const n=e.key==='ArrowRight'?(i+1)%5:e.key==='ArrowLeft'?(i+4)%5:e.key==='Home'?0:e.key==='End'?4:null;if(n!==null){e.preventDefault();activateTab(n,true);}};});
+const workspace=createWorkspace({onLayout:()=>{chartKey=null;updateChart();}});
+function activateTab(i,focus=false,reveal=false){workspace.activateTab(i,focus,reveal);}
 const legends={terrain:'지형 · 고도(m)',water:'지표수 수심(m)','rainfall-interval':'최근 강수(m)','soil-moisture':'토양수분(비율)','surface-change':'침식·퇴적(m)','grid-size':'격자 해상도'};
 function rows(id,values,empty){const el=$(id);el.replaceChildren();if(!values.length){el.textContent=empty;return;}for(const [a,b] of values){const r=document.createElement('div');r.className='data-row';for(const v of [a,b]){const s=document.createElement('span');s.textContent=String(v);r.append(s);}el.append(r);}}
 
@@ -20,7 +20,8 @@ function render(){
  const restoring=['restoreLocal','restorePrevious','importFile'].includes(pending);
  $('uSave').disabled=disabled||!snapshot;$('uExport').disabled=disabled||!snapshot;$('uRestore').disabled=disabled;$('uPrevious').disabled=disabled;$('uImport').disabled=disabled;$('uCancelRestore').disabled=!restoring;
  $('uStart').disabled=disabled||!!snapshot;$('uBundle').disabled=disabled||!!snapshot;
- $('uStep').disabled=disabled||!snapshot||snapshot.remainingSeconds<60;$('uRun').disabled=$('uStep').disabled;
+ $('uStep').disabled=disabled||!snapshot||snapshot.remainingSeconds<60;$('uRun').disabled=$('uStep').disabled;$('uAuto').disabled=$('uStep').disabled;
+ $('uRunState').textContent=(runLeft===Infinity?'자동 진행 · 자료 끝까지':runLeft>0?'연속 계산 · 남은 '+runLeft+'구간':busy&&pending==='step'?'구간 계산 중':'정지')+' · 시각 '+(snapshot?snapshot.timeSeconds+'초':'—');
  $('uPause').disabled=!busy&&!runLeft;$('uReset').disabled=busy||runLeft>0||!ready;$('uObserve').disabled=disabled||!snapshot||!selected;
  const region=snapshot?.regions?.[0],inRegion=region?.cellIds.includes(selected);
  $('uRegionCreate').disabled=disabled||!snapshot||!selected||!!region;
@@ -76,7 +77,7 @@ $('uMap').onclick=e=>{if(!frame)return;const c=$('uMap'),r=c.getBoundingClientRe
 function boot(){
  stop();worker?.terminate();const gen=++generation;ready=false;busy=false;snapshot=null;frame=null;selected=null;pending=null;requestId=0;
  for(const id of ['uTime','uCells','uCompute','uRemaining'])$(id).textContent='—';$('uObservation').textContent='';$('uSelection').textContent='셀 선택 대기';$('uSource').textContent='자료 없음';$('uWater').textContent='물 저장량: —';$('uAudit').textContent='수지: —';$('uRegionStatus').textContent='등록된 지역 없음';$('uRegionInventory').textContent='지역 재고: —';$('uRegionWater').textContent='지역 지표수: —';$('uCombined').textContent='통합 수지: —';$('uTransferStatus').textContent='이동 기록 없음';
- $('uGlobe').hidden=true;$('uMap').hidden=true;$('uLayer').value='terrain';$('uLayerLegend').textContent=legends.terrain;globe?.setLayer('terrain',1);activateTab(0);status('Worker 준비 중');$('uStorageStatus').textContent='기기 저장은 명시적으로 실행됩니다.';render();
+ $('uGlobe').hidden=true;$('uMap').hidden=true;$('uLayer').value='terrain';$('uLayerLegend').textContent=legends.terrain;globe?.setLayer('terrain',1);activateTab(workspace.getPrefs().active);status('Worker 준비 중');$('uStorageStatus').textContent='기기 저장은 명시적으로 실행됩니다.';render();
  worker=new Worker(new URL('./unified-worker.js',import.meta.url),{type:'module'});
  worker.onmessage=({data:m})=>{
   if(gen!==generation)return;
@@ -90,9 +91,9 @@ function boot(){
   if(m.storageMessage)$('uStorageStatus').textContent=m.storageMessage;
   if(m.checkpoint){const url=URL.createObjectURL(new Blob([m.checkpoint],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='world-unified-'+snapshot.timeSeconds+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   if(m.frame){frame=m.frame;render();try{setFallback(fallback||!globe);if(globe&&!globe.update(frame))setFallback(true);}catch(e){setFallback(true);$('uGlobeStatus').textContent='3D 표시 오류: '+String(e.message??e);}}
-  if(m.observation){$('uObservation').textContent=JSON.stringify(m.observation.surface??m.observation,null,2);activateTab(0);}
+  if(m.observation){$('uObservation').textContent=JSON.stringify(m.observation.surface??m.observation,null,2);activateTab(0,false,true);}
   status(m.storageMessage??(kind==='initialize'?'초기화 완료':kind==='step'?'계산 완료':kind==='defineRegions'?'지역 등록 완료':kind==='transferWater'?'자원 이동 완료':kind==='enableEcology'?'생태계 활성화 완료':kind==='enableVillage'?'마을 활성화 완료':'관측 완료'));render();
-  if(kind==='step'&&runLeft>0){runLeft--;if(runLeft&&!document.hidden&&snapshot.remainingSeconds>=60)timer=setTimeout(()=>{timer=null;if(runLeft)send('step');},100);else stop();}
+  if(kind==='step'&&runLeft>0){if(Number.isFinite(runLeft))runLeft--;if(runLeft&&!document.hidden&&snapshot.remainingSeconds>=60){render();timer=setTimeout(()=>{timer=null;if(runLeft&&!document.hidden)send('step');else stop();},workspace.delay());}else{const exhausted=snapshot.remainingSeconds<60;stop();if(exhausted)status('자료 범위 끝 · 자동 진행 종료');}}
  };
  worker.onerror=e=>{if(gen!==generation)return;ready=false;busy=false;stop();status('Worker 오류: '+(e.message||'모듈 로딩 실패'));$('uReset').disabled=false;};
  worker.onmessageerror=()=>{if(gen!==generation)return;ready=false;busy=false;stop();status('Worker 응답 해석 실패');$('uReset').disabled=false;};
@@ -110,7 +111,8 @@ $('uStart').onclick=async()=>{
  }catch(e){if(gen!==generation)return;busy=false;pending=null;render();status('공개 원본 로딩 실패: '+String(e.message??e)+' · 검증된 입력 묶음을 선택하세요.');}
 };
 $('uBundle').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file||busy||snapshot)return;if(file.size!==BUNDLE_BYTES){status('입력 묶음 크기 불일치');return;}const gen=generation;busy=true;render();try{const files=decodeEarthBundle(await file.arrayBuffer());if(gen!==generation)return;busy=false;send('initialize',{source:'bundle',files});}catch(err){if(gen===generation){busy=false;render();status('입력 오류: '+err.message);}}};
-$('uStep').onclick=()=>send('step');$('uRun').onclick=()=>{runLeft=3;send('step');};
+$('uStep').onclick=()=>send('step');function startRun(n){if(!ready||busy||runLeft||!snapshot||snapshot.remainingSeconds<60||document.hidden)return;runLeft=n;send('step');}
+$('uRun').onclick=()=>startRun(3);$('uAuto').onclick=()=>startRun(workspace.limit());
 $('uPause').onclick=()=>{if(['restoreLocal','restorePrevious','importFile'].includes(pending)){worker.postMessage({kind:'cancelRestore',requestId});$('uStorageStatus').textContent='복원 취소 요청';return;}if(pending==='initialize'||(busy&&!pending)){boot();return;}stop();status(busy?'현재 구간 완료 후 정지':'정지');};
 $('uReset').onclick=()=>{if(snapshot&&!confirm('저장되지 않은 개발 세션을 종료합니까?'))return;boot();};
 $('uObserve').onclick=()=>send('observe',{cellId:selected});
@@ -151,4 +153,4 @@ function drawChart(){
 $('uMetric').onchange=updateChart;$('uWindow').onchange=updateChart;
 let chartSize='';new ResizeObserver(()=>{const c=$('uChart'),size=c.clientWidth+'x'+c.clientHeight;if(size!==chartSize){chartSize=size;chartKey=null;updateChart();}}).observe($('uChart'));
 $('uHistoryCSV').onclick=()=>{const h=snapshot?.history;if(!h?.accepted)return;const id=$('uMetric').value,text=historyCSV(h,id,$('uWindow').value),url=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='world-history-'+id+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});window.addEventListener('pagehide',stop);boot();
+document.addEventListener('visibilitychange',()=>{if(document.hidden){const wasRunning=runLeft>0;stop();if(wasRunning)status('화면 비활성 · 자동 진행 정지');}});window.addEventListener('pagehide',stop);boot();

@@ -1,0 +1,19 @@
+{
+  "id": "./unified.html",
+  "name": "World Space Studio 세계 제작실",
+  "short_name": "세계 제작실",
+  "lang": "ko",
+  "start_url": "./unified.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#202124",
+  "theme_color": "#292a2d",
+  "icons": [
+    {
+      "src": "./unified-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
