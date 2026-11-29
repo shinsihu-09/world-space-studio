@@ -12,9 +12,9 @@ import {createWorldCycle} from './world-cycle.js';
 import {encodeEarth,validateEarthText} from '../earth-persistence.js';
 import {compensatedSum as sum} from '../engine/simulation-state.js';
 const check=(v,c)=>{if(!v)throw Error('MVP_MANAGER_'+c);};
-const DT=60000000n,MAX=48*1024*1024,keys=['atmosphere','plant','litter','soil'];
+const DT=60000000n,MAX=48*1024*1024,MAX_TICKS=9999999999999n,keys=['atmosphere','plant','litter','soil'];
 const nn=v=>Number.isFinite(v)&&v>=0;
-const clock=t=>typeof t==='bigint'&&t>=0n&&t%DT===0n;
+const clock=t=>typeof t==='bigint'&&t>=0n&&t<=MAX_TICKS&&t%DT===0n;
 const close=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=1e-8+1e-12*Math.max(1,Math.abs(a),Math.abs(b));
 export const MVP_SLOT='world-space-studio:mvp-v1';
 export const PROFILE=Object.freeze({schema:'mvp-manager-v1',stepSeconds:60,tickUnit:'microsecond',waterUnit:'m3',carbonUnit:'kg_C',nutrientUnits:Object.freeze(['kg_N','kg_P']),energyUnit:'J',syntheticSource:'illustrative-lumped-model-v1',nativeSource:'pinned-NOAA-external-forcing+synthetic-carbon-v1'});
@@ -45,6 +45,7 @@ export function createWorldManager({mode='synthetic-closed-loop',earth,synthetic
 }
 export function advanceWorldManager(manager,{event='none'}={}){
  validate(manager);
+ check(manager.ticks+DT<=MAX_TICKS,'CHECKPOINT_TIME_LIMIT');
  let state,last,humans=manager.humans,economy=manager.economy;
  if(manager.mode==='synthetic-closed-loop'){
    state=advanceDisturbanceWorld(manager.state,{event});last=state.last;
@@ -131,3 +132,24 @@ export async function commitMvpBrowserSlot(expected,text){
    tx.oncomplete=()=>resolve(token);tx.onabort=()=>reject(error??tx.error??Error('MVP_MANAGER_SAVE_FAILED'));
  });}finally{db.close();}
 }
+
+ // Explicit local storage read. The native CP36 database is never accessed.
+ export async function readMvpBrowserSlot(){
+   check(globalThis.indexedDB,'STORAGE_UNAVAILABLE');
+   const db=await new Promise((resolve,reject)=>{
+     const r=indexedDB.open(MVP_SLOT,1);let blocked=false;
+     r.onupgradeneeded=()=>r.result.createObjectStore('worlds');
+     r.onblocked=()=>{blocked=true;reject(Error('MVP_MANAGER_STORAGE_BLOCKED'));};
+     r.onerror=()=>reject(r.error);
+     r.onsuccess=()=>{if(blocked)r.result.close();else resolve(r.result);};
+   });
+   try{return await new Promise((resolve,reject)=>{
+     const tx=db.transaction('worlds','readonly'),r=tx.objectStore('worlds').get('accepted');let record;
+     r.onsuccess=()=>{record=r.result??null;};
+     tx.oncomplete=()=>{
+       if(record!==null&&!(typeof record.token==='string'&&record.token.length>0&&typeof record.current==='string'&&(record.previous===null||typeof record.previous==='string'))){reject(Error('MVP_MANAGER_STORAGE_RECORD'));return;}
+       resolve(record);
+     };
+     tx.onabort=()=>reject(tx.error??Error('MVP_MANAGER_READ_FAILED'));
+   });}finally{db.close();}
+ }

@@ -1,0 +1,12 @@
+# World Space Studio — MVP 1 release candidate
+2026-11-29. Stage 12 candidate; acceptance only after CI, Chromium root and project prefix, and Pages deploy succeed.
+## Usage
+Open mvp.html from the existing Earth/terrain navigation. Select nature only (0), individual human (1/5/10), or village barter (10/20/30). Start explicitly. Use manual 60 s or bounded 10/60 interval automatic calculation; stop before changing profiles or saving. World, Environment, Ecology, Agents, Economy, Ledger and Run/Save display actual state. Save to the separate device slot or export JSON. Reload does not automatically run or restore. Use device restore or file restore. Existing saved CP36 and legacy Sites remain separate.
+## Persistence
+IndexedDB world-space-studio:mvp-v1, atomic current/previous generation and compare-and-swap token. Explicit save only; stale token rejects, old current not overwritten; file export after error. If current invalid, previous restore is explicit; preserve the bad/current and previous until externally resolved, use file backup. No cross-device synchronization; browser eviction remains possible. Integrity hash is not authentication. Synthetic clock capped at largest encodable 60s interval.
+## Scope
+Native Earth 3D retains existing 49,152-cell physical engine and pinned five-day external forcing. New native manager sidecar remains tested in Node, not directly integrated into the browser UI after dynamic raster import failure; this is an explicit split-profile limitation. The separate synthetic experiment is lumped, not actual geography or calibrated ecology. Humans are deterministic rule agents, no real physiology or learning; village barter uses fixed quantities, no currency or transport cost. Not a validated predictive Earth/economy model; no claim of W0-W8 scientific acceptance. v0.29 population source not located; no original project merge.
+## Acceptance
+Preserve existing regression suite and native/synthetic integration; add multi-step browser run/stop, save/reload/explicit restore/agent activity, two-generation and stale token rejection, file export fallback and viewport width checks. Actual iPad hardware not tested by desktop Chromium. No claim of release approval until actual workflow logs and deployment readback.
+## Rollback
+If test/build/browser fails, keep prior successful Pages deployment. Repair only demonstrated failure, no weakening conservation, CP36, allowlist or safety conditions. Do not reset user stores. File backups remain readable under schema v1.
