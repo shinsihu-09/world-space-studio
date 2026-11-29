@@ -701,7 +701,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator('#uTime')).to_have_text('240초')
         expect(page.locator('#uHistoryCount')).to_contain_text('승인 표본 4개')
         # Two actual tabs acquire the same token, then one changes it.
-        other=context.new_page();other.goto(url+'/unified.html',wait_until='domcontentloaded')
+        other=context.new_page();other.goto(url.rstrip('/')+'/unified.html',wait_until='domcontentloaded')
         expect(other.locator('#uRestore')).to_be_enabled(timeout=35000)
         other.locator('#uRestore').click()
         expect(other.locator('#uTime')).to_have_text('60초',timeout=180000)
