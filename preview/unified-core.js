@@ -4,6 +4,8 @@ import {getSimulationDiagnostics,validateSimulationState} from './engine/simulat
 import {stockSummary,buildIntervalLedger} from './engine/w2-interval-ledger.js';
 import {recordCalculationInterval,calculationLayerValue} from './engine/calculation-observation.js';
 import {observeEarth} from './earth-observe.js';
+import {createBridge,observeRegions,transferWater} from './unified-region.js';
+import {compensatedSum} from './engine/simulation-state.js';
 export const STEP=60000000n,END=432000000000n;
 const check=(v,c)=>{if(!v)throw Error('UNIFIED_'+c);};
 export function inputMap(list){
@@ -20,20 +22,29 @@ export async function loadPublicEarth(){
  const {publicEarthInputs}=await import('./earth-public-inputs.js');
  return createEarth(inputMap(await publicEarthInputs()));
 }
-function snapshot(s,worldId,revision,ledger,computeMs){
- const d=getSimulationDiagnostics(s);
- return {schema:'ws-unified-snapshot-v1',worldId,revision,tick:String(s.clock.ticks),timeSeconds:d.timeSeconds,cells:d.cells,edges:s.grid.edgeCount,remainingSeconds:Number(END-s.clock.ticks)/1e6,conserved:d.conserved,waterM3:d.water,waterResidual:d.waterResidual,stocks:stockSummary(s),ledger:ledger?structuredClone(ledger):null,computeMs,provenance:{native:s.provenance.forcingVersion,scope:'pinned external forcing; not autonomous global climate'},regions:null,ecology:null,agents:null,economy:null,history:null};
+function snapshot(s,worldId,revision,ledger,computeMs,bridge=null,physical=s,boundary={inputM3:0,outputM3:0},transfer=null){
+ const d=getSimulationDiagnostics(s),regions=bridge?observeRegions(s,bridge,physical):null;
+ const inventoryM3=regions?compensatedSum(regions.map(r=>r.inventoryWaterM3)):0;
+ const close=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=1e-8+1e-12*Math.max(1,Math.abs(a),Math.abs(b));
+ check(close(inventoryM3,boundary.outputM3-boundary.inputM3),'REGIONAL_INVENTORY_BALANCE');
+ const externalInputM3=s.ledger.waterInput-boundary.inputM3,externalOutputM3=s.ledger.waterOutput-boundary.outputM3;
+ check(Number.isFinite(externalInputM3)&&Number.isFinite(externalOutputM3)&&externalInputM3>=0&&externalOutputM3>=0,'EXTERNAL_BOUNDARY');
+ const totalWaterM3=compensatedSum([d.water,inventoryM3]),expected=compensatedSum([s.ledger.initialWater,externalInputM3,-externalOutputM3]);
+ check(close(totalWaterM3,expected),'COMBINED_WATER_BALANCE');
+ const coupling={inventoryM3,totalWaterM3,externalInputM3,externalOutputM3,boundary:{...boundary},residualM3:totalWaterM3-expected,latestTransfer:transfer?structuredClone(transfer):null};
+ return {schema:'ws-unified-snapshot-v1',worldId,revision,tick:String(s.clock.ticks),timeSeconds:d.timeSeconds,cells:d.cells,edges:s.grid.edgeCount,remainingSeconds:Number(END-s.clock.ticks)/1e6,conserved:d.conserved,waterM3:d.water,waterResidual:d.waterResidual,stocks:stockSummary(s),ledger:ledger?structuredClone(ledger):null,computeMs,provenance:{native:s.provenance.forcingVersion,scope:'pinned external forcing; not autonomous global climate'},regions,coupling,ecology:null,agents:null,economy:null,history:null};
 }
-function frame(s){
+function frame(s,physical=s){
  const n=s.grid.cellCount,f=s.fields,terrain=new Float64Array(n),depth=new Float64Array(n),rain=new Float64Array(n),soil=new Float64Array(n),change=new Float64Array(n);
  for(let i=0;i<n;i++){
   terrain[i]=f.bedrockElevation[i]+f.sedimentMass[i]/(f.solidDensity[i]*(1-f.porosity[i])*s.grid.areas[i]);
-  depth[i]=f.surfaceWater[i]/s.grid.areas[i];rain[i]=calculationLayerValue(s,'rainfall-interval',i)??NaN;soil[i]=calculationLayerValue(s,'soil-moisture',i)??NaN;change[i]=calculationLayerValue(s,'surface-change',i)??NaN;
+  depth[i]=f.surfaceWater[i]/s.grid.areas[i];rain[i]=calculationLayerValue(physical,'rainfall-interval',i)??NaN;soil[i]=calculationLayerValue(s,'soil-moisture',i)??NaN;change[i]=calculationLayerValue(physical,'surface-change',i)??NaN;
  }
  return {ids:Array.from(s.grid.cellIds),terrain,depth,rain,soil,change,time:Number(s.clock.ticks)/1e6};
 }
 export function createUnifiedManager({publicLoader=loadPublicEarth}={}){
  let state=null,worldId=null,revision=0,ledger=null,computeMs=null,busy=false,lastRequest=0,cancelled=false;
+ let bridge=null,physical=null,boundary={inputM3:0,outputM3:0},latestTransfer=null;
  const status=()=>({worldId,revision,tick:state?String(state.clock.ticks):null,busy});
  async function dispatch(q){
   check(q&&Number.isSafeInteger(q.requestId)&&q.requestId>lastRequest,'DUPLICATE_OR_ORDER');
@@ -50,19 +61,32 @@ export function createUnifiedManager({publicLoader=loadPublicEarth}={}){
     check(candidate.clock.ticks===0n&&candidate.grid.cellCount===49152&&validateSimulationState(candidate).conserved,'INITIAL_AUDIT');
     const id=crypto.randomUUID(),ms=performance.now()-start;
     const out={snapshot:snapshot(candidate,id,1,null,ms),frame:frame(candidate)};
-    state=candidate;worldId=id;revision=1;computeMs=ms;return out;
+    state=candidate;physical=candidate;worldId=id;revision=1;computeMs=ms;return out;
    }
    check(state!==null,'NOT_INITIALIZED');
    if(q.kind==='observe'){
     if(q.cellId!==undefined)return {status:status(),observation:observeEarth(state,q.cellId,q.observationKind??'section')};
-    return {snapshot:snapshot(state,worldId,revision,ledger,computeMs)};
+    return {snapshot:snapshot(state,worldId,revision,ledger,computeMs,bridge,physical,boundary,latestTransfer)};
+   }
+   if(q.kind==='defineRegions'){
+    check(!bridge,'REGIONS_ALREADY_DEFINED');
+    const next=createBridge(state,q.regions);
+    const out={snapshot:snapshot(state,worldId,revision+1,ledger,computeMs,next,physical,boundary,latestTransfer)};
+    bridge=next;revision++;return out;
+   }
+   if(q.kind==='transferWater'){
+    check(bridge,'REGIONS_REQUIRED');
+    const start=performance.now(),next=transferWater(state,bridge,q.requests);
+    const counters={inputM3:boundary.inputM3+next.ledger.nativeBoundary.inputM3,outputM3:boundary.outputM3+next.ledger.nativeBoundary.outputM3};
+    const ms=performance.now()-start,out={snapshot:snapshot(next.earth,worldId,revision+1,ledger,ms,next.bridge,physical,counters,next.ledger),frame:frame(next.earth,physical)};
+    state=next.earth;bridge=next.bridge;boundary=counters;latestTransfer=next.ledger;revision++;computeMs=ms;return out;
    }
    check(q.kind==='step','UNSUPPORTED_COMMAND');check(state.clock.ticks+STEP<=END,'DATA_END');
    const start=performance.now(),candidate=stepEarth(state);
    check(candidate.clock.ticks===state.clock.ticks+STEP&&validateSimulationState(candidate).conserved,'INTERVAL_AUDIT');
    const nextLedger=buildIntervalLedger(state,candidate);recordCalculationInterval(state,candidate);
-   const ms=performance.now()-start,out={snapshot:snapshot(candidate,worldId,revision+1,nextLedger,ms),frame:frame(candidate)};
-   state=candidate;revision++;ledger=nextLedger;computeMs=ms;return out;
+   const ms=performance.now()-start,out={snapshot:snapshot(candidate,worldId,revision+1,nextLedger,ms,bridge,candidate,boundary,latestTransfer),frame:frame(candidate)};
+   state=candidate;physical=candidate;revision++;ledger=nextLedger;computeMs=ms;return out;
   }finally{busy=false;}
  }
  return Object.freeze({dispatch,status});

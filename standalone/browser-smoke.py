@@ -558,6 +558,22 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator('#uObservation')).to_contain_text('surfaceElevationM')
         assert page.evaluate("async()=>{const r=await (await import('./earth-persistence.js')).readEarthRecord();return r.current==='bad-current'&&r.previous==='bad-previous';}")
         print('PASS U02 public input, 3 native steps, cell selection, inspection and legacy storage isolation; last step ms:',page.locator('#uCompute').inner_text())
+        # U03: choose an actual cell via the existing map, register it, preserve
+        # physical time on rejected withdrawal and verify region updates on step.
+        page.locator('#uRegionCreate').click()
+        expect(page.locator('#uStatus')).to_have_text('지역 등록 완료',timeout=30000)
+        expect(page.locator('#uRegionStatus')).to_contain_text(selected_cell)
+        expect(page.locator('#uRegionInventory')).to_have_text('지역 재고: 0 m³')
+        page.locator('#uAmount').fill('1000000000000000000000000000000')
+        page.locator('#uWithdraw').click()
+        expect(page.locator('#uStatus')).to_contain_text('SHORTAGE',timeout=30000)
+        expect(page.locator('#uTime')).to_have_text('180초')
+        expect(page.locator('#uRegionInventory')).to_have_text('지역 재고: 0 m³')
+        page.locator('#uStep').click()
+        expect(page.locator('#uTime')).to_have_text('240초',timeout=60000)
+        expect(page.locator('#uRegionStatus')).to_contain_text(selected_cell)
+        expect(page.locator('#uAudit')).to_contain_text('통과')
+        print('PASS U03 region registration, rejected withdrawal rollback, continuing native calculation')
         assert not errors,errors
         print('PASS: Chromium UI, module Worker, calculation, conservation display, canvas, CP36 export/import, persistence, corrupt-current fallback, stale-tab conflict, reset')
     finally:

@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createUnifiedManager} from '../preview/unified-core.js';
+test('U03 unified manager real region, original rain frame preserved, internal transfer and rejected rollback',async()=>{
+ const m=createUnifiedManager();let requestId=0,worldId=null,revision=0;
+ const send=(kind,extra={})=>m.dispatch({kind,requestId:++requestId,worldId,expectedRevision:revision,...extra});
+ const accept=async(kind,extra={})=>{const r=await send(kind,extra);worldId=r.snapshot.worldId;revision=r.snapshot.revision;return r;};
+ await accept('initialize',{source:'public'});
+ const p=await accept('step'),cellId='PX/7/0/6',i=p.frame.ids.indexOf(cellId);assert.ok(i>=0);
+ const a=await accept('defineRegions',{regions:[{id:'r1',cellIds:[cellId]}]});assert.ok(a.snapshot.regions[0].surfaceWaterM3>=1);
+ const before=a.snapshot,req={id:'m1',regionId:'r1',cellId,kind:'withdraw',amountM3:1};
+ const w=await accept('transferWater',{requests:[req]});assert.equal(w.snapshot.tick,before.tick);assert.equal(w.snapshot.regions[0].inventoryWaterM3,1);
+ assert.equal(w.snapshot.regions[0].surfaceWaterM3,before.regions[0].surfaceWaterM3-1);
+ assert.equal(w.snapshot.regions[0].rainM3,before.regions[0].rainM3);assert.equal(w.frame.rain[i],p.frame.rain[i]);assert.equal(w.frame.change[i],p.frame.change[i]);
+ assert.deepEqual(w.snapshot.ledger,p.snapshot.ledger);assert.equal(w.snapshot.coupling.externalInputM3,before.coupling.externalInputM3);assert.equal(w.snapshot.coupling.externalOutputM3,before.coupling.externalOutputM3);assert.equal(w.snapshot.coupling.latestTransfer.residualM3,0);
+ const current=m.status();await assert.rejects(send('transferWater',{requests:[{...req,id:'bad',amountM3:1e30}]}),/SHORTAGE/);assert.deepEqual(m.status(),current);assert.deepEqual((await send('observe')).snapshot,w.snapshot);
+ const z=await accept('transferWater',{requests:[{...req,id:'m2',kind:'return'}]});assert.equal(z.snapshot.regions[0].inventoryWaterM3,0);assert.equal(z.snapshot.regions[0].surfaceWaterM3,before.regions[0].surfaceWaterM3);
+ const n=await accept('step');assert.equal(n.snapshot.tick,'120000000');assert.equal(n.snapshot.ledger.endTicks,n.snapshot.tick);assert.ok(n.snapshot.conserved);assert.equal(n.snapshot.coupling.inventoryM3,0);
+ console.log('U03_UNIFIED',JSON.stringify({cellId,areaM2:before.regions[0].areaM2,waterBefore:before.regions[0].surfaceWaterM3,after:w.snapshot.regions[0].surfaceWaterM3,inventory:w.snapshot.coupling.inventoryM3,bridgeResidual:w.snapshot.coupling.latestTransfer.residualM3,combinedResidual:w.snapshot.coupling.residualM3,nextTick:n.snapshot.tick,rainPreserved:true}));
+});
