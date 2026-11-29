@@ -3,6 +3,8 @@ import {decodeEarthBundle,BUNDLE_BYTES} from './earth-input-bundle.js';
 import {METRICS,metricSeries,historyCSV,emptyHistory,numericBytes} from './unified-history.js';
 const $=id=>document.getElementById(id);
 let worker=null,generation=0,ready=false,busy=false,snapshot=null,requestId=0,pending=null,runLeft=0,selected=null,frame=null,timer=null,fallback=false;
+let chartTimer=null,chartLast=0,chartKey=null;
+for(const m of METRICS){const o=document.createElement('option');o.value=m.id;o.textContent=m.label+' ('+m.unit+')';$('uMetric').append(o);}
 const positions={PX:[2,1],NX:[0,1],PY:[1,0],NY:[1,2],PZ:[1,1],NZ:[3,1]};
 function status(s){$('uStatus').textContent=s;}
 const tabs=Array.from({length:5},(_,i)=>$('tab-'+i));
@@ -122,8 +124,6 @@ function restore(kind){if(snapshot&&!confirm('현재 메모리 상태를 검증�
 $('uRestore').onclick=()=>restore('restoreLocal');$('uPrevious').onclick=()=>restore('restorePrevious');
 $('uCancelRestore').onclick=()=>{worker.postMessage({kind:'cancelRestore',requestId});$('uStorageStatus').textContent='복원 취소 요청';};
 $('uImport').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file||busy)return;if(file.size>4*1024*1024){$('uStorageStatus').textContent='파일 크기 제한 초과';return;}if(snapshot&&!confirm('현재 메모리 상태를 검증된 파일로 교체합니까?'))return;const gen=generation;busy=true;pending='readFile';render();try{const text=await file.text();if(gen!==generation)return;busy=false;pending=null;send('importFile',{text});$('uStorageStatus').textContent='파일 복원 검증 중';}catch(e){if(gen===generation){busy=false;pending=null;render();$('uStorageStatus').textContent='파일 읽기 실패: '+e.message;}}};
-let chartTimer=null,chartLast=0,chartKey=null;
-for(const m of METRICS){const o=document.createElement('option');o.value=m.id;o.textContent=m.label+' ('+m.unit+')';$('uMetric').append(o);}
 function updateChart(){
  const h=snapshot?.history??emptyHistory(),id=$('uMetric').value,w=$('uWindow').value;
  $('uHistoryCount').textContent='승인 표본 '+h.accepted+'개 · 원본 '+h.raw.length+' · 시간 요약 '+h.archive.length;
