@@ -134,8 +134,8 @@ function updateChart(){
  chartTimer=setTimeout(()=>{chartTimer=null;chartLast=performance.now();drawChart();},Math.max(0,200-(performance.now()-chartLast)));
 }
 function drawChart(){
- const h=snapshot?.history??emptyHistory(),s=metricSeries(h,$('uMetric').value,$('uWindow').value),m=s.metric,c=$('uChart'),g=c.getContext('2d'),W=c.width,H=c.height,L=108,R=W-18,T=20,B=H-44;
- g.clearRect(0,0,W,H);g.fillStyle='#fff';g.fillRect(0,0,W,H);g.font='13px system-ui';g.fillStyle='#151515';
+ const h=snapshot?.history??emptyHistory(),s=metricSeries(h,$('uMetric').value,$('uWindow').value),m=s.metric,c=$('uChart'),g=c.getContext('2d');const W=Math.max(180,Math.round(c.clientWidth)),H=Math.max(130,Math.round(c.clientHeight));if(c.width!==W)c.width=W;if(c.height!==H)c.height=H;const L=W<420?78:100,R=W-12,T=15,B=H-28;
+ g.clearRect(0,0,W,H);g.fillStyle='#fff';g.fillRect(0,0,W,H);g.font=(W<420?'11px':'12px')+' system-ui';g.fillStyle='#151515';
  $('uHistoryMeta').textContent=m.label+' · '+m.unit+' · '+m.kind+' · '+m.scope+' · '+m.source+' · 수치 저장량 '+numericBytes(h)+' bytes';
  const values=[...s.raw.map(r=>r.value),...s.archive.flatMap(b=>[b.min,b.max])].filter(Number.isFinite);
  if(!values.length){g.fillText('시계열 자료 없음',L,T+20);$('uChartSummary').textContent='시계열 자료 없음';return;}
@@ -149,5 +149,6 @@ function drawChart(){
  const latest=s.raw.at(-1);$('uChartSummary').textContent='최근 표본: '+(latest?.value===null||!latest?'미관측':latest.value.toPrecision(7)+' '+m.unit)+' · 범위 '+s.start+'–'+s.end+'초 · 원본 '+s.raw.length+'개 / 요약 '+s.archive.length+'개';
 }
 $('uMetric').onchange=updateChart;$('uWindow').onchange=updateChart;
+let chartSize='';new ResizeObserver(()=>{const c=$('uChart'),size=c.clientWidth+'x'+c.clientHeight;if(size!==chartSize){chartSize=size;chartKey=null;updateChart();}}).observe($('uChart'));
 $('uHistoryCSV').onclick=()=>{const h=snapshot?.history;if(!h?.accepted)return;const id=$('uMetric').value,text=historyCSV(h,id,$('uWindow').value),url=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='world-history-'+id+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});window.addEventListener('pagehide',stop);boot();

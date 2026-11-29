@@ -744,6 +744,16 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
             page.screenshot(path=str(artifact/f'unified-{width}x{height}.png'),full_page=True,animations='disabled')
         print('PASS U09 corrupt import, two-tab conflict, restore cancellation, corrupt-current recovery and responsive screenshots')
+        for width,height in [(1280,900),(768,1024),(390,844)]:
+            page.set_viewport_size({'width':width,'height':height})
+            page.locator('#tab-2').click()
+            assert page.evaluate("""()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),t=r('.tool-rail'),p=r('.planet'),i=r('.inspector'),h=r('.history-panel'),c=r('.canvas-stage');return t.right<=p.left+2&&c.width>180&&c.height>100&&p.bottom<=h.top+2&&(innerWidth>=1000?i.left>=p.right-2:i.top>=p.bottom-2)&&document.documentElement.scrollWidth<=innerWidth;}"""),(width,height)
+            if width>=600:
+                assert page.evaluate('document.documentElement.scrollHeight<=innerHeight+2'),(width,height)
+            expect(page.locator('#uPlus')).to_be_enabled()
+            expect(page.locator('#uChartSummary')).to_contain_text('10.00000')
+            page.screenshot(path=str(artifact/f'editor-{width}x{height}.png'),full_page=True,animations='disabled')
+        print('PASS V5.1 editor dock layout, viewport bounds, central stage and chart')
 
         assert not errors,errors
         print('PASS: Chromium UI, module Worker, calculation, conservation display, canvas, CP36 export/import, persistence, corrupt-current fallback, stale-tab conflict, reset')
