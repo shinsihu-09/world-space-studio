@@ -26,13 +26,15 @@ function render(){
  if(view==='ecology'){if(o.elements)for(const [e,p] of Object.entries(o.elements))section(e+' 저장량 (kg_'+e+')',Object.entries(p).map(([k,v])=>[names[k]??k,v]));else section('합성 탄소 (kg_C)',Object.entries(o.carbonKg).map(([k,v])=>[names[k]??k,v]));}
  if(view==='ledger'){const l=o.last;section('최근 구간 수지',[['물 잔차 (m³)',l?.waterResidualM3??l?.residualM3??'미계산'],['탄소 잔차 (kg_C)',l?.residualKg?.C??'미표시'],['질소 잔차 (kg_N)',l?.residualKg?.N??'미표시'],['인 잔차 (kg_P)',l?.residualKg?.P??'미표시'],['교란',l?.event??'없음'],['피해 탄소량 (kg_C)',l?.lostKgC??'미표시']]);if(l?.postings)section('원소 이동',l.postings.filter(p=>p.amount>0).map(p=>[p.element+' · '+(names[p.from]??p.from)+' → '+(names[p.to]??p.to),p.amount]));}
 }
-function send(kind,data={}){if(!ready||failed||busy)return;busy=true;pending=kind;worker.postMessage({id:++request,kind,...data});render();}
+function send(kind,data={}){if(!ready||failed||busy)return;busy=true;pending=kind;$('mvpStatus').textContent=kind==='start'?'초기화 요청 · '+data.mode:kind==='restore'?'복원 검증 중':kind==='export'?'파일 생성 중':'계산 요청';worker.postMessage({id:++request,kind,...data});render();}
 function stop(){remaining=0;render();}
 worker.onmessage=({data:m})=>{
  if(m.kind==='boot-error'){failWorker(m.error);return;}
  if(m.kind==='ready'){clearTimeout(bootTimer);if(failed)return;ready=true;$('mvpStatus').textContent='실험 시작 가능';render();return;}
- if(m.id!==request)return;const kind=pending;busy=false;pending=null;
- if(m.error){stop();$('mvpStatus').textContent='거절: '+m.error;return;}
+ if(m.id!==request)return;
+ if(m.kind==='progress'){$('mvpStatus').textContent=m.message;return;}
+ const kind=pending;busy=false;pending=null;
+ if(m.error){if(observation)mode.value=observation.mode;stop();$('mvpStatus').textContent='거절: '+kind+' · '+m.error;return;}
  observation=m.observation;mode.value=observation.mode;
  if(kind==='start'||kind==='step')dirty=true;
  if(kind==='restore')dirty=false;
@@ -43,7 +45,7 @@ worker.onmessage=({data:m})=>{
 function failWorker(reason){clearTimeout(bootTimer);failed=true;ready=false;busy=false;stop();$('mvpStatus').textContent='Worker 오류: '+reason+' · 페이지를 다시 열고 마지막 파일을 복원하세요.';worker.terminate();}
 worker.onerror=e=>failWorker(e.message||'모듈 로딩 또는 실행 실패');
 worker.onmessageerror=()=>failWorker('응답 데이터 해석 실패');
-$('mvpStart').onclick=()=>{if(dirty&&!confirm('저장되지 않은 실험 상태가 사라집니다. 계속할까요?'))return;send('start',{mode:mode.value});};
+$('mvpStart').onclick=()=>{const requested=mode.value;if(dirty&&!confirm('저장되지 않은 실험 상태가 사라집니다. 계속할까요?')){$('mvpStatus').textContent='초기화 취소 · 현재 실험 유지';if(observation)mode.value=observation.mode;return;}send('start',{mode:requested});};
 $('mvpStep').onclick=()=>send('step',{event:observation.mode==='synthetic-closed-loop'?event.value:'none'});
 $('mvpRun').onclick=()=>{remaining=10;send('step',{event:observation.mode==='synthetic-closed-loop'?event.value:'none'});};
 $('mvpStop').onclick=stop;$('mvpExport').onclick=()=>send('export');
