@@ -1,0 +1,149 @@
+{
+  "schema": "ws-unified-design-contract-v1",
+  "status": "design-only",
+  "baseline": "9ef6546932b8037ca49c75341d16496a2f999f0b",
+  "clock": {
+    "unit": "microsecond",
+    "step": "60000000",
+    "forcingEnd": "432000000000",
+    "rejectBeyondEnd": true
+  },
+  "state": {
+    "required": [
+      "schema",
+      "worldId",
+      "revision",
+      "tick",
+      "nativeEarth",
+      "regions",
+      "ecology",
+      "agents",
+      "economy",
+      "ledger",
+      "history",
+      "provenance"
+    ],
+    "singleOwner": true
+  },
+  "commands": {
+    "required": [
+      "requestId",
+      "worldId",
+      "expectedRevision",
+      "kind"
+    ],
+    "kinds": [
+      "initialize",
+      "step",
+      "run",
+      "pause",
+      "observe",
+      "save",
+      "restore",
+      "export"
+    ],
+    "reject": [
+      "stale",
+      "duplicate",
+      "busy",
+      "invalid",
+      "data_end",
+      "audit_failed"
+    ]
+  },
+  "sequence": [
+    "forcing",
+    "native_physics",
+    "regional_bridge",
+    "biogeochemistry",
+    "ecology",
+    "agents",
+    "economy",
+    "audit",
+    "commit",
+    "snapshot"
+  ],
+  "ownership": {
+    "gridWater": "nativeEarth",
+    "biomassAndNutrients": "ecology",
+    "extractedInventory": "economy",
+    "ui": "read-only",
+    "noDuplicatePools": true
+  },
+  "transfer": {
+    "required": [
+      "tick",
+      "fromOwner",
+      "fromPool",
+      "toOwner",
+      "toPool",
+      "unit",
+      "amount",
+      "sourceKind"
+    ],
+    "units": [
+      "m3",
+      "kg_C",
+      "kg_N",
+      "kg_P",
+      "J"
+    ],
+    "positiveFinite": true,
+    "externalExplicit": true,
+    "atomic": true
+  },
+  "persistence": {
+    "slot": "world-space-studio:unified-v2",
+    "legacyReadOnly": true,
+    "compareAndSwap": true,
+    "previousGeneration": true,
+    "validateBeforeReplace": true
+  },
+  "history": {
+    "rawSteps": 1440,
+    "hourlyBins": 720,
+    "maxSeries": 60,
+    "targetBytes": 4194304,
+    "paintHzMax": 5,
+    "missing": null,
+    "sampleOnlyAcceptedTicks": true,
+    "metricsRequire": [
+      "id",
+      "unit",
+      "scope",
+      "provenance",
+      "kind"
+    ]
+  },
+  "ui": {
+    "palette": [
+      "#FFFFFF",
+      "#F6F6F6",
+      "#151515",
+      "#626262",
+      "#D6D6D6"
+    ],
+    "singleShell": true,
+    "scientificOverlayException": true,
+    "viewports": [
+      [
+        1280,
+        900
+      ],
+      [
+        768,
+        1024
+      ],
+      [
+        390,
+        844
+      ]
+    ]
+  },
+  "acceptance": {
+    "packages": 10,
+    "progress": "passed/10",
+    "actualDeviceSeparate": true,
+    "scientificAcceptanceSeparate": true
+  }
+}
