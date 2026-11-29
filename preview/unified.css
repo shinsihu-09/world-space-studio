@@ -21,7 +21,7 @@
  .command-deck .quick-run{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;align-items:stretch}
  .quick-run #uRunState{grid-column:1/-1;min-width:0}
  #uToolDrawer{gap:3px}
- #uToolItems{max-height:112px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;align-items:flex-start}
+ #uToolItems{display:block;max-height:112px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;align-items:flex-start}
  #uToolItems .tool-category{width:100%;min-width:0}
  #uToolItems .tool-category input[type=file]{max-width:100%;min-height:44px}
  .tool-drawer-heading button{min-height:44px}
