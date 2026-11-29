@@ -508,6 +508,28 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator('#mvpStart')).to_be_enabled(timeout=35000)
         expect(page.locator('#mvpTime')).to_have_text('—')
         print('PASS MVP split-profile navigation, native start rejection, original native DB unchanged')
+        # U02 actual native data in one new worker, independent of old stores.
+        page.goto(url.rstrip('/')+'/unified.html',wait_until='domcontentloaded')
+        expect(page.locator('#uStart')).to_be_enabled(timeout=35000)
+        page.locator('#uStart').click()
+        expect(page.locator('#uTime')).to_have_text('0초',timeout=120000)
+        expect(page.locator('#uCells')).to_have_text('49152')
+        for n in [60,120,180]:
+            page.locator('#uStep').click()
+            expect(page.locator('#uTime')).to_have_text(str(n)+'초',timeout=60000)
+            expect(page.locator('#uAudit')).to_contain_text('통과')
+        expect(page.locator('#uCompute')).not_to_have_text('—')
+        if not page.locator('#uMap').is_visible():
+            page.locator('#uFallback').click()
+        expect(page.locator('#uMap')).to_be_visible()
+        box=page.locator('#uMap').bounding_box()
+        page.locator('#uMap').click(position={'x':box['width']*0.625,'y':box['height']*0.5})
+        expect(page.locator('#uObserve')).to_be_enabled()
+        page.locator('#uObserve').click()
+        expect(page.locator('#uStatus')).to_have_text('관측 완료',timeout=30000)
+        expect(page.locator('#uObservation')).to_contain_text('surfaceElevationM')
+        assert page.evaluate("async()=>{const r=await (await import('./earth-persistence.js')).readEarthRecord();return r.current==='bad-current'&&r.previous==='bad-previous';}")
+        print('PASS U02 public input, 3 native steps, cell selection, inspection and legacy storage isolation; last step ms:',page.locator('#uCompute').inner_text())
         assert not errors,errors
         print('PASS: Chromium UI, module Worker, calculation, conservation display, canvas, CP36 export/import, persistence, corrupt-current fallback, stale-tab conflict, reset')
     finally:
