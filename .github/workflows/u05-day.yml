@@ -1,0 +1,17 @@
+name: U05 native coupled village day
+on:
+  push:
+    branches: [phase2-u05-day]
+permissions:
+  contents: read
+jobs:
+  village-day:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Execute actual native ecology village 1440 intervals
+        run: node experiments/unified/verify-u05-day.mjs
