@@ -574,6 +574,35 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator('#uRegionStatus')).to_contain_text(selected_cell)
         expect(page.locator('#uAudit')).to_contain_text('통과')
         print('PASS U03 region registration, rejected withdrawal rollback, continuing native calculation')
+        # Select a positive-elevation soil plot on a new isolated memory session.
+        # The previous selected region may be ocean; never seed it automatically.
+        page.once('dialog',lambda dialog:dialog.accept())
+        page.locator('#uReset').click()
+        expect(page.locator('#uStart')).to_be_enabled(timeout=35000)
+        page.locator('#uStart').click()
+        expect(page.locator('#uTime')).to_have_text('0초',timeout=120000)
+        page.locator('#uStep').click()
+        expect(page.locator('#uTime')).to_have_text('60초',timeout=60000)
+        if not page.locator('#uMap').is_visible(): page.locator('#uFallback').click()
+        # Choose a real mapped land pixel via the rendered map. Use interior pixels
+        # in the existing cube face rectangles; report eligibility explicitly.
+        m=page.locator('#uMap')
+        pixel=page.evaluate("""()=>{const c=document.querySelector('#uMap'),g=c.getContext('2d'),d=g.getImageData(0,0,c.width,c.height).data,w=c.width/4;for(const [a,b] of [[2,1],[1,1],[3,1],[0,1],[1,0],[1,2]])for(let y=5;y<w-5;y+=3)for(let x=5;x<w-5;x+=3){const xx=Math.floor(a*w+x),yy=Math.floor(b*w+y),k=(yy*c.width+xx)*4;if(d[k]>=110&&d[k+3]===255)return [xx/c.width,yy/c.height];}return null;}""")
+        assert pixel is not None
+        bounds=m.bounding_box()
+        m.click(position={'x':bounds['width']*pixel[0],'y':bounds['height']*pixel[1]})
+        page.locator('#uRegionCreate').click()
+        expect(page.locator('#uStatus')).to_have_text('지역 등록 완료',timeout=30000)
+        expect(page.locator('#uEcoStart')).to_be_enabled()
+        page.locator('#uEcoStart').click()
+        expect(page.locator('#uStatus')).to_have_text('생태계 활성화 완료',timeout=30000)
+        expect(page.locator('#uEcoStatus')).to_contain_text('60초')
+        page.locator('#uStep').click()
+        expect(page.locator('#uTime')).to_have_text('120초',timeout=60000)
+        expect(page.locator('#uEcoStatus')).to_contain_text('120초')
+        expect(page.locator('#uEcoBiomass')).to_contain_text('식물')
+        expect(page.locator('#uEcoBalance')).not_to_have_text('C/N/P 수지: —')
+        print('PASS U04 region ecology activation, single clock, biomass and conservation display')
         assert not errors,errors
         print('PASS: Chromium UI, module Worker, calculation, conservation display, canvas, CP36 export/import, persistence, corrupt-current fallback, stale-tab conflict, reset')
     finally:

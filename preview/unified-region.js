@@ -34,7 +34,8 @@ export function observeRegions(earth,bridge,physical=earth){
  return bridge.regions.map(r=>{
   const cells=r.cellIds.map(id=>getCellState(earth,earth.grid.cellIndex.get(id)));
   const flow=physical.drainage?.lastFlow,hasFlow=physical.grid===earth.grid&&flow?.endTicks===earth.clock.ticks;
-  return {id:r.id,cellIds:[...r.cellIds],tick:String(earth.clock.ticks),areaM2:r.areaM2,source:'native-fixed-grid-model',surfaceWaterM3:compensatedSum(cells.map(c=>c.surfaceWater)),soilWaterM3:compensatedSum(cells.map(c=>c.soilWater)),soilCapacityM3:compensatedSum(cells.map(c=>c.soilWaterCapacity)),areaWeightedElevationM:compensatedSum(cells.map(c=>c.elevation*c.area))/r.areaM2,rainM3:hasFlow?compensatedSum(cells.map(c=>flow.rainByCell[c.index])):null,temperatureK:null,energyJ:null,inventoryWaterM3:bridge.inventory[r.id]};
+  const land=cells.filter(c=>c.elevation>0&&c.soilWaterCapacity>0),landAreaM2=compensatedSum(land.map(c=>c.area)),landSoilWaterM3=compensatedSum(land.map(c=>c.soilWater)),landSoilCapacityM3=compensatedSum(land.map(c=>c.soilWaterCapacity));
+  return {id:r.id,cellIds:[...r.cellIds],tick:String(earth.clock.ticks),areaM2:r.areaM2,source:'native-fixed-grid-model',surfaceWaterM3:compensatedSum(cells.map(c=>c.surfaceWater)),soilWaterM3:compensatedSum(cells.map(c=>c.soilWater)),soilCapacityM3:compensatedSum(cells.map(c=>c.soilWaterCapacity)),areaWeightedElevationM:compensatedSum(cells.map(c=>c.elevation*c.area))/r.areaM2,rainM3:hasFlow?compensatedSum(cells.map(c=>flow.rainByCell[c.index])):null,terrestrialProxy:{areaM2:landAreaM2,soilWaterM3:landSoilWaterM3,soilCapacityM3:landSoilCapacityM3,source:'positive modeled elevation and positive soil capacity; not a land-cover survey'},temperatureK:null,energyJ:null,inventoryWaterM3:bridge.inventory[r.id]};
  });
 }
 // A same-tick transfer after the ORIGINAL physical step has passed its own audit.

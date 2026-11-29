@@ -14,6 +14,13 @@ function render(){
  $('uWithdraw').disabled=disabled||!inRegion;
  $('uReturn').disabled=disabled||!inRegion||!(region.inventoryWaterM3>0);
  $('uAmount').disabled=disabled||!inRegion;
+ const eligible=(region?.terrestrialProxy?.areaM2??0)>0,plot=snapshot?.ecology?.plots?.[0];
+ $('uEcoStart').disabled=disabled||!eligible||!!plot;
+ $('uEcoEligibility').textContent=region?(eligible?'육상 대리조건 충족 · 모형 소구획 가능':'육상 대리조건 미충족 · 활성 불가'):'지역 등록 후 확인';
+ $('uEcoStatus').textContent=plot?'활성 · '+plot.plotAreaM2+' m² · '+Number(plot.tick)/1e6+'초':'미활성';
+ $('uEcoBiomass').textContent=plot?'생물량(kg C): 식물 '+plot.biomassKgC.plant.toPrecision(6)+' / 초식 '+plot.biomassKgC.herbivore.toPrecision(6)+' / 포식 '+plot.biomassKgC.predator.toPrecision(6):'생물량: —';
+ $('uEcoMoisture').textContent=plot?'토양수분(최근 생태 구간): '+(100*plot.driver.soilSaturation).toPrecision(5)+'% · 성장 '+(plot.last?.growthKgC??0).toPrecision(5)+' kg C':'토양수분: —';
+ $('uEcoBalance').textContent=plot?.last?'C/N/P 수지(kg): '+['C','N','P'].map(k=>plot.last.residualKg[k].toPrecision(4)).join(' / '):'C/N/P 수지: —';
  if(!snapshot)return;
  $('uRegionStatus').textContent=region?region.id+' · '+region.cellIds.join(', ')+' · '+region.areaM2.toPrecision(7)+' m²':'등록된 지역 없음';
  $('uRegionInventory').textContent=region?'지역 재고: '+region.inventoryWaterM3+' m³':'지역 재고: —';
@@ -57,7 +64,7 @@ function boot(){
   if(m.snapshot)snapshot=m.snapshot;
   if(m.frame){frame=m.frame;render();try{setFallback(fallback||!globe);if(globe&&!globe.update(frame))setFallback(true);}catch(e){setFallback(true);$('uGlobeStatus').textContent='3D 표시 오류: '+String(e.message??e);}}
   if(m.observation)$('uObservation').textContent=JSON.stringify(m.observation.surface??m.observation,null,2);
-  status(kind==='initialize'?'초기화 완료':kind==='step'?'계산 완료':kind==='defineRegions'?'지역 등록 완료':kind==='transferWater'?'자원 이동 완료':'관측 완료');render();
+  status(kind==='initialize'?'초기화 완료':kind==='step'?'계산 완료':kind==='defineRegions'?'지역 등록 완료':kind==='transferWater'?'자원 이동 완료':kind==='enableEcology'?'생태계 활성화 완료':'관측 완료');render();
   if(kind==='step'&&runLeft>0){runLeft--;if(runLeft&&!document.hidden&&snapshot.remainingSeconds>=60)timer=setTimeout(()=>{timer=null;if(runLeft)send('step');},100);else stop();}
  };
  worker.onerror=e=>{if(gen!==generation)return;ready=false;busy=false;stop();status('Worker 오류: '+(e.message||'모듈 로딩 실패'));$('uReset').disabled=false;};
@@ -83,4 +90,5 @@ $('uObserve').onclick=()=>send('observe',{cellId:selected});
 $('uRegionCreate').onclick=()=>send('defineRegions',{regions:[{id:'region-1',cellIds:[selected]}]});
 function move(kind){const amountM3=Number($('uAmount').value);if(!Number.isFinite(amountM3)||amountM3<=0){status('양의 유한 이동량을 입력하세요.');return;}send('transferWater',{requests:[{id:'move-'+(requestId+1),regionId:'region-1',cellId:selected,kind,amountM3}]});}
 $('uWithdraw').onclick=()=>move('withdraw');$('uReturn').onclick=()=>move('return');
+$('uEcoStart').onclick=()=>send('enableEcology');
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});window.addEventListener('pagehide',stop);boot();
