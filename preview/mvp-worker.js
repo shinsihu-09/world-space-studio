@@ -12,7 +12,7 @@ self.onmessage=async({data:m})=>{
    let candidate=manager,checkpoint=null;
    if(m.kind==='start'){
      if(m.mode!=='synthetic-closed-loop')throw Error('MVP_SYNTHETIC_ONLY: 실제 지구는 별도 3D 관측실에서 실행하세요.');
-     candidate=createWorldManager();
+     candidate=createWorldManager({humanCount:m.humanCount??0});
    }else if(m.kind==='step'){if(!manager)throw Error('초기화 필요');candidate=advanceWorldManager(manager,{event:m.event});}
    else if(m.kind==='restore'){
      candidate=await restoreWorldManager(m.text);

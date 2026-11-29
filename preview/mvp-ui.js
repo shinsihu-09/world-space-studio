@@ -14,6 +14,7 @@ function render(){
  $('mvpStart').disabled=!ready||failed||busy||remaining>0;$('mvpImport').disabled=!ready||failed||busy||remaining>0;
  for(const k of ['mvpStep','mvpRun','mvpExport'])$(k).disabled=!ready||failed||!o||busy||remaining>0;
  $('mvpStop').disabled=remaining===0&&!busy;
+ $('mvpHumans').disabled=!ready||failed||busy||remaining>0;
  event.disabled=!o||o.mode!=='synthetic-closed-loop'||busy||remaining>0;
  $('mvpState').textContent=failed?'오류':!ready?'준비 중':busy?'계산 중':remaining?'실행 중':o?'준비':'대기';
  if(!o){section('세계 초기화',[['상태','실험 시작 버튼을 누르세요']]);return;}
@@ -21,9 +22,10 @@ function render(){
  $('mvpTime').textContent=String(Number(BigInt(o.ticks)/1000000n))+'초';
  $('mvpWater').textContent=fmt(Object.values(o.water).reduce((a,b)=>a+(b??0),0));
  $('mvpScope').textContent='합성 자율 생태계 · 단일 집계 지역 · 관측 실측값 아님 · 실제 지구는 별도 3D 관측실';
- if(view==='world')section('세계 개요',[['모드',native?'실제 지구 외생 구동':'합성 자율 순환'],['계산 셀',o.cells??'집계 지역'],['인간','0명'],['자료',o.source],['파일 저장',dirty?'변경됨 · 저장 필요':'저장 기준 유지']]);
+ if(view==='world')section('세계 개요',[['모드',native?'실제 지구 외생 구동':'합성 자율 순환'],['계산 셀',o.cells??'집계 지역'],['인간',(o.humans?.people.filter(p=>p.alive).length??0)+'명'],['자료',o.source],['파일 저장',dirty?'변경됨 · 저장 필요':'저장 기준 유지']]);
  if(view==='environment'){section('물 저장소 (m³)',Object.entries(o.water).map(([k,v])=>[names[k]??k,v]));section('온도 (K)',o.temperatureK?Object.entries(o.temperatureK).map(([k,v])=>[names[k]??k,v]):[['온도','미구현']]);}
  if(view==='ecology'){if(o.elements)for(const [e,p] of Object.entries(o.elements))section(e+' 저장량 (kg_'+e+')',Object.entries(p).map(([k,v])=>[names[k]??k,v]));else section('합성 탄소 (kg_C)',Object.entries(o.carbonKg).map(([k,v])=>[names[k]??k,v]));}
+ if(view==='agents'){const h=o.humans;section('인간 에이전트',[['활성 인구',h?.people.filter(p=>p.alive).length??0],['총 인원',h?.people.length??0],['범위','합성 지역 · 규칙형 · 생리 수치 미보정']]);if(h){section('위치 및 욕구 (누적 분)',h.people.map(p=>[p.id,(p.alive?'생존':'사망')+' / '+(p.location==='river'?'하천':'육지')+' / 갈증 '+p.thirst+' / 배고픔 '+p.hunger]));section('최근 행동',h.outcomes.map(x=>[x.agentId+' · '+x.kind,(x.accepted?'승인':'거절')+' · '+x.reason+' · '+x.amount+' '+(x.unit??'')]));}}
  if(view==='ledger'){const l=o.last;section('최근 구간 수지',[['물 잔차 (m³)',l?.waterResidualM3??l?.residualM3??'미계산'],['탄소 잔차 (kg_C)',l?.residualKg?.C??'미표시'],['질소 잔차 (kg_N)',l?.residualKg?.N??'미표시'],['인 잔차 (kg_P)',l?.residualKg?.P??'미표시'],['교란',l?.event??'없음'],['피해 탄소량 (kg_C)',l?.lostKgC??'미표시']]);if(l?.postings)section('원소 이동',l.postings.filter(p=>p.amount>0).map(p=>[p.element+' · '+(names[p.from]??p.from)+' → '+(names[p.to]??p.to),p.amount]));}
 }
 function send(kind,data={}){if(!ready||failed||busy)return;busy=true;pending=kind;$('mvpStatus').textContent=kind==='start'?'초기화 요청 · '+data.mode:kind==='restore'?'복원 검증 중':kind==='export'?'파일 생성 중':'계산 요청';worker.postMessage({id:++request,kind,...data});render();}
@@ -46,7 +48,7 @@ worker.onmessage=({data:m})=>{
 function failWorker(reason){clearTimeout(bootTimer);failed=true;ready=false;busy=false;stop();$('mvpStatus').textContent='Worker 오류: '+reason+' · 페이지를 다시 열고 마지막 파일을 복원하세요.';worker.terminate();}
 worker.onerror=e=>failWorker(e.message||'모듈 로딩 또는 실행 실패');
 worker.onmessageerror=()=>failWorker('응답 데이터 해석 실패');
-$('mvpStart').onclick=()=>{if(dirty&&!confirm('저장되지 않은 실험 상태가 사라집니다. 계속할까요?')){$('mvpStatus').textContent='초기화 취소 · 현재 실험 유지';return;}send('start',{mode:'synthetic-closed-loop'});};
+$('mvpStart').onclick=()=>{if(dirty&&!confirm('저장되지 않은 실험 상태가 사라집니다. 계속할까요?')){$('mvpStatus').textContent='초기화 취소 · 현재 실험 유지';return;}send('start',{mode:'synthetic-closed-loop',humanCount:Number($('mvpHumans').value)});};
 $('mvpStep').onclick=()=>send('step',{event:observation.mode==='synthetic-closed-loop'?event.value:'none'});
 $('mvpRun').onclick=()=>{remaining=10;send('step',{event:observation.mode==='synthetic-closed-loop'?event.value:'none'});};
 $('mvpStop').onclick=stop;$('mvpExport').onclick=()=>send('export');
