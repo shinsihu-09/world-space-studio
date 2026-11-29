@@ -398,37 +398,33 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator('#mvpTime')).to_have_text('60초',timeout=30000)
         expect(page.locator('#mvpStatus')).to_have_text('복원 완료')
         assert page.evaluate("async()=>{const r=await (await import('./earth-persistence.js')).readEarthRecord();return r.current==='bad-current'&&r.previous==='bad-previous';}")
-        # Native profile must not inherit a synthetic disturbance choice.
-        # Observe the real dialog, mode and status rather than only a clock timeout.
+        # Safe split profile: the synthetic workspace must not offer a broken
+        # native startup. Native computation remains covered above in earth.html
+        # and in the unchanged 60-step integration test.
         print('PASS MVP synthetic start, step, observations, run-stop, checkpoint and native DB isolation')
-        page.locator('#mvpEvent').select_option('fire')
-        page.locator('#mvpMode').select_option('native-external-forcing')
-        expect(page.locator('#mvpMode')).to_have_value('native-external-forcing')
-        dialogs=[]
-        def accept_mvp_dialog(dialog):
-            dialogs.append(dialog.message)
-            dialog.accept()
-        page.on('dialog',accept_mvp_dialog)
-        try:
-            page.locator('#mvpStart').click()
-            page.wait_for_function("()=>{const t=document.querySelector('#mvpStatus').textContent;return t.startsWith('계산 완료')||t.startsWith('거절:')||t.startsWith('Worker 오류')||t.includes('초기화 취소');}",timeout=90000)
-            expect(page.locator('#mvpStatus')).to_contain_text('계산 완료')
-            expect(page.locator('#mvpTime')).to_have_text('0초')
-            expect(page.locator('#mvpScope')).to_contain_text('외생 강수')
-            expect(page.locator('#mvpEvent')).to_be_disabled()
-            page.locator('#mvpRun').click()
-            page.wait_for_function("()=>Number(document.querySelector('#mvpTime').textContent.replace('초',''))>=120||document.querySelector('#mvpStatus').textContent.startsWith('거절:')",timeout=90000)
-            page.locator('#mvpStop').click()
-            expect(page.locator('#mvpStep')).to_be_enabled(timeout=30000)
-            expect(page.locator('#mvpStatus')).not_to_contain_text('거절')
-            assert int(page.locator('#mvpTime').inner_text().replace('초',''))>=120
-            assert page.evaluate("async()=>{const r=await (await import('./earth-persistence.js')).readEarthRecord();return r.current==='bad-current'&&r.previous==='bad-previous';}")
-        except Exception:
-            print('MVP09_NATIVE_UI',page.locator('#mvpStatus').inner_text(),'mode:',page.locator('#mvpMode').input_value(),'dialogs:',dialogs,'pageErrors:',errors,'console:',mvp_console)
-            raise
-        finally:
-            page.remove_listener('dialog',accept_mvp_dialog)
-        print('PASS MVP nature workspace step, observations, bounded run stop, file export/restore, native mode and storage isolation')
+        expect(page.locator('#mvpMode')).to_have_count(0)
+        expect(page.locator('#mvpEarthLink')).to_have_attribute('href','./earth.html')
+        assert page.evaluate("""async()=>{
+          const w=new Worker(new URL('mvp-worker.js',location.href),{type:'module'});
+          try{return await new Promise((resolve,reject)=>{
+            const timer=setTimeout(()=>reject(Error('isolated worker timeout')),30000);
+            w.onerror=e=>{clearTimeout(timer);reject(Error(e.message||'worker error'));};
+            w.onmessage=({data:m})=>{
+              if(m.kind==='boot-error'){clearTimeout(timer);reject(Error(m.error));}
+              if(m.kind==='ready')w.postMessage({id:1,kind:'start',mode:'native-external-forcing'});
+              if(m.id===1){clearTimeout(timer);resolve(m.error?.includes('MVP_SYNTHETIC_ONLY')===true&&!m.observation);}
+            };
+          });}finally{w.terminate();}
+        }""")
+        expect(page.locator('#mvpTime')).to_have_text('60초')
+        page.locator('#mvpEarthLink').click()
+        expect(page.locator('#earthStorage')).to_contain_text('실제 지구 저장소 복원 실패',timeout=30000)
+        expect(page.locator('#earthStep')).to_be_disabled()
+        assert page.evaluate("async()=>{const r=await (await import('./earth-persistence.js')).readEarthRecord();return r.current==='bad-current'&&r.previous==='bad-previous';}")
+        page.locator('a[href="./mvp.html"]').click()
+        expect(page.locator('#mvpStart')).to_be_enabled(timeout=35000)
+        expect(page.locator('#mvpTime')).to_have_text('—')
+        print('PASS MVP split-profile navigation, native start rejection, original native DB unchanged')
         assert not errors,errors
         print('PASS: Chromium UI, module Worker, calculation, conservation display, canvas, CP36 export/import, persistence, corrupt-current fallback, stale-tab conflict, reset')
     finally:

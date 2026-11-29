@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id),mode=$('mvpMode'),event=$('mvpEvent'),panel=$('mvpPanel');
+const $=id=>document.getElementById(id),event=$('mvpEvent'),panel=$('mvpPanel');
 const worker=new Worker(new URL('./mvp-worker.js',import.meta.url),{type:'module'});
 let observation=null,busy=false,remaining=0,request=0,pending=null,view='world',dirty=false,ready=false,failed=false;
 const bootTimer=setTimeout(()=>failWorker('Worker 준비 응답 시간 초과'),30000);
@@ -13,14 +13,14 @@ function render(){
  const o=observation;panel.replaceChildren();
  $('mvpStart').disabled=!ready||failed||busy||remaining>0;$('mvpImport').disabled=!ready||failed||busy||remaining>0;
  for(const k of ['mvpStep','mvpRun','mvpExport'])$(k).disabled=!ready||failed||!o||busy||remaining>0;
- $('mvpStop').disabled=remaining===0&&!busy;mode.disabled=busy||remaining>0;
+ $('mvpStop').disabled=remaining===0&&!busy;
  event.disabled=!o||o.mode!=='synthetic-closed-loop'||busy||remaining>0;
  $('mvpState').textContent=failed?'오류':!ready?'준비 중':busy?'계산 중':remaining?'실행 중':o?'준비':'대기';
  if(!o){section('세계 초기화',[['상태','실험 시작 버튼을 누르세요']]);return;}
  const native=o.mode==='native-external-forcing';
  $('mvpTime').textContent=String(Number(BigInt(o.ticks)/1000000n))+'초';
  $('mvpWater').textContent=fmt(Object.values(o.water).reduce((a,b)=>a+(b??0),0));
- $('mvpScope').textContent=native?'실제 지구 · 외생 강수 + 합성 탄소 (대기·해양 미구현)':'합성 자율 생태계 · 단일 집계 지역 · 관측 실측값 아님';
+ $('mvpScope').textContent='합성 자율 생태계 · 단일 집계 지역 · 관측 실측값 아님 · 실제 지구는 별도 3D 관측실';
  if(view==='world')section('세계 개요',[['모드',native?'실제 지구 외생 구동':'합성 자율 순환'],['계산 셀',o.cells??'집계 지역'],['인간','0명'],['자료',o.source],['파일 저장',dirty?'변경됨 · 저장 필요':'저장 기준 유지']]);
  if(view==='environment'){section('물 저장소 (m³)',Object.entries(o.water).map(([k,v])=>[names[k]??k,v]));section('온도 (K)',o.temperatureK?Object.entries(o.temperatureK).map(([k,v])=>[names[k]??k,v]):[['온도','미구현']]);}
  if(view==='ecology'){if(o.elements)for(const [e,p] of Object.entries(o.elements))section(e+' 저장량 (kg_'+e+')',Object.entries(p).map(([k,v])=>[names[k]??k,v]));else section('합성 탄소 (kg_C)',Object.entries(o.carbonKg).map(([k,v])=>[names[k]??k,v]));}
@@ -34,8 +34,9 @@ worker.onmessage=({data:m})=>{
  if(m.id!==request)return;
  if(m.kind==='progress'){$('mvpStatus').textContent=m.message;return;}
  const kind=pending;busy=false;pending=null;
- if(m.error){if(observation)mode.value=observation.mode;stop();$('mvpStatus').textContent='거절: '+kind+' · '+m.error;return;}
- observation=m.observation;mode.value=observation.mode;
+ if(m.error){stop();$('mvpStatus').textContent='거절: '+kind+' · '+m.error;return;}
+ if(m.observation?.mode!=='synthetic-closed-loop'){failWorker('실행 모드 불일치');return;}
+ observation=m.observation;
  if(kind==='start'||kind==='step')dirty=true;
  if(kind==='restore')dirty=false;
  if(m.checkpoint){const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([m.checkpoint],{type:'application/json'}));link.download='world-mvp-'+observation.ticks+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);dirty=false;}
@@ -45,7 +46,7 @@ worker.onmessage=({data:m})=>{
 function failWorker(reason){clearTimeout(bootTimer);failed=true;ready=false;busy=false;stop();$('mvpStatus').textContent='Worker 오류: '+reason+' · 페이지를 다시 열고 마지막 파일을 복원하세요.';worker.terminate();}
 worker.onerror=e=>failWorker(e.message||'모듈 로딩 또는 실행 실패');
 worker.onmessageerror=()=>failWorker('응답 데이터 해석 실패');
-$('mvpStart').onclick=()=>{const requested=mode.value;if(dirty&&!confirm('저장되지 않은 실험 상태가 사라집니다. 계속할까요?')){$('mvpStatus').textContent='초기화 취소 · 현재 실험 유지';if(observation)mode.value=observation.mode;return;}send('start',{mode:requested});};
+$('mvpStart').onclick=()=>{if(dirty&&!confirm('저장되지 않은 실험 상태가 사라집니다. 계속할까요?')){$('mvpStatus').textContent='초기화 취소 · 현재 실험 유지';return;}send('start',{mode:'synthetic-closed-loop'});};
 $('mvpStep').onclick=()=>send('step',{event:observation.mode==='synthetic-closed-loop'?event.value:'none'});
 $('mvpRun').onclick=()=>{remaining=10;send('step',{event:observation.mode==='synthetic-closed-loop'?event.value:'none'});};
 $('mvpStop').onclick=stop;$('mvpExport').onclick=()=>send('export');
