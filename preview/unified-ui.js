@@ -16,7 +16,8 @@ function render(){
 function stop(){runLeft=0;if(timer!==null){clearTimeout(timer);timer=null;}render();}
 function send(kind,extra={}){
  if(!ready||busy)return;busy=true;pending=kind;status(kind==='initialize'?'실제 지구 원본 확인 및 초기화 중':kind==='step'?'계산 중':'관측 중');render();
- worker.postMessage({kind,requestId:++requestId,worldId:snapshot?.worldId??null,expectedRevision:snapshot?.revision??0,...extra});
+ const command={kind,requestId:++requestId,worldId:snapshot?.worldId??null,expectedRevision:snapshot?.revision??0,...extra};
+ try{worker.postMessage(command,Array.isArray(extra.files)?extra.files.map(f=>f.bytes):[]);}catch(e){busy=false;pending=null;stop();status('요청 전달 실패: '+String(e.message??e));render();}
 }
 function select(id){selected=id;$('uSelection').textContent=id;$('uObservation').textContent='';render();}
 function drawMap(){
@@ -43,14 +44,26 @@ function boot(){
   const kind=pending;pending=null;busy=false;
   if(m.error){stop();status('거절: '+m.error);render();return;}
   if(m.snapshot)snapshot=m.snapshot;
-  if(m.frame){frame=m.frame;setFallback(fallback||!globe);if(globe&&!globe.update(frame))setFallback(true);}
+  if(m.frame){frame=m.frame;render();try{setFallback(fallback||!globe);if(globe&&!globe.update(frame))setFallback(true);}catch(e){setFallback(true);$('uGlobeStatus').textContent='3D 표시 오류: '+String(e.message??e);}}
   if(m.observation)$('uObservation').textContent=JSON.stringify(m.observation.surface??m.observation,null,2);
   status(kind==='initialize'?'초기화 완료':kind==='step'?'계산 완료':'관측 완료');render();
   if(kind==='step'&&runLeft>0){runLeft--;if(runLeft&&!document.hidden&&snapshot.remainingSeconds>=60)timer=setTimeout(()=>{timer=null;if(runLeft)send('step');},100);else stop();}
  };
  worker.onerror=e=>{if(gen!==generation)return;ready=false;busy=false;stop();status('Worker 오류: '+(e.message||'모듈 로딩 실패'));$('uReset').disabled=false;};
+ worker.onmessageerror=()=>{if(gen!==generation)return;ready=false;busy=false;stop();status('Worker 응답 해석 실패');$('uReset').disabled=false;};
 }
-$('uStart').onclick=()=>send('initialize',{source:'public'});
+// Browser-side module loading keeps large compressed public inputs out of the
+// compute worker's dynamic module graph. Worker still validates all five hashes.
+$('uStart').onclick=async()=>{
+ if(!ready||busy||snapshot)return;
+ const gen=generation;busy=true;status('공개 원본 모듈 로딩 및 압축 해제 중');render();
+ try{
+  const {publicEarthInputs}=await import('./earth-public-inputs.js');
+  const files=await publicEarthInputs();
+  if(gen!==generation)return;
+  busy=false;send('initialize',{source:'bundle',files});
+ }catch(e){if(gen!==generation)return;busy=false;pending=null;render();status('공개 원본 로딩 실패: '+String(e.message??e)+' · 검증된 입력 묶음을 선택하세요.');}
+};
 $('uBundle').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file||busy||snapshot)return;if(file.size!==BUNDLE_BYTES){status('입력 묶음 크기 불일치');return;}const gen=generation;busy=true;render();try{const files=decodeEarthBundle(await file.arrayBuffer());if(gen!==generation)return;busy=false;send('initialize',{source:'bundle',files});}catch(err){if(gen===generation){busy=false;render();status('입력 오류: '+err.message);}}};
 $('uStep').onclick=()=>send('step');$('uRun').onclick=()=>{runLeft=3;send('step');};
 $('uPause').onclick=()=>{if(pending==='initialize'||(busy&&!pending)){boot();return;}stop();status(busy?'현재 구간 완료 후 정지':'정지');};

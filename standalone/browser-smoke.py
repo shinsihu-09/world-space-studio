@@ -511,8 +511,21 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         # U02 actual native data in one new worker, independent of old stores.
         page.goto(url.rstrip('/')+'/unified.html',wait_until='domcontentloaded')
         expect(page.locator('#uStart')).to_be_enabled(timeout=35000)
+        u02_console=[]
+        page.on('console',lambda msg:u02_console.append(msg.text) if msg.type=='error' else None)
         page.locator('#uStart').click()
-        expect(page.locator('#uTime')).to_have_text('0초',timeout=120000)
+        try:
+            deadline=time.monotonic()+120
+            while page.locator('#uTime').inner_text()!='0초':
+                u_status=page.locator('#uStatus').inner_text()
+                if '실패' in u_status or '거절:' in u_status or 'Worker 오류:' in u_status:
+                    raise AssertionError(u_status)
+                if time.monotonic()>deadline:
+                    raise AssertionError('U02 initialization deadline: '+u_status)
+                page.wait_for_timeout(200)
+        except Exception:
+            print('U02_UI_DIAGNOSTIC',page.locator('#uStatus').inner_text(), 'globe:',page.locator('#uGlobeStatus').inner_text(),'errors:',errors,'console:',u02_console)
+            raise
         expect(page.locator('#uCells')).to_have_text('49152')
         for n in [60,120,180]:
             page.locator('#uStep').click()
