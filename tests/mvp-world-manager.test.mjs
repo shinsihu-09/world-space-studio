@@ -10,6 +10,8 @@ async function rewrite(text,edit){
 }
 test('unified synthetic manager restores and replays exactly, and observations are detached',async()=>{
  const initial=createWorldManager(),a=advanceWorldManager(initial),b=advanceWorldManager(a,{event:'drought'});
+ const zeroMelt=a.state.food.bgc.heat.last.postings.find(p=>p.kind==='melting');
+ assert.ok(zeroMelt&&Object.is(zeroMelt.amountJ,0),'zero melt posting must use canonical +0');
  const text=await encodeWorldManager(a),restored=await restoreWorldManager(text);
  assert.deepEqual(restored,a);assert.deepEqual(advanceWorldManager(restored,{event:'drought'}),b);
  assert.equal(b.ticks,120000000n);assert.equal(initial.ticks,0n);

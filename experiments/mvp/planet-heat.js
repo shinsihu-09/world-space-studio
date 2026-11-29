@@ -39,7 +39,7 @@ export function advancePlanetHeat(state,{maxGrowthKg=null,rainFraction=.001}={})
  const temperature=k=>h[k]/cap[k],light=solarFraction(state.ticks+30000000n,state.latitudeDeg,state.longitudeDeg);
  const postings=[];
  const add=(kind,pool,j)=>{check(nn(j),'ENERGY_INPUT');h[pool]+=j;postings.push({kind,pool,amountJ:j});};
- const remove=(kind,pool,j)=>{check(nn(j)&&j<=h[pool],'ENERGY_AVAILABILITY');h[pool]-=j;postings.push({kind,pool,amountJ:-j});};
+ const remove=(kind,pool,j)=>{check(nn(j)&&j<=h[pool],'ENERGY_AVAILABILITY');h[pool]-=j;postings.push({kind,pool,amountJ:j===0?0:-j});};
  let solarJ=0,outgoingJ=0;
  for(const [k,absorption] of [['land',.65],['ocean',.7]]){
    const j=1361*light*a*absorption*DT;add('solar',k,j);solarJ+=j;
