@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {loadPublicEarth} from '../preview/unified-core.js';
+import {stepEarth} from '../preview/earth-model.js';
+import {buildIntervalLedger} from '../preview/engine/w2-interval-ledger.js';
+import {createBridge,observeRegions,transferWater} from '../experiments/unified/region-bridge.mjs';
+test('U03 real cell region, exact area, same-tick water withdrawal/return and rollback',async()=>{
+ const initial=await loadPublicEarth(),native=stepEarth(initial),physical=buildIntervalLedger(initial,native);
+ const i=native.fields.surfaceWater.findIndex(v=>v>=10&&v<1e9);assert.ok(i>=0);
+ const cellId=native.grid.cellIds[i],other=native.grid.cellIds[(i+1)%native.grid.cellCount],defs=[{id:'r1',cellIds:[cellId]},{id:'r2',cellIds:[other]}],bridge=createBridge(native,defs);
+ const o=observeRegions(native,bridge);assert.equal(o[0].areaM2,native.grid.areas[i]);assert.equal(o[0].surfaceWaterM3,native.fields.surfaceWater[i]);assert.equal(o[0].rainM3,native.drainage.lastFlow.rainByCell[i]);assert.equal(o[0].temperatureK,null);
+ assert.throws(()=>createBridge(native,[{id:'a',cellIds:[cellId]},{id:'b',cellIds:[cellId]}]),/CELL_OWNERSHIP/);
+ const req={id:'t1',regionId:'r1',cellId,kind:'withdraw',amountM3:1},old=native.fields.surfaceWater[i],first=transferWater(native,bridge,[req]);
+ assert.equal(native.fields.surfaceWater[i],old);assert.equal(bridge.inventory.r1,0);assert.equal(first.earth.fields.surfaceWater[i],old-1);assert.equal(first.bridge.inventory.r1,1);assert.equal(first.ledger.residualM3,0);assert.equal(first.ledger.externalUnifiedWaterM3,0);assert.equal(first.earth.clock.ticks,native.clock.ticks);assert.equal(physical.endTicks,String(first.earth.clock.ticks));
+ assert.throws(()=>transferWater(native,bridge,[{...req,amountM3:old*2}]),/SHORTAGE/);
+ assert.throws(()=>transferWater(native,bridge,[req,req]),/REQUEST_ID/);
+ assert.throws(()=>transferWater(native,bridge,[{...req,regionId:'r2'}]),/CELL_OWNERSHIP/);
+ assert.throws(()=>transferWater(first.earth,first.bridge,[{...req,id:'t2',kind:'return',amountM3:2}]),/SHORTAGE/);
+ const second=transferWater(first.earth,first.bridge,[{...req,id:'t2',kind:'return'}]);
+ assert.equal(second.earth.fields.surfaceWater[i],old);assert.equal(second.bridge.inventory.r1,0);assert.equal(second.ledger.residualM3,0);
+ const next=stepEarth(second.earth);assert.equal(next.clock.ticks,native.clock.ticks+60000000n);assert.equal(buildIntervalLedger(second.earth,next).endTicks,String(next.clock.ticks));
+ console.log('U03_CANDIDATE',JSON.stringify({cellId,areaM2:o[0].areaM2,initialWaterM3:old,withdrawn:1,returned:1,residualM3:second.ledger.residualM3,nextTick:String(next.clock.ticks),physicalLedgerPreserved:physical.endTicks===String(native.clock.ticks)}));
+});
