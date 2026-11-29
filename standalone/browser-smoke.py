@@ -371,8 +371,16 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         assert page.evaluate("""async () => {const p=await import(new URL('persistence.js',location.href));const r=await p.readRecord();return r.current==='bad-current'&&r.previous==='bad-previous';}""")
         # Opt-in nature workspace uses real manager and separate file checkpoints.
         page.goto(url.rstrip('/')+'/mvp.html',wait_until='domcontentloaded')
-        page.locator('#mvpStart').click()
-        expect(page.locator('#mvpTime')).to_have_text('0초',timeout=30000)
+        mvp_console=[]
+        page.on('console',lambda msg:mvp_console.append(msg.text) if msg.type=='error' else None)
+        try:
+            expect(page.locator('#mvpStart')).to_be_enabled(timeout=35000)
+            expect(page.locator('#mvpStatus')).to_have_text('실험 시작 가능')
+            page.locator('#mvpStart').click()
+            expect(page.locator('#mvpTime')).to_have_text('0초',timeout=30000)
+        except Exception:
+            print('MVP09_UI_BOOT',page.locator('#mvpStatus').inner_text(), 'pageErrors:',errors,'console:',mvp_console)
+            raise
         page.locator('#mvpStep').click()
         expect(page.locator('#mvpTime')).to_have_text('60초',timeout=30000)
         page.locator('[data-view="environment"]').click()
@@ -390,7 +398,19 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator('#mvpTime')).to_have_text('60초',timeout=30000)
         expect(page.locator('#mvpStatus')).to_have_text('복원 완료')
         assert page.evaluate("async()=>{const r=await (await import('./earth-persistence.js')).readEarthRecord();return r.current==='bad-current'&&r.previous==='bad-previous';}")
-        print('PASS MVP nature workspace step, observations, bounded run stop, file export/restore and native storage isolation')
+        # Native profile must not inherit a synthetic disturbance choice.
+        page.locator('#mvpEvent').select_option('fire')
+        page.locator('#mvpMode').select_option('native-external-forcing')
+        page.locator('#mvpStart').click()
+        expect(page.locator('#mvpTime')).to_have_text('0초',timeout=60000)
+        expect(page.locator('#mvpScope')).to_contain_text('외생 강수')
+        expect(page.locator('#mvpEvent')).to_be_disabled()
+        page.locator('#mvpRun').click()
+        expect(page.locator('#mvpTime')).to_have_text('120초',timeout=60000)
+        page.locator('#mvpStop').click()
+        expect(page.locator('#mvpStep')).to_be_enabled(timeout=30000)
+        expect(page.locator('#mvpStatus')).not_to_contain_text('거절')
+        print('PASS MVP nature workspace step, observations, bounded run stop, file export/restore, native mode and storage isolation')
         assert not errors,errors
         print('PASS: Chromium UI, module Worker, calculation, conservation display, canvas, CP36 export/import, persistence, corrupt-current fallback, stale-tab conflict, reset')
     finally:
