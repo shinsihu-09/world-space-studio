@@ -9,18 +9,18 @@ const nn=v=>Number.isFinite(v)&&v>=0;
 const close=(a,b)=>Math.abs(a-b)<=1e-8+1e-12*Math.max(1,Math.abs(a),Math.abs(b));
 const total=o=>Object.values(o).reduce((a,b)=>a+b,0);
 const tick=t=>typeof t==='bigint'&&t>=0n&&t%DT===0n;
-export function validateHumans(h,t){
- check(h?.schema===schema&&tick(t)&&h.tick===String(t)&&Array.isArray(h.people)&&h.people.length>=1&&h.people.length<=10,'STATE');
+export function validateHumans(h,t,max=10){
+ check(h?.schema===schema&&tick(t)&&h.tick===String(t)&&Array.isArray(h.people)&&h.people.length>=1&&h.people.length<=max,'STATE');
  check(h.people.every((p,i)=>p.id==='H'+(i+1)&&sites.includes(p.location)&&typeof p.alive==='boolean'&&Number.isSafeInteger(p.thirst)&&p.thirst>=0&&Number.isSafeInteger(p.hunger)&&p.hunger>=0),'PEOPLE');
- check(Array.isArray(h.outcomes)&&h.outcomes.length<=20&&h.outcomes.every(o=>typeof o.id==='string'&&o.tick===h.tick&&typeof o.accepted==='boolean'&&typeof o.reason==='string'),'OUTCOMES');
+ check(Array.isArray(h.outcomes)&&h.outcomes.length<=(max===30?120:20)&&h.outcomes.every(o=>typeof o.id==='string'&&o.tick===h.tick&&typeof o.accepted==='boolean'&&typeof o.reason==='string'),'OUTCOMES');
  return h;
 }
-export function createHumans(count,t=0n){
- check(Number.isInteger(count)&&count>=1&&count<=10,'COUNT');
- return validateHumans({schema,tick:String(t),people:Array.from({length:count},(_,i)=>({id:'H'+(i+1),location:i%2?'river':'land',thirst:3,hunger:3,alive:true})),outcomes:[]},t);
+export function createHumans(count,t=0n,max=10){
+ check(Number.isInteger(count)&&count>=1&&count<=max,'COUNT');
+ return validateHumans({schema,tick:String(t),people:Array.from({length:count},(_,i)=>({id:'H'+(i+1),location:i%2?'river':'land',thirst:3,hunger:3,alive:true})),outcomes:[]},t,max);
 }
-export function observeHumans(world,h){
- validateHumans(h,world.ticks);
+export function observeHumans(world,h,max=10){
+ validateHumans(h,world.ticks,max);
  return {tick:h.tick,people:structuredClone(h.people),resources:{waterM3:{...world.food.bgc.heat.planet.water},plantKgC:validateFoodWeb(world.food).C.plant},outcomes:structuredClone(h.outcomes)};
 }
 export function proposeActions(observation){

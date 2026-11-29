@@ -1,6 +1,7 @@
 // MVP-08: two separate world profiles under one 60-second manager.
 // Checkpoint hashes detect accidental corruption, not adversarial authenticity.
 // The native CP36 profile is unchanged; sidecars have their own envelope.
+import {createVillage,validateVillage,advanceVillage,observeVillage} from './economy.js';
 import {createHumans,validateHumans,observeHumans,proposeActions,applyAtTick} from './humans.js';
 import {createDisturbanceWorld,advanceDisturbanceWorld} from './disturbance.js';
 import {validateFoodWeb} from './food-web.js';
@@ -24,10 +25,11 @@ function validate(m){
    check(s.schema==='mvp-disturbance-v1'&&[s,s.food,b,h,p].every(v=>v.ticks===m.ticks),'CLOCK');
    check(Number.isSafeInteger(s.seed)&&s.seed>=0&&s.seed<=0xffffffff,'SEED');
    validatePlanetWater(p);validatePlanetHeat(h);validateBiogeochemistry(b);validateFoodWeb(s.food);
-   if(m.humans!==undefined)validateHumans(m.humans,m.ticks);
+   if(m.economy!==undefined)validateVillage(m.economy,m.humans,s);
+   else if(m.humans!==undefined)validateHumans(m.humans,m.ticks);
  }else if(m.mode==='native-external-forcing'){
    const s=m.state;
-   check(m.humans===undefined,'NATIVE_HUMANS');
+   check(m.humans===undefined&&m.economy===undefined,'NATIVE_HUMANS');
    check(s.schema==='world-mvp-cycle-v1'&&s.ticks===m.ticks&&s.earth.clock.ticks===m.ticks&&s.earth.grid.cellCount===49152,'NATIVE_CLOCK');
    check(Object.keys(s.carbon).sort().join('|')===keys.slice().sort().join('|')&&nn(s.initialCarbonKg),'CARBON');
    for(const k of keys)check(s.carbon[k] instanceof Float64Array&&s.carbon[k].length===49152&&s.carbon[k].every(nn),'CARBON_STOCK');
@@ -35,30 +37,32 @@ function validate(m){
  }else check(false,'MODE');
  return m;
 }
-export function createWorldManager({mode='synthetic-closed-loop',earth,synthetic=createDisturbanceWorld(),humanCount=0}={}){
+export function createWorldManager({mode='synthetic-closed-loop',earth,synthetic=createDisturbanceWorld(),humanCount=0,village=false}={}){
  const state=mode==='native-external-forcing'?createWorldCycle(earth):synthetic;
- check(Number.isInteger(humanCount)&&humanCount>=0&&humanCount<=10&&(mode==='synthetic-closed-loop'||humanCount===0),'HUMAN_COUNT');
- return validate({schema:PROFILE.schema,mode,ticks:state.ticks,state,last:null,productionApproved:false,...(humanCount?{humans:createHumans(humanCount,state.ticks)}:{})});
+ check(typeof village==='boolean'&&Number.isInteger(humanCount)&&humanCount>=0&&humanCount<=(village?30:10)&&(mode==='synthetic-closed-loop'||(humanCount===0&&!village))&&(!village||(humanCount>=10&&humanCount%2===0)),'HUMAN_COUNT');
+ const humans=humanCount?createHumans(humanCount,state.ticks,village?30:10):null;
+ return validate({schema:PROFILE.schema,mode,ticks:state.ticks,state,last:null,productionApproved:false,...(humans?{humans}:{}),...(village?{economy:createVillage(state,humans)}:{})});
 }
 export function advanceWorldManager(manager,{event='none'}={}){
  validate(manager);
- let state,last,humans=manager.humans;
+ let state,last,humans=manager.humans,economy=manager.economy;
  if(manager.mode==='synthetic-closed-loop'){
    state=advanceDisturbanceWorld(manager.state,{event});last=state.last;
-   if(humans){const result=applyAtTick(manager.state,state,humans,proposeActions(observeHumans(manager.state,humans)));state=result.state;humans=result.humans;last={...last,humanLedger:result.ledger};}
+   if(economy){const result=advanceVillage(manager.state,state,humans,economy);state=result.state;humans=result.humans;economy=result.economy;last={...last,economyLedger:economy.last};}
+   else if(humans){const result=applyAtTick(manager.state,state,humans,proposeActions(observeHumans(manager.state,humans)));state=result.state;humans=result.humans;last={...last,humanLedger:result.ledger};}
  }else{
    check(event==='none','NATIVE_EVENT_UNSUPPORTED');
    const result=advanceForcedEarthWater(manager.state);state=result.world;last=result.last;
  }
  check(state.ticks===manager.ticks+DT,'ADVANCE_CLOCK');
- return validate({...manager,state,ticks:state.ticks,last,productionApproved:false,...(humans?{humans}:{})});
+ return validate({...manager,state,ticks:state.ticks,last,productionApproved:false,...(humans?{humans}:{}),...(economy?{economy}:{})});
 }
 export function observeWorld(manager){
  validate(manager);
  const base={mode:manager.mode,ticks:String(manager.ticks),stepSeconds:60,productionApproved:false,units:PROFILE};
  if(manager.mode==='synthetic-closed-loop'){
    const s=manager.state,b=s.food.bgc,h=b.heat;
-   return {...base,source:PROFILE.syntheticSource,seed:s.seed,water:{...h.planet.water,ice:h.iceM3},temperatureK:Object.fromEntries(Object.keys(h.heatJ).map(k=>[k,h.heatJ[k]/h.capacityJPerK[k]])),elements:validateFoodWeb(s.food),last:structuredClone(manager.last),...(manager.humans?{humans:observeHumans(s,manager.humans)}:{})};
+   return {...base,source:PROFILE.syntheticSource,seed:s.seed,water:{...h.planet.water,ice:h.iceM3},temperatureK:Object.fromEntries(Object.keys(h.heatJ).map(k=>[k,h.heatJ[k]/h.capacityJPerK[k]])),elements:validateFoodWeb(s.food),last:structuredClone(manager.last),...(manager.humans?{humans:observeHumans(s,manager.humans,manager.economy?30:10)}:{}),...(manager.economy?{economy:observeVillage(manager.economy,manager.humans,s)}:{})};
  }
  const s=manager.state;
  return {...base,source:PROFILE.nativeSource,cells:s.earth.grid.cellCount,water:{surface:sum(s.earth.fields.surfaceWater),soil:sum(s.earth.fields.soilWater),atmosphere:null,river:null,ocean:null},carbonKg:Object.fromEntries(keys.map(k=>[k,sum(s.carbon[k])])),last:structuredClone(manager.last)};
@@ -79,7 +83,7 @@ export async function encodeWorldManager(manager){
    cp36=await encodeEarth(earth);
    state={...rest,carbon:Object.fromEntries(keys.map(k=>[k,Array.from(carbon[k])]))};
  }
- const payload=encode({schema:PROFILE.schema,mode:manager.mode,ticks:manager.ticks,state,last:manager.last,productionApproved:false,cp36,...(manager.humans?{humans:manager.humans}:{})});
+ const payload=encode({schema:PROFILE.schema,mode:manager.mode,ticks:manager.ticks,state,last:manager.last,productionApproved:false,cp36,...(manager.humans?{humans:manager.humans}:{}),...(manager.economy?{economy:manager.economy}:{})});
  bounded(payload);
  const text=JSON.stringify({format:'world-mvp-checkpoint-v1',sha256:await digest(payload),payload});bounded(text);return text;
 }
