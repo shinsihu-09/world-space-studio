@@ -369,6 +369,28 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         page.locator('a[href="./index.html"]').click()
         expect(page.locator('#storage')).to_contain_text('기기 저장소 복원 실패',timeout=30000)
         assert page.evaluate("""async () => {const p=await import(new URL('persistence.js',location.href));const r=await p.readRecord();return r.current==='bad-current'&&r.previous==='bad-previous';}""")
+        # Opt-in nature workspace uses real manager and separate file checkpoints.
+        page.goto(url.rstrip('/')+'/mvp.html',wait_until='domcontentloaded')
+        page.locator('#mvpStart').click()
+        expect(page.locator('#mvpTime')).to_have_text('0초',timeout=30000)
+        page.locator('#mvpStep').click()
+        expect(page.locator('#mvpTime')).to_have_text('60초',timeout=30000)
+        page.locator('[data-view="environment"]').click()
+        expect(page.locator('#mvpPanel')).to_contain_text('토양')
+        page.locator('[data-view="ecology"]').click()
+        expect(page.locator('#mvpPanel')).to_contain_text('초식동물')
+        with page.expect_download(timeout=30000) as d:
+            page.locator('#mvpExport').click()
+        mvpfile=Path(tmp)/'mvp.json';d.value.save_as(mvpfile)
+        page.locator('#mvpRun').click()
+        page.locator('#mvpStop').click()
+        expect(page.locator('#mvpStep')).to_be_enabled(timeout=30000)
+        page.once('dialog',lambda dialog:dialog.accept())
+        page.locator('#mvpImport').set_input_files(str(mvpfile))
+        expect(page.locator('#mvpTime')).to_have_text('60초',timeout=30000)
+        expect(page.locator('#mvpStatus')).to_have_text('복원 완료')
+        assert page.evaluate("async()=>{const r=await (await import('./earth-persistence.js')).readEarthRecord();return r.current==='bad-current'&&r.previous==='bad-previous';}")
+        print('PASS MVP nature workspace step, observations, bounded run stop, file export/restore and native storage isolation')
         assert not errors,errors
         print('PASS: Chromium UI, module Worker, calculation, conservation display, canvas, CP36 export/import, persistence, corrupt-current fallback, stale-tab conflict, reset')
     finally:

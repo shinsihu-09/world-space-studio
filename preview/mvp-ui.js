@@ -1,0 +1,48 @@
+const $=id=>document.getElementById(id),mode=$('mvpMode'),event=$('mvpEvent'),panel=$('mvpPanel');
+const worker=new Worker(new URL('./mvp-worker.js',import.meta.url),{type:'module'});
+let observation=null,busy=false,remaining=0,request=0,pending=null,view='world',dirty=false;
+const fmt=x=>x===null||x===undefined?'미구현':typeof x==='number'?Number(x.toPrecision(7)).toLocaleString('ko-KR',{maximumSignificantDigits:7}):String(x);
+const names={atmosphere:'대기',surface:'지표수',soil:'토양',river:'하천',ocean:'해양',ice:'얼음',land:'지표',air:'대기',plant:'식생',litter:'고사체',available:'가용 영양분',herbivore:'초식동물',predator:'포식동물',aquaticProducer:'수중 생산자',aquaticConsumer:'수중 소비자',aquaticDetritus:'수중 고사체',dissolved:'용존 탄소'};
+function section(title,rows){
+ const h=document.createElement('h2');h.textContent=title;panel.append(h);
+ const table=document.createElement('table');table.className='nature-table';
+ for(const [k,v] of rows){const tr=document.createElement('tr'),th=document.createElement('th'),td=document.createElement('td');th.scope='row';th.textContent=k;td.textContent=fmt(v);tr.append(th,td);table.append(tr);}panel.append(table);
+}
+function render(){
+ const o=observation;panel.replaceChildren();
+ $('mvpStart').disabled=busy||remaining>0;$('mvpImport').disabled=busy||remaining>0;
+ for(const k of ['mvpStep','mvpRun','mvpExport'])$(k).disabled=!o||busy||remaining>0;
+ $('mvpStop').disabled=remaining===0&&!busy;mode.disabled=busy||remaining>0;
+ event.disabled=!o||o.mode!=='synthetic-closed-loop'||busy||remaining>0;
+ $('mvpState').textContent=busy?'계산 중':remaining?'실행 중':o?'준비':'대기';
+ if(!o){section('세계 초기화',[['상태','실험 시작 버튼을 누르세요']]);return;}
+ const native=o.mode==='native-external-forcing';
+ $('mvpTime').textContent=String(Number(BigInt(o.ticks)/1000000n))+'초';
+ $('mvpWater').textContent=fmt(Object.values(o.water).reduce((a,b)=>a+(b??0),0));
+ $('mvpScope').textContent=native?'실제 지구 · 외생 강수 + 합성 탄소 (대기·해양 미구현)':'합성 자율 생태계 · 단일 집계 지역 · 관측 실측값 아님';
+ if(view==='world')section('세계 개요',[['모드',native?'실제 지구 외생 구동':'합성 자율 순환'],['계산 셀',o.cells??'집계 지역'],['인간','0명'],['자료',o.source],['파일 저장',dirty?'변경됨 · 저장 필요':'저장 기준 유지']]);
+ if(view==='environment'){section('물 저장소 (m³)',Object.entries(o.water).map(([k,v])=>[names[k]??k,v]));section('온도 (K)',o.temperatureK?Object.entries(o.temperatureK).map(([k,v])=>[names[k]??k,v]):[['온도','미구현']]);}
+ if(view==='ecology'){if(o.elements)for(const [e,p] of Object.entries(o.elements))section(e+' 저장량 (kg_'+e+')',Object.entries(p).map(([k,v])=>[names[k]??k,v]));else section('합성 탄소 (kg_C)',Object.entries(o.carbonKg).map(([k,v])=>[names[k]??k,v]));}
+ if(view==='ledger'){const l=o.last;section('최근 구간 수지',[['물 잔차 (m³)',l?.waterResidualM3??l?.residualM3??'미계산'],['탄소 잔차 (kg_C)',l?.residualKg?.C??'미표시'],['질소 잔차 (kg_N)',l?.residualKg?.N??'미표시'],['인 잔차 (kg_P)',l?.residualKg?.P??'미표시'],['교란',l?.event??'없음'],['피해 탄소량 (kg_C)',l?.lostKgC??'미표시']]);if(l?.postings)section('원소 이동',l.postings.filter(p=>p.amount>0).map(p=>[p.element+' · '+(names[p.from]??p.from)+' → '+(names[p.to]??p.to),p.amount]));}
+}
+function send(kind,data={}){if(busy)return;busy=true;pending=kind;worker.postMessage({id:++request,kind,...data});render();}
+function stop(){remaining=0;render();}
+worker.onmessage=({data:m})=>{
+ if(m.id!==request)return;const kind=pending;busy=false;pending=null;
+ if(m.error){stop();$('mvpStatus').textContent='거절: '+m.error;return;}
+ observation=m.observation;mode.value=observation.mode;
+ if(kind==='start'||kind==='step')dirty=true;
+ if(kind==='restore')dirty=false;
+ if(m.checkpoint){const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([m.checkpoint],{type:'application/json'}));link.download='world-mvp-'+observation.ticks+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);dirty=false;}
+ $('mvpStatus').textContent=kind==='export'?'파일 내보내기 완료':kind==='restore'?'복원 완료':'계산 완료 · '+(dirty?'파일 저장 필요':'저장 기준 유지');
+ render();if(kind==='step'&&remaining>0){remaining--;if(remaining>0&&!document.hidden)setTimeout(()=>{if(remaining>0&&!document.hidden)send('step',{event:event.value});},25);else stop();}
+};
+worker.onerror=()=>{busy=false;stop();$('mvpStatus').textContent='Worker 오류 · 마지막 파일을 복원하세요.';};
+$('mvpStart').onclick=()=>{if(dirty&&!confirm('저장되지 않은 실험 상태가 사라집니다. 계속할까요?'))return;send('start',{mode:mode.value});};
+$('mvpStep').onclick=()=>send('step',{event:observation.mode==='synthetic-closed-loop'?event.value:'none'});
+$('mvpRun').onclick=()=>{remaining=10;send('step',{event:observation.mode==='synthetic-closed-loop'?event.value:'none'});};
+$('mvpStop').onclick=stop;$('mvpExport').onclick=()=>send('export');
+$('mvpImport').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||busy)return;if(f.size>48*1024*1024){$('mvpStatus').textContent='파일 용량 초과';return;}if(dirty&&!confirm('저장되지 않은 상태를 교체할까요?'))return;send('restore',{text:await f.text()});};
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;document.querySelectorAll('[data-view]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));render();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});window.addEventListener('pagehide',stop);window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
+render();
