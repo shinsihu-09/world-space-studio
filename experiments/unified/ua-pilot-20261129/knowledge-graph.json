@@ -1,0 +1,3729 @@
+{
+  "version": "1.0.0",
+  "project": {
+    "name": "world-space-studio-preview",
+    "description": "설명 자료가 없습니다.",
+    "languages": [
+      "css",
+      "html",
+      "javascript",
+      "json"
+    ],
+    "frameworks": [],
+    "analyzedAt": "2026-11-29T10:34:46.106787+00:00",
+    "gitCommitHash": "912a6bf5f02628cd486884593dfc517ece737323"
+  },
+  "nodes": [
+    {
+      "id": "file:preview/earth-observe.js",
+      "type": "file",
+      "name": "earth-observe.js",
+      "filePath": "preview/earth-observe.js",
+      "summary": "선택한 지구 셀의 지표·지하 단면 또는 배수망을 읽기 전용으로 조회한다. 동일 상태의 배수 분석은 캐시한다.",
+      "tags": [
+        "observation",
+        "drainage",
+        "grid"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/earth-observe.js:observeEarth",
+      "type": "function",
+      "name": "observeEarth",
+      "filePath": "preview/earth-observe.js",
+      "lineRange": [
+        5,
+        22
+      ],
+      "summary": "셀 ID와 조회 모드를 확인한다. 단면 측정값이나 인접 경계 유량과 최대 16개 셀의 하류 경로를 반환한다.",
+      "tags": [
+        "observation",
+        "drainage",
+        "cell-selection"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:preview/engine/calculation-observation.js",
+      "type": "file",
+      "name": "calculation-observation.js",
+      "filePath": "preview/engine/calculation-observation.js",
+      "summary": "완료한 물리 간격의 지표 고도 변화량을 종료 상태와 함께 보관한다. 수심, 최근 강수, 토양 포화도 등 시각화 레이어의 셀별 값을 제공한다.",
+      "tags": [
+        "observation",
+        "calculation-layer",
+        "interval"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/engine/calculation-observation.js:soilWaterSaturation",
+      "type": "function",
+      "name": "soilWaterSaturation",
+      "filePath": "preview/engine/calculation-observation.js",
+      "lineRange": [
+        22,
+        26
+      ],
+      "summary": "토양 공극이 저장할 수 있는 물의 부피로 저장된 물의 부피를 나눈다. 공극 용량이 0이면 null을 반환한다.",
+      "tags": [
+        "soil-moisture",
+        "capacity",
+        "ratio"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/calculation-observation.js:recordCalculationInterval",
+      "type": "function",
+      "name": "recordCalculationInterval",
+      "filePath": "preview/engine/calculation-observation.js",
+      "lineRange": [
+        33,
+        45
+      ],
+      "summary": "시간이 진행된 간격만 기록한다. 이전과 다음 상태가 같은 격자 분할일 때 기반암 고도와 퇴적층 두께의 변화를 셀별로 계산한다.",
+      "tags": [
+        "interval",
+        "elevation-change",
+        "weak-map"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/calculation-observation.js:calculationInterval",
+      "type": "function",
+      "name": "calculationInterval",
+      "filePath": "preview/engine/calculation-observation.js",
+      "lineRange": [
+        47,
+        47
+      ],
+      "summary": "주어진 상태를 종료점으로 기록한 물리 간격이 있는지 조회한다.",
+      "tags": [
+        "interval",
+        "weak-map",
+        "observation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/calculation-observation.js:calculationLayerValue",
+      "type": "function",
+      "name": "calculationLayerValue",
+      "filePath": "preview/engine/calculation-observation.js",
+      "lineRange": [
+        49,
+        61
+      ],
+      "summary": "레이어 모드에 따라 수심, 강수량, 토양 포화도, 격자 수준 또는 고도 변화량을 조회한다. 강수 자료가 현재 틱과 맞는지도 확인한다.",
+      "tags": [
+        "calculation-layer",
+        "grid",
+        "observation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/calculation-observation.js:strongestCalculationCell",
+      "type": "function",
+      "name": "strongestCalculationCell",
+      "filePath": "preview/engine/calculation-observation.js",
+      "lineRange": [
+        63,
+        74
+      ],
+      "summary": "레이어에 값이 있는 셀 중 절댓값이 가장 큰 값의 셀 ID를 찾는다.",
+      "tags": [
+        "cell-selection",
+        "observation",
+        "magnitude"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:preview/engine/simulation-state.js",
+      "type": "file",
+      "name": "simulation-state.js",
+      "filePath": "preview/engine/simulation-state.js",
+      "summary": "지구 물리 상태와 시계, 격자 필드, 경계 유입·유출 원장을 생성하고 검증한다. 상태 갱신을 트랜잭션으로 처리하고 물과 퇴적물의 보존 잔차를 진단한다.",
+      "tags": [
+        "simulation-state",
+        "conservation",
+        "transaction"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:compensatedSum",
+      "type": "function",
+      "name": "compensatedSum",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        47,
+        55
+      ],
+      "summary": "큰 값과 작은 값을 합산할 때 잃는 부동소수점 오차를 보정 항에 누적한다.",
+      "tags": [
+        "numeric-stability",
+        "aggregation",
+        "utility"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:totals",
+      "type": "function",
+      "name": "totals",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        61,
+        75
+      ],
+      "summary": "지표·토양·해당되는 지하 저장소의 물과 퇴적·부유 퇴적물을 합산하고 누적 기반암 전환량을 확인한다.",
+      "tags": [
+        "conservation",
+        "water",
+        "sediment"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:budget",
+      "type": "function",
+      "name": "budget",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        76,
+        90
+      ],
+      "summary": "초기 재고와 원장의 유입·유출 및 기반암 전환으로 기대 재고를 계산한다. 현재량과의 잔차를 허용오차와 대조한다.",
+      "tags": [
+        "ledger",
+        "conservation",
+        "residual"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:freezeState",
+      "type": "function",
+      "name": "freezeState",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        91,
+        114
+      ],
+      "summary": "세계 정보, 필드 컨테이너, 시계, 원장 및 관련 메타데이터 객체를 동결해 상태 참조를 반환한다.",
+      "tags": [
+        "state-envelope",
+        "freeze",
+        "metadata"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:createSimulationState",
+      "type": "function",
+      "name": "createSimulationState",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        116,
+        145
+      ],
+      "summary": "입력 세계로부터 초기 격자 필드와 모델 메타데이터를 만들고, 초기 시계와 물질 원장을 구성한 뒤 검증한다.",
+      "tags": [
+        "factory",
+        "simulation-state",
+        "initialization"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:validateSimulationState",
+      "type": "function",
+      "name": "validateSimulationState",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        147,
+        266
+      ],
+      "summary": "격자, 필드, 시계, 모델 구성과 출처 계약을 검증한다. 물, 퇴적물, 기반암 전환의 보존 진단을 계산한다.",
+      "tags": [
+        "validation",
+        "conservation",
+        "simulation-state"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:getCellState",
+      "type": "function",
+      "name": "getCellState",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        268,
+        278
+      ],
+      "summary": "인덱스로 셀의 물리 필드를 조회해 면적, 토양 두께, 고도, 지표 수심 및 토양수 저장 용량을 구한다.",
+      "tags": [
+        "grid",
+        "cell-observation",
+        "soil"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:getSimulationDiagnostics",
+      "type": "function",
+      "name": "getSimulationDiagnostics",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        280,
+        294
+      ],
+      "summary": "보존 진단에 셀과 경계 수, 시뮬레이션 시간, 배열 바이트 수와 마지막 계산 통계를 더한다.",
+      "tags": [
+        "diagnostics",
+        "performance",
+        "conservation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:applySubsurfaceStructureTransaction",
+      "type": "function",
+      "name": "applySubsurfaceStructureTransaction",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        307,
+        313
+      ],
+      "summary": "명시 지하 구조 변경 계획의 적용 결과를 기존 상태에 붙이고 검증한다.",
+      "tags": [
+        "subsurface",
+        "structure",
+        "transaction"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:applySubsurfaceHydraulicsTransaction",
+      "type": "function",
+      "name": "applySubsurfaceHydraulicsTransaction",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        317,
+        323
+      ],
+      "summary": "지층의 연직 수리 계수 연결 변경 계획을 해석해서 물리 시간 진행 없이 갱신한다.",
+      "tags": [
+        "subsurface",
+        "hydraulics",
+        "transaction"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:applySubsurfaceFractureHydraulicsTransaction",
+      "type": "function",
+      "name": "applySubsurfaceFractureHydraulicsTransaction",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        326,
+        332
+      ],
+      "summary": "지하 균열의 연직 전도 계수 연결 계획을 해석하고 갱신 상태를 검증한다.",
+      "tags": [
+        "subsurface",
+        "fracture",
+        "hydraulics"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:applySubsurfaceCavityStorageTransaction",
+      "type": "function",
+      "name": "applySubsurfaceCavityStorageTransaction",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        335,
+        342
+      ],
+      "summary": "지하 공동의 저장·교환 또는 배출 계획을 해석해 물 장부를 포함한 후보 상태를 검증한다.",
+      "tags": [
+        "subsurface",
+        "cavity-storage",
+        "transaction"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:applySimulationTransaction",
+      "type": "function",
+      "name": "applySimulationTransaction",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        344,
+        420
+      ],
+      "summary": "필요할 때 격자 필드를 복사한 뒤 수정하고 셀 버전과 외부 흐름 원장을 갱신한다. 시간과 지하 변경 조건을 적용한 후보 상태를 검증한 후 반환한다.",
+      "tags": [
+        "transaction",
+        "conservation",
+        "simulation-state"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:advanceSimulation",
+      "type": "function",
+      "name": "advanceSimulation",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        423,
+        445
+      ],
+      "summary": "양수 시간 구간에서 고유한 ID의 동기 과정들을 순서와 ID로 정렬한다. 과정을 한 트랜잭션에서 실행하며 반환된 경계 흐름을 합산한다.",
+      "tags": [
+        "scheduler",
+        "time-integration",
+        "transaction"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:applyEdgeTransfers",
+      "type": "function",
+      "name": "applyEdgeTransfers",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        452,
+        470
+      ],
+      "summary": "정규 격자 경계마다 전달량과 중복 여부를 확인하고, 경계 양끝 셀에 지표수와 부유 퇴적물 증감을 적용한다.",
+      "tags": [
+        "grid",
+        "edge-flux",
+        "transaction"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:configureHydrology",
+      "type": "function",
+      "name": "configureHydrology",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        473,
+        481
+      ],
+      "summary": "격자 및 강수·증발 입력 계약과 맞는 수문 설정을 적용하고 기존 실행 진단을 초기화한다.",
+      "tags": [
+        "hydrology",
+        "configuration",
+        "validation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:configureErosion",
+      "type": "function",
+      "name": "configureErosion",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        484,
+        490
+      ],
+      "summary": "침식·운반·퇴적 설정을 검증하고 시간과 물리 필드를 보존한 채 반영한다.",
+      "tags": [
+        "erosion",
+        "configuration",
+        "validation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:configureTimeIntegration",
+      "type": "function",
+      "name": "configureTimeIntegration",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        493,
+        499
+      ],
+      "summary": "거시·미시 시간 적분 설정을 적용하고 현재 물리 배열과 승인 시각을 유지한다.",
+      "tags": [
+        "time-integration",
+        "configuration",
+        "validation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:configureSpatialAdaptation",
+      "type": "function",
+      "name": "configureSpatialAdaptation",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        502,
+        509
+      ],
+      "summary": "공간 적응 설정을 변경하고 현재 격자에 맞게 이전 실행 메타데이터를 초기화한다.",
+      "tags": [
+        "spatial-adaptation",
+        "configuration",
+        "grid"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:setVegetationConfig",
+      "type": "function",
+      "name": "setVegetationConfig",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        512,
+        519
+      ],
+      "summary": "식생 옵션의 부분 변경을 기존 설정에 합쳐 검증한다. 현재 피복과 물리 시간은 유지한다.",
+      "tags": [
+        "vegetation",
+        "configuration",
+        "validation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:configureMaterials",
+      "type": "function",
+      "name": "configureMaterials",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        522,
+        528
+      ],
+      "summary": "재료 반응 설정을 검증해 반영하고 이전 재료 및 수문 계산 진단을 초기화한다.",
+      "tags": [
+        "materials",
+        "configuration",
+        "hydrology"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:setCellMaterialFields",
+      "type": "function",
+      "name": "setCellMaterialFields",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        530,
+        544
+      ],
+      "summary": "셀의 암석·토양·식생 배열을 지정값으로 갱신한다. 줄어든 토양 용량을 넘는 물은 지표 저장소로 옮긴다.",
+      "tags": [
+        "soil",
+        "materials",
+        "water-transfer"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:applyCellMaterials",
+      "type": "function",
+      "name": "applyCellMaterials",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        547,
+        559
+      ],
+      "summary": "한 셀의 재료 분류 또는 식생 피복 입력을 검증하고 물리 상태 트랜잭션으로 적용한다.",
+      "tags": [
+        "materials",
+        "cell-edit",
+        "transaction"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:applyMaterialScenario",
+      "type": "function",
+      "name": "applyMaterialScenario",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        562,
+        578
+      ],
+      "summary": "세계 시드와 셀 중심 좌표에 따른 시험용 암석·토양·피복 분포를 적용한다.",
+      "tags": [
+        "materials",
+        "synthetic-scenario",
+        "grid"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/engine/simulation-state.js:addTestSoilLayer",
+      "type": "function",
+      "name": "addTestSoilLayer",
+      "filePath": "preview/engine/simulation-state.js",
+      "lineRange": [
+        581,
+        591
+      ],
+      "summary": "지정 두께의 시험 토양에 해당하는 질량을 셀별로 계산하고 외부 퇴적물 유입으로 원장에 남긴다.",
+      "tags": [
+        "soil",
+        "sediment-ledger",
+        "scenario"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:preview/model.js",
+      "type": "file",
+      "name": "model.js",
+      "filePath": "preview/model.js",
+      "summary": "기본 프리뷰의 생성과 한 구간 계산, 화면용 스냅샷 및 체크포인트 직렬화를 물리 엔진에 연결한다.",
+      "tags": [
+        "preview",
+        "simulation-adapter",
+        "snapshot"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/model.js:start",
+      "type": "function",
+      "name": "start",
+      "filePath": "preview/model.js",
+      "lineRange": [
+        6,
+        9
+      ],
+      "summary": "지원하는 격자 수준을 검증한 후 기본 세계의 물리 상태를 생성한다.",
+      "tags": [
+        "initialization",
+        "grid",
+        "factory"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/model.js:step",
+      "type": "function",
+      "name": "step",
+      "filePath": "preview/model.js",
+      "lineRange": [
+        10,
+        13
+      ],
+      "summary": "강수 강도를 0–100 mm/h 범위에서 검사하고 지형 계산을 60초 진행하도록 요청한다.",
+      "tags": [
+        "simulation-step",
+        "rainfall",
+        "erosion"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/model.js:snapshot",
+      "type": "function",
+      "name": "snapshot",
+      "filePath": "preview/model.js",
+      "lineRange": [
+        14,
+        17
+      ],
+      "summary": "진단과 함께 기반암 고도 배열, 셀별 지표 수심 및 식별자를 화면용 객체에 담는다.",
+      "tags": [
+        "snapshot",
+        "diagnostics",
+        "visualization"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/model.js:exportState",
+      "type": "function",
+      "name": "exportState",
+      "filePath": "preview/model.js",
+      "lineRange": [
+        18,
+        18
+      ],
+      "summary": "세계와 기본 화면 설정, 물리 상태를 체크포인트 직렬화 함수에 넘긴다.",
+      "tags": [
+        "checkpoint",
+        "serialization",
+        "state-export"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:preview/unified-core.js",
+      "type": "file",
+      "name": "unified-core.js",
+      "filePath": "preview/unified-core.js",
+      "summary": "하나의 지구 물리 상태를 기준으로 명령을 처리한다. 각 구간의 보존 검사, 지역·생태·마을 연동, 관측 프레임 및 시계열 갱신을 조정한다.",
+      "tags": [
+        "orchestration",
+        "unified-world",
+        "simulation-step"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:preview/unified-core.js:inputMap",
+      "type": "function",
+      "name": "inputMap",
+      "filePath": "preview/unified-core.js",
+      "lineRange": [
+        15,
+        24
+      ],
+      "summary": "입력 배열의 파일 수, 등록 파일명, 중복과 바이트 길이를 검사한 뒤 이름별 Uint8Array 맵으로 변환한다.",
+      "tags": [
+        "input-validation",
+        "earth-data",
+        "typed-array"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/unified-core.js:loadPublicEarth",
+      "type": "function",
+      "name": "loadPublicEarth",
+      "filePath": "preview/unified-core.js",
+      "lineRange": [
+        25,
+        28
+      ],
+      "summary": "공개 지구 입력 모듈을 동적으로 불러와 검증한 바이트 맵으로 초기 지구 상태를 생성한다.",
+      "tags": [
+        "dynamic-import",
+        "earth-data",
+        "initialization"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/unified-core.js:snapshot",
+      "type": "function",
+      "name": "snapshot",
+      "filePath": "preview/unified-core.js",
+      "lineRange": [
+        29,
+        41
+      ],
+      "summary": "물리 진단과 지역·생태·마을 관측을 묶는다. 물리 재고와 지역 재고의 합을 외부 유입·유출 원장과 대조한다.",
+      "tags": [
+        "snapshot",
+        "conservation",
+        "observation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/unified-core.js:createUnifiedManager",
+      "type": "function",
+      "name": "createUnifiedManager",
+      "filePath": "preview/unified-core.js",
+      "lineRange": [
+        50,
+        135
+      ],
+      "summary": "초기화와 관측, 지역 편입, 생태·마을 활성화, 물 전달, 물리 진행을 조정하는 명령 관리자다. 승인된 계산 간격을 시계열에 넣고 재현용 상태 지문을 제공한다.",
+      "tags": [
+        "orchestration",
+        "request-revision",
+        "time-series"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "file:preview/unified-ecology.js",
+      "type": "file",
+      "name": "unified-ecology.js",
+      "filePath": "preview/unified-ecology.js",
+      "summary": "등록 지역의 모델 토양수분을 이용해 소규모 육상 시험 구획의 C·N·P 순환을 계산한다. 마을 식량 재고와의 교환은 경계 원장으로 추적한다.",
+      "tags": [
+        "ecology",
+        "element-ledger",
+        "terrestrial-plot"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:preview/unified-ecology.js:validatePlot",
+      "type": "function",
+      "name": "validatePlot",
+      "filePath": "preview/unified-ecology.js",
+      "lineRange": [
+        14,
+        24
+      ],
+      "summary": "구획 면적, 원소별 재고, 경계 유입·유출 뒤의 합계 및 유기물의 C·N·P 비율을 검증한다.",
+      "tags": [
+        "ecology",
+        "validation",
+        "stoichiometry"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/unified-ecology.js:createRegionalEcology",
+      "type": "function",
+      "name": "createRegionalEcology",
+      "filePath": "preview/unified-ecology.js",
+      "lineRange": [
+        32,
+        45
+      ],
+      "summary": "모델 토양수 용량이 있는 지역을 골라 구획을 생성하고 명시한 원소별 초기 밀도로 재고를 채운다.",
+      "tags": [
+        "ecology",
+        "initialization",
+        "regional-plot"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/unified-ecology.js:stepPlot",
+      "type": "function",
+      "name": "stepPlot",
+      "filePath": "preview/unified-ecology.js",
+      "lineRange": [
+        52,
+        94
+      ],
+      "summary": "토양수분 입력으로 식물 성장에 필요한 탄소 고정량을 조절한다. 분해, 섭식, 호흡 등을 원소별 이전으로 기록하고 각 저장소의 보존을 검증한다.",
+      "tags": [
+        "food-web",
+        "conservation",
+        "element-ledger"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/unified-ecology.js:advanceRegionalEcology",
+      "type": "function",
+      "name": "advanceRegionalEcology",
+      "filePath": "preview/unified-ecology.js",
+      "lineRange": [
+        95,
+        99
+      ],
+      "summary": "같은 물리 틱의 지역 관측을 각 구획에 연결해 생태 상태를 60초 진행한다.",
+      "tags": [
+        "ecology",
+        "simulation-step",
+        "soil-moisture"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/unified-ecology.js:observeEcology",
+      "type": "function",
+      "name": "observeEcology",
+      "filePath": "preview/unified-ecology.js",
+      "lineRange": [
+        100,
+        102
+      ],
+      "summary": "검증을 마친 생태 상태의 복제본에 생물량과 원소별 총량을 더한다.",
+      "tags": [
+        "ecology",
+        "observation",
+        "biomass"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/unified-ecology.js:applyEconomyFood",
+      "type": "function",
+      "name": "applyEconomyFood",
+      "filePath": "preview/unified-ecology.js",
+      "lineRange": [
+        105,
+        121
+      ],
+      "summary": "마을의 생산 반출과 소비 환원 전표를 지정 구획에 적용해 식물 또는 가용 공급원 재고와 교환 원장을 갱신한다.",
+      "tags": [
+        "food-exchange",
+        "ecology",
+        "element-ledger"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:preview/unified-region.js",
+      "type": "file",
+      "name": "unified-region.js",
+      "filePath": "preview/unified-region.js",
+      "summary": "실제 격자 셀의 배타적 소속과 지역 물 재고를 연결한다. 같은 시각의 취수·반환을 물리 트랜잭션으로 적용하고 양쪽 재고 변화를 대조한다.",
+      "tags": [
+        "regional-bridge",
+        "water-inventory",
+        "conservation"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/unified-region.js:createRegions",
+      "type": "function",
+      "name": "createRegions",
+      "filePath": "preview/unified-region.js",
+      "lineRange": [
+        8,
+        21
+      ],
+      "summary": "지역 ID 및 셀 수 제한을 검사하고 같은 셀의 중복 소속을 거부한다. 소속 셀의 면적을 합산한다.",
+      "tags": [
+        "region",
+        "grid-validation",
+        "aggregation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/unified-region.js:createBridge",
+      "type": "function",
+      "name": "createBridge",
+      "filePath": "preview/unified-region.js",
+      "lineRange": [
+        22,
+        25
+      ],
+      "summary": "검증한 지역 정의마다 지역 물 재고를 0으로 초기화하고 지역 연결 구조를 만든다.",
+      "tags": [
+        "regional-bridge",
+        "initialization",
+        "water-inventory"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/unified-region.js:observeRegions",
+      "type": "function",
+      "name": "observeRegions",
+      "filePath": "preview/unified-region.js",
+      "lineRange": [
+        32,
+        40
+      ],
+      "summary": "소속 셀의 지표수와 토양수, 수용량, 면적가중 고도를 집계한다. 현재 틱의 물리 자료가 있을 때 강수량을 함께 제공한다.",
+      "tags": [
+        "regional-observation",
+        "water-inventory",
+        "soil-moisture"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/unified-region.js:transferWater",
+      "type": "function",
+      "name": "transferWater",
+      "filePath": "preview/unified-region.js",
+      "lineRange": [
+        45,
+        82
+      ],
+      "summary": "취수와 반환의 소유권, 잔고 및 수치 표현을 확인한다. 동일 시각에 지표수와 지역 재고의 변동을 적용한 뒤 통합 보존을 감사한다.",
+      "tags": [
+        "water-transfer",
+        "transaction",
+        "conservation"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:preview/unified-village.js",
+      "type": "file",
+      "name": "unified-village.js",
+      "filePath": "preview/unified-village.js",
+      "summary": "선택 지역에서 열 명의 주민이 일하고 물과 먹거리를 생산·교환·소비하는 60초 모델이다. 물 보유량과 식량 C·N·P를 물리·생태 상태에 맞춰 정산한다.",
+      "tags": [
+        "village",
+        "barter",
+        "inventory-ledger"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:preview/unified-village.js:validate",
+      "type": "function",
+      "name": "validate",
+      "filePath": "preview/unified-village.js",
+      "lineRange": [
+        15,
+        27
+      ],
+      "summary": "주민별 역할, 식량과 물의 재고, 지역 재고와 주민 물 보유량의 합, 생태와 합산한 원소 수지를 검증한다.",
+      "tags": [
+        "village",
+        "validation",
+        "conservation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/unified-village.js:createVillage",
+      "type": "function",
+      "name": "createVillage",
+      "filePath": "preview/unified-village.js",
+      "lineRange": [
+        28,
+        33
+      ],
+      "summary": "식량·물 셀의 지역 소속을 확인하고 두 역할로 나뉜 열 명의 주민 및 초기 재고를 만든다.",
+      "tags": [
+        "village",
+        "initialization",
+        "inventory"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/unified-village.js:planVillage",
+      "type": "function",
+      "name": "planVillage",
+      "filePath": "preview/unified-village.js",
+      "lineRange": [
+        36,
+        99
+      ],
+      "summary": "물리 셀의 가용수에 맞춰 취수·반환을 계획하고, 주민의 생산과 교환 및 소비를 처리한다. 식량 교환 원장과 결합한 물 및 C·N·P 잔차를 검증한다.",
+      "tags": [
+        "barter",
+        "resource-planning",
+        "inventory-ledger"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:preview/unified-village.js:advanceNativeVillage",
+      "type": "function",
+      "name": "advanceNativeVillage",
+      "filePath": "preview/unified-village.js",
+      "lineRange": [
+        100,
+        112
+      ],
+      "summary": "지역과 실제 셀 정보를 확인해 계획을 만들고 필요한 물 전달을 지역 인터페이스에 적용한다. 처리 결과를 생태 및 마을 후보 상태와 함께 반환한다.",
+      "tags": [
+        "village",
+        "regional-bridge",
+        "water-transfer"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/unified-village.js:observeVillage",
+      "type": "function",
+      "name": "observeVillage",
+      "filePath": "preview/unified-village.js",
+      "lineRange": [
+        113,
+        115
+      ],
+      "summary": "마을 상태를 검증한 뒤 주민 물 보유량 및 원소별 식량 합계를 포함한 복제본을 반환한다.",
+      "tags": [
+        "village",
+        "observation",
+        "inventory"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:preview/earth-globe.js",
+      "type": "file",
+      "name": "earth-globe.js",
+      "filePath": "preview/earth-globe.js",
+      "summary": "WebGL로 구면 격자를 그리고 레이어별 물리량을 색으로 표시합니다. 포인터·키보드 조작, 셀 선택, 컨텍스트 복구를 처리합니다.",
+      "tags": [
+        "webgl",
+        "globe",
+        "cell-selection",
+        "visualization"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:preview/earth-globe.js:layerColor",
+      "type": "function",
+      "name": "layerColor",
+      "filePath": "preview/earth-globe.js",
+      "lineRange": [
+        7,
+        16
+      ],
+      "summary": "셀 값과 현재 레이어를 기준으로 RGB 색을 계산합니다. 수심·강수에는 로그 척도를 적용하고 값이 유효하지 않으면 기본색을 반환합니다.",
+      "tags": [
+        "color-scale",
+        "grid-cell",
+        "visualization"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/earth-globe.js:buildTopology",
+      "type": "function",
+      "name": "buildTopology",
+      "filePath": "preview/earth-globe.js",
+      "lineRange": [
+        20,
+        31
+      ],
+      "summary": "혼합 해상도의 큐브 면 셀을 가장 세밀한 수준의 표시에 맞춰 배치하고 면 경계의 꼭짓점을 공유합니다. 중복·누락된 분할을 거절합니다.",
+      "tags": [
+        "tessellation",
+        "cube-sphere",
+        "mesh",
+        "validation"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/earth-globe.js:makeGeometry",
+      "type": "function",
+      "name": "makeGeometry",
+      "filePath": "preview/earth-globe.js",
+      "lineRange": [
+        32,
+        38
+      ],
+      "summary": "공유 꼭짓점별 지형 고도를 평균하고 구면 반지름에 반영해 각 표시 사각형의 두 삼각형 좌표를 만듭니다.",
+      "tags": [
+        "mesh",
+        "terrain",
+        "geometry"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/earth-globe.js:makeColors",
+      "type": "function",
+      "name": "makeColors",
+      "filePath": "preview/earth-globe.js",
+      "lineRange": [
+        39,
+        39
+      ],
+      "summary": "셀별 색상을 팔레트로 계산해 표시 분할을 이루는 여섯 꼭짓점에 각각 복제합니다.",
+      "tags": [
+        "color-buffer",
+        "geometry",
+        "visualization"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/earth-globe.js:lookupCell",
+      "type": "function",
+      "name": "lookupCell",
+      "filePath": "preview/earth-globe.js",
+      "lineRange": [
+        40,
+        40
+      ],
+      "summary": "주어진 방향의 타일 ID를 세밀한 수준부터 거슬러 조회해 실제 분할에서 일치하는 셀 인덱스를 찾습니다.",
+      "tags": [
+        "cell-selection",
+        "spatial-lookup",
+        "tile-id"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/earth-globe.js:cameraBasis",
+      "type": "function",
+      "name": "cameraBasis",
+      "filePath": "preview/earth-globe.js",
+      "lineRange": [
+        41,
+        41
+      ],
+      "summary": "경도와 위도에서 전방·동쪽·북쪽 방향 벡터를 계산해 구면 카메라의 기준축을 반환합니다.",
+      "tags": [
+        "camera",
+        "coordinates",
+        "geometry"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/earth-globe.js:createEarthGlobe",
+      "type": "function",
+      "name": "createEarthGlobe",
+      "filePath": "preview/earth-globe.js",
+      "lineRange": [
+        43,
+        61
+      ],
+      "summary": "WebGL 캔버스의 버퍼와 그리기 수명주기를 초기화하고 프레임, 레이어, 포인터 조작, 셀 선택을 연결합니다.",
+      "tags": [
+        "webgl",
+        "camera",
+        "event-handler",
+        "cell-selection"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "file:preview/earth-input-bundle.js",
+      "type": "file",
+      "name": "earth-input-bundle.js",
+      "filePath": "preview/earth-input-bundle.js",
+      "summary": "지구 입력 묶음의 헤더와 전체 길이를 검증한 뒤 입력 명세가 정의한 이름과 크기에 따라 개별 버퍼로 나눕니다.",
+      "tags": [
+        "binary-bundle",
+        "validation",
+        "earth-input"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/earth-input-bundle.js:decodeEarthBundle",
+      "type": "function",
+      "name": "decodeEarthBundle",
+      "filePath": "preview/earth-input-bundle.js",
+      "lineRange": [
+        6,
+        6
+      ],
+      "summary": "ArrayBuffer의 크기와 매직 바이트를 검사하고 명세 순서대로 각 입력에 해당하는 버퍼를 잘라 반환합니다.",
+      "tags": [
+        "binary-bundle",
+        "validation",
+        "deserialization"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:preview/earth-model.js",
+      "type": "file",
+      "name": "earth-model.js",
+      "filePath": "preview/earth-model.js",
+      "summary": "다섯 원본 입력의 이름·바이트 수·SHA-256을 검증하고 지구 시뮬레이션을 초기화합니다. 60초 전이마다 독립 물질 수지 검사를 적용합니다.",
+      "tags": [
+        "earth-model",
+        "sha-256",
+        "simulation",
+        "conservation"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/earth-model.js:loadEarthInputs",
+      "type": "function",
+      "name": "loadEarthInputs",
+      "filePath": "preview/earth-model.js",
+      "lineRange": [
+        17,
+        22
+      ],
+      "summary": "지정한 다섯 입력의 이름, 형식, 길이, SHA-256을 검사한 뒤 입력별 파서를 호출합니다.",
+      "tags": [
+        "earth-input",
+        "sha-256",
+        "validation"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/earth-model.js:createEarth",
+      "type": "function",
+      "name": "createEarth",
+      "filePath": "preview/earth-model.js",
+      "lineRange": [
+        23,
+        23
+      ],
+      "summary": "검증한 원본 입력에서 초기 전지구 상태를 만들고 격자 크기, 시작 시각, 보존 상태, 격자 감사를 확인합니다.",
+      "tags": [
+        "initialization",
+        "simulation",
+        "validation"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/earth-model.js:assertEarthGrid",
+      "type": "function",
+      "name": "assertEarthGrid",
+      "filePath": "preview/earth-model.js",
+      "lineRange": [
+        24,
+        24
+      ],
+      "summary": "지구 상태가 제공하는 격자를 독립 격자 감사 함수에 넘깁니다.",
+      "tags": [
+        "grid",
+        "audit",
+        "validation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/earth-model.js:assertEarthTransition",
+      "type": "function",
+      "name": "assertEarthTransition",
+      "filePath": "preview/earth-model.js",
+      "lineRange": [
+        25,
+        25
+      ],
+      "summary": "독립 전이 감사에 실패하거나 지역 물 수지가 확인되지 않으면 해당 전이를 거절합니다.",
+      "tags": [
+        "audit",
+        "conservation",
+        "state-transition"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/earth-model.js:stepEarth",
+      "type": "function",
+      "name": "stepEarth",
+      "filePath": "preview/earth-model.js",
+      "lineRange": [
+        27,
+        27
+      ],
+      "summary": "고정 실행 프로필을 확인하고 지형 상태를 60초 전진시킨 뒤 독립 보존 검사를 통과한 후보를 반환합니다.",
+      "tags": [
+        "simulation-step",
+        "earth-model",
+        "conservation"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:preview/earth-public-inputs.js",
+      "type": "file",
+      "name": "earth-public-inputs.js",
+      "filePath": "preview/earth-public-inputs.js",
+      "summary": "다섯 공개 입력 조각을 Base64로 복원하고 gzip을 스트리밍 해제한 뒤 길이를 검증하여 지구 입력 묶음 디코더에 전달합니다.",
+      "tags": [
+        "public-data",
+        "gzip",
+        "streaming",
+        "earth-input"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/earth-public-inputs.js:publicEarthInputs",
+      "type": "function",
+      "name": "publicEarthInputs",
+      "filePath": "preview/earth-public-inputs.js",
+      "lineRange": [
+        8,
+        16
+      ],
+      "summary": "공개 gzip 조각을 스트리밍 해제하면서 과다 입력을 거절하고 읽기 자원을 정리합니다. 전체 길이가 일치하면 입력 묶음을 디코딩합니다.",
+      "tags": [
+        "public-data",
+        "gzip",
+        "streaming",
+        "validation"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:preview/unified-history.js",
+      "type": "file",
+      "name": "unified-history.js",
+      "filePath": "preview/unified-history.js",
+      "summary": "보존 검사를 통과한 구간의 시계열 지표를 추출하고 최근 원본과 시간별 요약을 제한된 길이로 보관합니다. 조회 구간과 CSV 형식을 제공합니다.",
+      "tags": [
+        "time-series",
+        "aggregation",
+        "csv",
+        "simulation-history"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/unified-history.js:sampleSnapshot",
+      "type": "function",
+      "name": "sampleSnapshot",
+      "filePath": "preview/unified-history.js",
+      "lineRange": [
+        30,
+        37
+      ],
+      "summary": "검증된 60초 구간의 전지구·지역·생태계·마을 지표를 하나의 표본으로 만들고 관측되지 않은 값은 null로 유지합니다.",
+      "tags": [
+        "time-series",
+        "snapshot",
+        "validation"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/unified-history.js:emptyHistory",
+      "type": "function",
+      "name": "emptyHistory",
+      "filePath": "preview/unified-history.js",
+      "lineRange": [
+        38,
+        38
+      ],
+      "summary": "원본·시간 요약 배열과 승인·폐기 누계를 초기화한 빈 이력 상태를 만듭니다.",
+      "tags": [
+        "history",
+        "initialization",
+        "data-model"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/unified-history.js:appendHistory",
+      "type": "function",
+      "name": "appendHistory",
+      "filePath": "preview/unified-history.js",
+      "lineRange": [
+        47,
+        52
+      ],
+      "summary": "표본의 시각 순서와 값 형식을 검사한 뒤 이력을 갱신합니다. 원본 한도를 넘으면 가장 오래된 표본을 시간별 요약으로 보냅니다.",
+      "tags": [
+        "aggregation",
+        "history",
+        "validation"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/unified-history.js:historyView",
+      "type": "function",
+      "name": "historyView",
+      "filePath": "preview/unified-history.js",
+      "lineRange": [
+        53,
+        53
+      ],
+      "summary": "시계열 이력을 구조적으로 복제해 외부에서 원본을 수정하지 않고 읽을 수 있게 합니다.",
+      "tags": [
+        "history",
+        "snapshot",
+        "structured-clone"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/unified-history.js:numericBytes",
+      "type": "function",
+      "name": "numericBytes",
+      "filePath": "preview/unified-history.js",
+      "lineRange": [
+        54,
+        54
+      ],
+      "summary": "원본 표본과 요약 버킷의 수치 필드 개수에서 8바이트 단위의 저장량을 계산합니다.",
+      "tags": [
+        "history",
+        "memory-estimate",
+        "diagnostics"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:preview/unified-history.js:metricSeries",
+      "type": "function",
+      "name": "metricSeries",
+      "filePath": "preview/unified-history.js",
+      "lineRange": [
+        55,
+        59
+      ],
+      "summary": "선택한 지표와 조회 구간에 해당하는 원본 표본과 시간별 최소·최대·평균을 반환합니다.",
+      "tags": [
+        "time-series",
+        "query",
+        "aggregation"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/unified-history.js:historyCSV",
+      "type": "function",
+      "name": "historyCSV",
+      "filePath": "preview/unified-history.js",
+      "lineRange": [
+        61,
+        66
+      ],
+      "summary": "선택한 시계열을 구간, 단위, 척도, 값, 표본 수를 포함한 CSV로 직렬화합니다.",
+      "tags": [
+        "csv",
+        "serialization",
+        "time-series"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:preview/unified-ui.js",
+      "type": "file",
+      "name": "unified-ui.js",
+      "filePath": "preview/unified-ui.js",
+      "summary": "통합 시뮬레이션 화면에서 Worker 명령과 응답을 중개하고 지구 표시, 관측, 저장·복원, 지역·생태계·마을 제어, 시계열 차트를 연결합니다.",
+      "tags": [
+        "browser-ui",
+        "web-worker",
+        "visualization",
+        "time-series"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:preview/unified-ui.js:render",
+      "type": "function",
+      "name": "render",
+      "filePath": "preview/unified-ui.js",
+      "lineRange": [
+        16,
+        55
+      ],
+      "summary": "실행 상태와 스냅샷에 따라 버튼을 활성화하고 지구·지역·생태계·마을 값, 자원 이동 및 보존 결과를 화면에 표시합니다.",
+      "tags": [
+        "browser-ui",
+        "simulation-state",
+        "rendering"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:preview/unified-ui.js:boot",
+      "type": "function",
+      "name": "boot",
+      "filePath": "preview/unified-ui.js",
+      "lineRange": [
+        76,
+        99
+      ],
+      "summary": "이전 실행을 멈추고 모듈 Worker를 시작합니다. 세대 번호와 요청 ID로 응답을 걸러내고 진행·오류·표시 갱신을 중개합니다.",
+      "tags": [
+        "web-worker",
+        "initialization",
+        "request-id",
+        "event-handler"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:preview/unified-ui.js:drawChart",
+      "type": "function",
+      "name": "drawChart",
+      "filePath": "preview/unified-ui.js",
+      "lineRange": [
+        136,
+        150
+      ],
+      "summary": "선택한 시계열의 시간별 최소·최대·평균과 60초 원본을 캔버스에 그립니다. 결측값이 있으면 선을 끊습니다.",
+      "tags": [
+        "time-series",
+        "canvas",
+        "visualization"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "file:preview/unified-checkpoint.js",
+      "type": "file",
+      "name": "unified-checkpoint.js",
+      "filePath": "preview/unified-checkpoint.js",
+      "summary": "SHA-256으로 체크포인트의 무결성을 확인하고, 보관한 명령을 새 세계 관리자에서 재실행해 저장 당시의 시각, 리비전, 세계 및 이력 지문을 검증합니다.",
+      "tags": [
+        "체크포인트",
+        "명령-이력",
+        "재실행",
+        "무결성"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:preview/unified-checkpoint.js:command",
+      "type": "function",
+      "name": "command",
+      "filePath": "preview/unified-checkpoint.js",
+      "summary": "변경 명령에서 체크포인트 재생에 필요한 필드만 남깁니다. 지역·셀 ID, 배열 개수, 물 이동량 등 명령별 제약을 검사합니다.",
+      "tags": [
+        "명령-정규화",
+        "입력-검증",
+        "명령-이력"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        17,
+        31
+      ]
+    },
+    {
+      "id": "function:preview/unified-checkpoint.js:inspectCheckpoint",
+      "type": "function",
+      "name": "inspectCheckpoint",
+      "filePath": "preview/unified-checkpoint.js",
+      "summary": "텍스트 크기와 중첩 깊이, JSON 봉투, 페이로드 스키마를 검사한 뒤 저장된 SHA-256과 다시 계산한 값을 대조합니다.",
+      "tags": [
+        "체크포인트",
+        "스키마-검증",
+        "sha-256"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        41,
+        45
+      ]
+    },
+    {
+      "id": "function:preview/unified-checkpoint.js:createJournalManager",
+      "type": "function",
+      "name": "createJournalManager",
+      "filePath": "preview/unified-checkpoint.js",
+      "summary": "통합 세계 관리자에 명령 이력과 잠금을 추가합니다. 성공한 변경만 기록하고 체크포인트를 내보낼 때 세계·이력 지문과 무결성 값을 계산합니다.",
+      "tags": [
+        "관리자-팩터리",
+        "명령-이력",
+        "동시성-제어",
+        "직렬화"
+      ],
+      "complexity": "complex",
+      "lineRange": [
+        46,
+        65
+      ]
+    },
+    {
+      "id": "function:preview/unified-checkpoint.js:restoreCheckpoint",
+      "type": "function",
+      "name": "restoreCheckpoint",
+      "filePath": "preview/unified-checkpoint.js",
+      "summary": "공개 지구 입력으로 새 관리자를 초기화해 저장한 명령을 다시 실행합니다. 진행과 취소 요청을 처리하고 마지막에 지문과 시각, 리비전, 해당 스키마의 이력 지문을 대조합니다.",
+      "tags": [
+        "체크포인트-복원",
+        "재실행",
+        "복원-취소",
+        "지문-검증"
+      ],
+      "complexity": "complex",
+      "lineRange": [
+        68,
+        78
+      ]
+    },
+    {
+      "id": "file:preview/unified-store.js",
+      "type": "file",
+      "name": "unified-store.js",
+      "filePath": "preview/unified-store.js",
+      "summary": "통합 세계의 현재·이전 저장본을 전용 IndexedDB 슬롯에 보관합니다. 저장 시 같은 트랜잭션 안에서 기존 토큰을 비교하고, 복원 시 현재본이 실패하면 이전본을 시도할 수 있습니다.",
+      "tags": [
+        "indexeddb",
+        "로컬-저장",
+        "저장-충돌",
+        "이전-저장본"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/unified-store.js:nextRecord",
+      "type": "function",
+      "name": "nextRecord",
+      "filePath": "preview/unified-store.js",
+      "summary": "저장 슬롯의 기존 토큰과 요청이 가진 기대 토큰을 비교하고 이전 저장본이 기존 세대에 속하는지 확인한 뒤 새 레코드를 만듭니다.",
+      "tags": [
+        "저장-충돌",
+        "저장-세대",
+        "레코드-생성"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        8,
+        12
+      ]
+    },
+    {
+      "id": "function:preview/unified-store.js:readUnifiedRecord",
+      "type": "function",
+      "name": "readUnifiedRecord",
+      "filePath": "preview/unified-store.js",
+      "summary": "IndexedDB의 읽기 전용 트랜잭션에서 통합 세계 슬롯을 불러오고 레코드 메타데이터를 검증합니다.",
+      "tags": [
+        "indexeddb",
+        "로컬-읽기",
+        "메타데이터-검증"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        20,
+        20
+      ]
+    },
+    {
+      "id": "function:preview/unified-store.js:commitUnifiedRecord",
+      "type": "function",
+      "name": "commitUnifiedRecord",
+      "filePath": "preview/unified-store.js",
+      "summary": "새 저장본과 이전 저장본의 체크포인트를 검증합니다. IndexedDB 쓰기 트랜잭션에서 세대를 확인하고 새 토큰과 함께 레코드를 저장합니다.",
+      "tags": [
+        "indexeddb",
+        "저장-트랜잭션",
+        "저장-충돌",
+        "체크포인트"
+      ],
+      "complexity": "complex",
+      "lineRange": [
+        21,
+        24
+      ]
+    },
+    {
+      "id": "function:preview/unified-store.js:recoverUnifiedRecord",
+      "type": "function",
+      "name": "recoverUnifiedRecord",
+      "filePath": "preview/unified-store.js",
+      "summary": "선택에 따라 현재본과 이전본을 순서대로 시도하거나 이전본만 복원합니다. 성공한 저장본의 토큰과 원문을 반환하고 취소는 호출자에게 전달합니다.",
+      "tags": [
+        "복원-순서",
+        "이전-저장본",
+        "복원-취소"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        25,
+        33
+      ]
+    },
+    {
+      "id": "file:preview/unified-worker.js",
+      "type": "file",
+      "name": "unified-worker.js",
+      "filePath": "preview/unified-worker.js",
+      "summary": "통합 UI 요청을 받아 요청 번호, 세계 ID, 리비전을 검사하고 명령 실행과 기기 저장, 파일 내보내기, 복원을 조정합니다. 복원 진행과 취소를 처리하며 계산 프레임의 버퍼를 전송합니다.",
+      "tags": [
+        "web-worker",
+        "요청-처리",
+        "복원-취소",
+        "버퍼-전송"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "config:package.json",
+      "type": "config",
+      "name": "package.json",
+      "filePath": "package.json",
+      "summary": "Node.js 22 이상에서 JavaScript 파일을 ES 모듈로 해석하도록 지정하고, 프리뷰 빌드와 테스트 명령을 정의합니다.",
+      "tags": [
+        "구성",
+        "esm",
+        "node",
+        "빌드-테스트"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:preview/engine/w1-conservation-audit.js",
+      "type": "file",
+      "name": "w1-conservation-audit.js",
+      "filePath": "preview/engine/w1-conservation-audit.js",
+      "summary": "동일 격자의 연속 시뮬레이션 상태를 비교해 물·퇴적물·암석 전환량의 보존 여부를 독립적으로 감사합니다. 승인된 유량 이력이 있으면 셀별 물 수지를 확인합니다.",
+      "tags": [
+        "보존-감사",
+        "물-수지",
+        "퇴적물",
+        "격자-검증"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:preview/engine/w2-interval-ledger.js",
+      "type": "file",
+      "name": "w2-interval-ledger.js",
+      "filePath": "preview/engine/w2-interval-ledger.js",
+      "summary": "감사를 통과한 고정 격자 수문 계산 구간의 자원 저장량과 거래 내역을 요약합니다. 물의 단위를 질량으로 맞춰 강수·증발·표면 이동·암석 전환과 엔진 진단의 일치 여부를 검증합니다.",
+      "tags": [
+        "자원-원장",
+        "수문",
+        "질량-보존",
+        "구간-검증"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:preview/unified.css",
+      "type": "file",
+      "name": "unified.css",
+      "filePath": "preview/unified.css",
+      "summary": "통합 프리뷰의 흑백 색상, 조작 도구, 지도·관측창, 시계열 그래프를 배치하고 좁은 화면에서 열 수와 표시 간격을 조정합니다.",
+      "tags": [
+        "스타일시트",
+        "반응형",
+        "통합-프리뷰",
+        "흑백-디자인"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:preview/unified.html",
+      "type": "file",
+      "name": "unified.html",
+      "filePath": "preview/unified.html",
+      "summary": "통합 프리뷰의 실행·저장 조작부, 지구 표시, 관측 탭과 시계열 그래프의 DOM을 정의합니다. 스타일시트와 모듈 스크립트를 연결합니다.",
+      "tags": [
+        "웹-진입점",
+        "통합-프리뷰",
+        "관측",
+        "시계열"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/engine/w1-conservation-audit.js:stock",
+      "type": "function",
+      "name": "stock",
+      "filePath": "preview/engine/w1-conservation-audit.js",
+      "lineRange": [
+        13,
+        22
+      ],
+      "summary": "격자 식별자와 상태 배열을 검증한 후 지표·토양·지하·공동의 물 저장량, 퇴적물, 기반암 침식량을 집계합니다.",
+      "tags": [
+        "저장량",
+        "자료-검증",
+        "수문",
+        "퇴적물"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/engine/w1-conservation-audit.js:localWater",
+      "type": "function",
+      "name": "localWater",
+      "filePath": "preview/engine/w1-conservation-audit.js",
+      "lineRange": [
+        29,
+        51
+      ],
+      "summary": "해당 계산 구간의 유량 이력을 확인하고 강수·증발·지하 교환·셀 경계 유량으로 셀별 물 수지 잔차를 계산합니다.",
+      "tags": [
+        "셀-수지",
+        "유량-이력",
+        "잔차",
+        "물-보존"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:preview/engine/w1-conservation-audit.js:auditNativeTransition",
+      "type": "function",
+      "name": "auditNativeTransition",
+      "filePath": "preview/engine/w1-conservation-audit.js",
+      "lineRange": [
+        52,
+        75
+      ],
+      "summary": "입력 상태가 동일 격자에서 한 번의 리비전 전환을 이루는지 확인하고 물·퇴적물·암석의 보존 오차와 위반 항목을 반환합니다.",
+      "tags": [
+        "전환-감사",
+        "보존-검증",
+        "격자",
+        "진단"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:preview/engine/w2-interval-ledger.js:stockSummary",
+      "type": "function",
+      "name": "stockSummary",
+      "filePath": "preview/engine/w2-interval-ledger.js",
+      "lineRange": [
+        9,
+        15
+      ],
+      "summary": "표면수·토양수의 부피를 질량으로 환산하고 퇴적물 저장량과 함께 요약해 엔진 진단과 대조합니다. 현재 지원하지 않는 지하 저장 설정을 감지하면 중단합니다.",
+      "tags": [
+        "저장량",
+        "단위-환산",
+        "엔진-진단",
+        "수문"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:preview/engine/w2-interval-ledger.js:buildIntervalLedger",
+      "type": "function",
+      "name": "buildIntervalLedger",
+      "filePath": "preview/engine/w2-interval-ledger.js",
+      "lineRange": [
+        16,
+        25
+      ],
+      "summary": "일정한 격자에서 승인된 수문 계산 구간을 감사하고, 강수·증발·표면 이동·암석 전환의 원장과 수지 확인값을 만듭니다.",
+      "tags": [
+        "구간-원장",
+        "수문-계산",
+        "수지-검증",
+        "자원-흐름"
+      ],
+      "complexity": "complex"
+    }
+  ],
+  "edges": [
+    {
+      "source": "file:preview/earth-observe.js",
+      "target": "function:preview/earth-observe.js:observeEarth",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/earth-observe.js",
+      "target": "function:preview/earth-observe.js:observeEarth",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/calculation-observation.js",
+      "target": "function:preview/engine/calculation-observation.js:soilWaterSaturation",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/calculation-observation.js",
+      "target": "function:preview/engine/calculation-observation.js:soilWaterSaturation",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/calculation-observation.js",
+      "target": "function:preview/engine/calculation-observation.js:recordCalculationInterval",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/calculation-observation.js",
+      "target": "function:preview/engine/calculation-observation.js:recordCalculationInterval",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/calculation-observation.js",
+      "target": "function:preview/engine/calculation-observation.js:calculationInterval",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/calculation-observation.js",
+      "target": "function:preview/engine/calculation-observation.js:calculationInterval",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/calculation-observation.js",
+      "target": "function:preview/engine/calculation-observation.js:calculationLayerValue",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/calculation-observation.js",
+      "target": "function:preview/engine/calculation-observation.js:calculationLayerValue",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/calculation-observation.js",
+      "target": "function:preview/engine/calculation-observation.js:strongestCalculationCell",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/calculation-observation.js",
+      "target": "function:preview/engine/calculation-observation.js:strongestCalculationCell",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:compensatedSum",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:compensatedSum",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:totals",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:budget",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:freezeState",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:createSimulationState",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:createSimulationState",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:validateSimulationState",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:validateSimulationState",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:getCellState",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:getCellState",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:getSimulationDiagnostics",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:getSimulationDiagnostics",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:applySubsurfaceStructureTransaction",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:applySubsurfaceStructureTransaction",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:applySubsurfaceHydraulicsTransaction",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:applySubsurfaceHydraulicsTransaction",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:applySubsurfaceFractureHydraulicsTransaction",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:applySubsurfaceFractureHydraulicsTransaction",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:applySubsurfaceCavityStorageTransaction",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:applySubsurfaceCavityStorageTransaction",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:applySimulationTransaction",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:applySimulationTransaction",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:advanceSimulation",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:advanceSimulation",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:applyEdgeTransfers",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:applyEdgeTransfers",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:configureHydrology",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:configureHydrology",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:configureErosion",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:configureErosion",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:configureTimeIntegration",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:configureTimeIntegration",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:configureSpatialAdaptation",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:configureSpatialAdaptation",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:setVegetationConfig",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:setVegetationConfig",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:configureMaterials",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:configureMaterials",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:setCellMaterialFields",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:applyCellMaterials",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:applyCellMaterials",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:applyMaterialScenario",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:applyMaterialScenario",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:addTestSoilLayer",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/simulation-state.js",
+      "target": "function:preview/engine/simulation-state.js:addTestSoilLayer",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/model.js",
+      "target": "file:preview/engine/simulation-state.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/model.js",
+      "target": "function:preview/model.js:start",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/model.js",
+      "target": "function:preview/model.js:start",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/model.js",
+      "target": "function:preview/model.js:step",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/model.js",
+      "target": "function:preview/model.js:step",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/model.js",
+      "target": "function:preview/model.js:snapshot",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/model.js",
+      "target": "function:preview/model.js:snapshot",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/model.js",
+      "target": "function:preview/model.js:exportState",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/model.js",
+      "target": "function:preview/model.js:exportState",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/model.js:start",
+      "target": "function:preview/engine/simulation-state.js:createSimulationState",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/model.js:snapshot",
+      "target": "function:preview/engine/simulation-state.js:getSimulationDiagnostics",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-core.js",
+      "target": "file:preview/earth-model.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-core.js",
+      "target": "file:preview/earth-observe.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-core.js",
+      "target": "file:preview/engine/calculation-observation.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-core.js",
+      "target": "file:preview/engine/simulation-state.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-core.js",
+      "target": "file:preview/engine/w2-interval-ledger.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-core.js",
+      "target": "file:preview/model.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-core.js",
+      "target": "file:preview/unified-ecology.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-core.js",
+      "target": "file:preview/unified-history.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-core.js",
+      "target": "file:preview/unified-region.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-core.js",
+      "target": "file:preview/unified-village.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-core.js",
+      "target": "function:preview/unified-core.js:inputMap",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-core.js",
+      "target": "function:preview/unified-core.js:inputMap",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-core.js",
+      "target": "function:preview/unified-core.js:loadPublicEarth",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-core.js",
+      "target": "function:preview/unified-core.js:loadPublicEarth",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-core.js",
+      "target": "function:preview/unified-core.js:snapshot",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-core.js",
+      "target": "function:preview/unified-core.js:createUnifiedManager",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-core.js",
+      "target": "function:preview/unified-core.js:createUnifiedManager",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-ecology.js",
+      "target": "file:preview/engine/simulation-state.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-ecology.js",
+      "target": "function:preview/unified-ecology.js:validatePlot",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-ecology.js",
+      "target": "function:preview/unified-ecology.js:createRegionalEcology",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-ecology.js",
+      "target": "function:preview/unified-ecology.js:createRegionalEcology",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-ecology.js",
+      "target": "function:preview/unified-ecology.js:stepPlot",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-ecology.js",
+      "target": "function:preview/unified-ecology.js:advanceRegionalEcology",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-ecology.js",
+      "target": "function:preview/unified-ecology.js:advanceRegionalEcology",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-ecology.js",
+      "target": "function:preview/unified-ecology.js:observeEcology",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-ecology.js",
+      "target": "function:preview/unified-ecology.js:observeEcology",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-ecology.js",
+      "target": "function:preview/unified-ecology.js:applyEconomyFood",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-ecology.js",
+      "target": "function:preview/unified-ecology.js:applyEconomyFood",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-region.js",
+      "target": "file:preview/engine/simulation-state.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-region.js",
+      "target": "file:preview/engine/w1-conservation-audit.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-region.js",
+      "target": "function:preview/unified-region.js:createRegions",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-region.js",
+      "target": "function:preview/unified-region.js:createRegions",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-region.js",
+      "target": "function:preview/unified-region.js:createBridge",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-region.js",
+      "target": "function:preview/unified-region.js:createBridge",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-region.js",
+      "target": "function:preview/unified-region.js:observeRegions",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-region.js",
+      "target": "function:preview/unified-region.js:observeRegions",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-region.js",
+      "target": "function:preview/unified-region.js:transferWater",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-region.js",
+      "target": "function:preview/unified-region.js:transferWater",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-village.js",
+      "target": "file:preview/engine/simulation-state.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-village.js",
+      "target": "file:preview/unified-ecology.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-village.js",
+      "target": "file:preview/unified-region.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-village.js",
+      "target": "function:preview/unified-village.js:validate",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-village.js",
+      "target": "function:preview/unified-village.js:createVillage",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-village.js",
+      "target": "function:preview/unified-village.js:createVillage",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-village.js",
+      "target": "function:preview/unified-village.js:planVillage",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-village.js",
+      "target": "function:preview/unified-village.js:planVillage",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-village.js",
+      "target": "function:preview/unified-village.js:advanceNativeVillage",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-village.js",
+      "target": "function:preview/unified-village.js:advanceNativeVillage",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-village.js",
+      "target": "function:preview/unified-village.js:observeVillage",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-village.js",
+      "target": "function:preview/unified-village.js:observeVillage",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-core.js:loadPublicEarth",
+      "target": "function:preview/earth-model.js:createEarth",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-core.js:snapshot",
+      "target": "function:preview/engine/simulation-state.js:getSimulationDiagnostics",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-core.js:snapshot",
+      "target": "function:preview/unified-region.js:observeRegions",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-core.js:snapshot",
+      "target": "function:preview/engine/simulation-state.js:compensatedSum",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-core.js:snapshot",
+      "target": "function:preview/unified-village.js:observeVillage",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-core.js:snapshot",
+      "target": "function:preview/engine/w2-interval-ledger.js:stockSummary",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-core.js:snapshot",
+      "target": "function:preview/unified-ecology.js:observeEcology",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-core.js:createUnifiedManager",
+      "target": "function:preview/unified-history.js:emptyHistory",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-ecology.js:validatePlot",
+      "target": "function:preview/engine/simulation-state.js:compensatedSum",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-ecology.js:stepPlot",
+      "target": "function:preview/engine/simulation-state.js:compensatedSum",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-region.js:createRegions",
+      "target": "function:preview/engine/simulation-state.js:compensatedSum",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-region.js:observeRegions",
+      "target": "function:preview/engine/simulation-state.js:getCellState",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-region.js:observeRegions",
+      "target": "function:preview/engine/simulation-state.js:compensatedSum",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-region.js:transferWater",
+      "target": "function:preview/engine/simulation-state.js:compensatedSum",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-region.js:transferWater",
+      "target": "function:preview/engine/simulation-state.js:applySimulationTransaction",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-region.js:transferWater",
+      "target": "function:preview/engine/simulation-state.js:validateSimulationState",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-region.js:transferWater",
+      "target": "function:preview/engine/w1-conservation-audit.js:auditNativeTransition",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-village.js:validate",
+      "target": "function:preview/engine/simulation-state.js:compensatedSum",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-village.js:planVillage",
+      "target": "function:preview/unified-ecology.js:applyEconomyFood",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-village.js:planVillage",
+      "target": "function:preview/engine/simulation-state.js:compensatedSum",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-village.js:advanceNativeVillage",
+      "target": "function:preview/unified-region.js:transferWater",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-village.js:observeVillage",
+      "target": "function:preview/engine/simulation-state.js:compensatedSum",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/earth-globe.js",
+      "target": "function:preview/earth-globe.js:layerColor",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/earth-globe.js",
+      "target": "function:preview/earth-globe.js:layerColor",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/earth-globe.js",
+      "target": "function:preview/earth-globe.js:buildTopology",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/earth-globe.js",
+      "target": "function:preview/earth-globe.js:buildTopology",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/earth-globe.js",
+      "target": "function:preview/earth-globe.js:makeGeometry",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/earth-globe.js",
+      "target": "function:preview/earth-globe.js:makeGeometry",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/earth-globe.js",
+      "target": "function:preview/earth-globe.js:makeColors",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/earth-globe.js",
+      "target": "function:preview/earth-globe.js:makeColors",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/earth-globe.js",
+      "target": "function:preview/earth-globe.js:lookupCell",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/earth-globe.js",
+      "target": "function:preview/earth-globe.js:lookupCell",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/earth-globe.js",
+      "target": "function:preview/earth-globe.js:cameraBasis",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/earth-globe.js",
+      "target": "function:preview/earth-globe.js:cameraBasis",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/earth-globe.js",
+      "target": "function:preview/earth-globe.js:createEarthGlobe",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/earth-globe.js",
+      "target": "function:preview/earth-globe.js:createEarthGlobe",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/earth-input-bundle.js",
+      "target": "function:preview/earth-input-bundle.js:decodeEarthBundle",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/earth-input-bundle.js",
+      "target": "function:preview/earth-input-bundle.js:decodeEarthBundle",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/earth-input-bundle.js",
+      "target": "file:preview/earth-model.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/earth-model.js",
+      "target": "function:preview/earth-model.js:loadEarthInputs",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/earth-model.js",
+      "target": "function:preview/earth-model.js:loadEarthInputs",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/earth-model.js",
+      "target": "function:preview/earth-model.js:createEarth",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/earth-model.js",
+      "target": "function:preview/earth-model.js:createEarth",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/earth-model.js",
+      "target": "function:preview/earth-model.js:assertEarthGrid",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/earth-model.js",
+      "target": "function:preview/earth-model.js:assertEarthGrid",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/earth-model.js",
+      "target": "function:preview/earth-model.js:assertEarthTransition",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/earth-model.js",
+      "target": "function:preview/earth-model.js:assertEarthTransition",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/earth-model.js",
+      "target": "function:preview/earth-model.js:stepEarth",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/earth-model.js",
+      "target": "function:preview/earth-model.js:stepEarth",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/earth-model.js",
+      "target": "file:preview/engine/simulation-state.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/earth-model.js",
+      "target": "file:preview/engine/w1-conservation-audit.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/earth-public-inputs.js",
+      "target": "function:preview/earth-public-inputs.js:publicEarthInputs",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/earth-public-inputs.js",
+      "target": "function:preview/earth-public-inputs.js:publicEarthInputs",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/earth-public-inputs.js",
+      "target": "file:preview/earth-input-bundle.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-history.js",
+      "target": "function:preview/unified-history.js:sampleSnapshot",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-history.js",
+      "target": "function:preview/unified-history.js:sampleSnapshot",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-history.js",
+      "target": "function:preview/unified-history.js:emptyHistory",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-history.js",
+      "target": "function:preview/unified-history.js:emptyHistory",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-history.js",
+      "target": "function:preview/unified-history.js:appendHistory",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-history.js",
+      "target": "function:preview/unified-history.js:appendHistory",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-history.js",
+      "target": "function:preview/unified-history.js:historyView",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-history.js",
+      "target": "function:preview/unified-history.js:historyView",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-history.js",
+      "target": "function:preview/unified-history.js:numericBytes",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-history.js",
+      "target": "function:preview/unified-history.js:numericBytes",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-history.js",
+      "target": "function:preview/unified-history.js:metricSeries",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-history.js",
+      "target": "function:preview/unified-history.js:metricSeries",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-history.js",
+      "target": "function:preview/unified-history.js:historyCSV",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-history.js",
+      "target": "function:preview/unified-history.js:historyCSV",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-ui.js",
+      "target": "function:preview/unified-ui.js:render",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-ui.js",
+      "target": "function:preview/unified-ui.js:boot",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-ui.js",
+      "target": "function:preview/unified-ui.js:drawChart",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-ui.js",
+      "target": "file:preview/earth-globe.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-ui.js",
+      "target": "file:preview/earth-input-bundle.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-ui.js",
+      "target": "file:preview/unified-history.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "function:preview/earth-model.js:createEarth",
+      "target": "function:preview/engine/simulation-state.js:validateSimulationState",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/earth-model.js:assertEarthTransition",
+      "target": "function:preview/engine/w1-conservation-audit.js:auditNativeTransition",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/earth-public-inputs.js:publicEarthInputs",
+      "target": "function:preview/earth-input-bundle.js:decodeEarthBundle",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-ui.js:drawChart",
+      "target": "function:preview/unified-history.js:emptyHistory",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-ui.js:drawChart",
+      "target": "function:preview/unified-history.js:metricSeries",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-ui.js:drawChart",
+      "target": "function:preview/unified-history.js:numericBytes",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-ui.js",
+      "target": "file:preview/unified-worker.js",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:preview/unified-ui.js",
+      "target": "file:preview/earth-public-inputs.js",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:preview/unified-checkpoint.js",
+      "target": "function:preview/unified-checkpoint.js:command",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-checkpoint.js",
+      "target": "function:preview/unified-checkpoint.js:inspectCheckpoint",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-checkpoint.js",
+      "target": "function:preview/unified-checkpoint.js:inspectCheckpoint",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-checkpoint.js",
+      "target": "function:preview/unified-checkpoint.js:createJournalManager",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-checkpoint.js",
+      "target": "function:preview/unified-checkpoint.js:createJournalManager",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-checkpoint.js",
+      "target": "function:preview/unified-checkpoint.js:restoreCheckpoint",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-checkpoint.js",
+      "target": "function:preview/unified-checkpoint.js:restoreCheckpoint",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-checkpoint.js",
+      "target": "file:preview/unified-core.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-store.js",
+      "target": "function:preview/unified-store.js:nextRecord",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-store.js",
+      "target": "function:preview/unified-store.js:nextRecord",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-store.js",
+      "target": "function:preview/unified-store.js:readUnifiedRecord",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-store.js",
+      "target": "function:preview/unified-store.js:readUnifiedRecord",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-store.js",
+      "target": "function:preview/unified-store.js:commitUnifiedRecord",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-store.js",
+      "target": "function:preview/unified-store.js:commitUnifiedRecord",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-store.js",
+      "target": "function:preview/unified-store.js:recoverUnifiedRecord",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/unified-store.js",
+      "target": "function:preview/unified-store.js:recoverUnifiedRecord",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-store.js",
+      "target": "file:preview/unified-checkpoint.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-worker.js",
+      "target": "file:preview/unified-checkpoint.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/unified-worker.js",
+      "target": "file:preview/unified-store.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "function:preview/unified-checkpoint.js:createJournalManager",
+      "target": "function:preview/unified-core.js:createUnifiedManager",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-store.js:commitUnifiedRecord",
+      "target": "function:preview/unified-checkpoint.js:inspectCheckpoint",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/unified-store.js:recoverUnifiedRecord",
+      "target": "function:preview/unified-checkpoint.js:restoreCheckpoint",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/unified-worker.js",
+      "target": "file:preview/unified-checkpoint.js",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:preview/unified-worker.js",
+      "target": "file:preview/unified-store.js",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:preview/engine/w2-interval-ledger.js",
+      "target": "file:preview/engine/simulation-state.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/engine/w2-interval-ledger.js",
+      "target": "file:preview/engine/w1-conservation-audit.js",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:preview/engine/w1-conservation-audit.js",
+      "target": "function:preview/engine/w1-conservation-audit.js:stock",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/w1-conservation-audit.js",
+      "target": "function:preview/engine/w1-conservation-audit.js:localWater",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/w1-conservation-audit.js",
+      "target": "function:preview/engine/w1-conservation-audit.js:auditNativeTransition",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/w1-conservation-audit.js",
+      "target": "function:preview/engine/w1-conservation-audit.js:auditNativeTransition",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/w2-interval-ledger.js",
+      "target": "function:preview/engine/w2-interval-ledger.js:stockSummary",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/w2-interval-ledger.js",
+      "target": "function:preview/engine/w2-interval-ledger.js:stockSummary",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:preview/engine/w2-interval-ledger.js",
+      "target": "function:preview/engine/w2-interval-ledger.js:buildIntervalLedger",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:preview/engine/w2-interval-ledger.js",
+      "target": "function:preview/engine/w2-interval-ledger.js:buildIntervalLedger",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/engine/w1-conservation-audit.js:auditNativeTransition",
+      "target": "function:preview/engine/w1-conservation-audit.js:stock",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/engine/w1-conservation-audit.js:auditNativeTransition",
+      "target": "function:preview/engine/w1-conservation-audit.js:localWater",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/engine/w2-interval-ledger.js:stockSummary",
+      "target": "function:preview/engine/simulation-state.js:getSimulationDiagnostics",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/engine/w2-interval-ledger.js:buildIntervalLedger",
+      "target": "function:preview/engine/w1-conservation-audit.js:auditNativeTransition",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:preview/engine/w2-interval-ledger.js:buildIntervalLedger",
+      "target": "function:preview/engine/w2-interval-ledger.js:stockSummary",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "config:package.json",
+      "target": "file:preview/engine/w1-conservation-audit.js",
+      "type": "configures",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "config:package.json",
+      "target": "file:preview/engine/w2-interval-ledger.js",
+      "type": "configures",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:preview/unified.html",
+      "target": "file:preview/unified.css",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:preview/unified.html",
+      "target": "file:preview/unified-ui.js",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    }
+  ],
+  "layers": [
+    {
+      "id": "layer:ui",
+      "name": "브라우저 조작·표시",
+      "description": "통합 화면의 실행·저장 도구와 관측 탭을 구성하고 WebGL 지구, 선택 셀, 시계열 차트를 표시합니다.",
+      "nodeIds": [
+        "file:preview/unified.html",
+        "file:preview/unified.css",
+        "file:preview/unified-ui.js",
+        "file:preview/earth-globe.js"
+      ]
+    },
+    {
+      "id": "layer:worker-storage",
+      "name": "Worker 실행·저장 복원",
+      "description": "브라우저 요청을 받아 세계 명령을 처리하고, 체크포인트를 검증·재실행하며, IndexedDB에서 현재본과 이전본을 관리합니다.",
+      "nodeIds": [
+        "file:preview/unified-worker.js",
+        "file:preview/unified-checkpoint.js",
+        "file:preview/unified-store.js"
+      ]
+    },
+    {
+      "id": "layer:world-coordination",
+      "name": "통합 계산·지역 모델",
+      "description": "지구 계산에 지역 자원, 생태계와 마을 모델을 연동하고 승인된 구간의 시계열 지표를 보관·조회합니다.",
+      "nodeIds": [
+        "file:preview/unified-core.js",
+        "file:preview/unified-region.js",
+        "file:preview/unified-ecology.js",
+        "file:preview/unified-village.js",
+        "file:preview/unified-history.js"
+      ]
+    },
+    {
+      "id": "layer:earth-simulation",
+      "name": "지구 물리 계산·관측",
+      "description": "지구 상태와 물리 간격을 갱신하고 보존 수지를 점검하며, 격자 관측과 표시용 물리량을 제공합니다.",
+      "nodeIds": [
+        "file:preview/engine/simulation-state.js",
+        "file:preview/earth-model.js",
+        "file:preview/model.js",
+        "file:preview/engine/w1-conservation-audit.js",
+        "file:preview/engine/w2-interval-ledger.js",
+        "file:preview/earth-observe.js",
+        "file:preview/engine/calculation-observation.js"
+      ]
+    },
+    {
+      "id": "layer:earth-inputs",
+      "name": "지구 입력 해석",
+      "description": "공개 데이터 조각을 복원해 입력 묶음을 검증하고 초기화용 원본 버퍼로 나눕니다.",
+      "nodeIds": [
+        "file:preview/earth-public-inputs.js",
+        "file:preview/earth-input-bundle.js"
+      ]
+    },
+    {
+      "id": "layer:config",
+      "name": "프로젝트 설정",
+      "description": "Node.js 실행 조건과 ES 모듈 방식, 프리뷰 빌드 및 테스트 명령을 정의합니다.",
+      "nodeIds": [
+        "config:package.json"
+      ]
+    }
+  ],
+  "tour": [
+    {
+      "order": 1,
+      "title": "통합 프리뷰 시작",
+      "description": "통합 프리뷰 HTML에서 계산 조작부, 지구 관측 탭, 시계열 그래프의 배치를 먼저 살펴보세요. 스타일시트와 UI 모듈이 각각 화면의 배치와 동작을 맡고, 프로젝트 설정은 JavaScript를 ES 모듈로 해석하도록 지정합니다.",
+      "nodeIds": [
+        "file:preview/unified.html",
+        "file:preview/unified-ui.js",
+        "file:preview/unified.css",
+        "config:package.json"
+      ]
+    },
+    {
+      "order": 2,
+      "title": "화면과 계산 Worker",
+      "description": "화면은 브라우저에서 모듈 Worker를 생성하고, 요청과 실행 결과를 메시지로 주고받습니다. UI는 세대와 요청 번호를 비교해 이전 실행의 응답을 걸러내고, Worker는 명령을 검증해 결과와 표시용 프레임을 돌려줍니다.",
+      "nodeIds": [
+        "file:preview/unified-worker.js",
+        "file:preview/unified-ui.js"
+      ],
+      "languageLesson": "Worker 생성은 실행 중에 일어나는 의존 관계입니다. 정적 import 경로만 따라가면 화면에서 계산으로 이어지는 이 연결이 빠질 수 있습니다."
+    },
+    {
+      "order": 3,
+      "title": "지구 입력과 초기화",
+      "description": "실행을 시작하면 화면이 공개 입력 모듈을 필요할 때 불러옵니다. 공개 입력을 압축 해제하고 묶음을 개별 버퍼로 나누면, 지구 모형에서 명세에 따라 입력의 이름·크기·SHA-256을 확인한 뒤 초기 상태를 만듭니다.",
+      "nodeIds": [
+        "file:preview/earth-public-inputs.js",
+        "file:preview/earth-input-bundle.js",
+        "file:preview/earth-model.js"
+      ]
+    },
+    {
+      "order": 4,
+      "title": "물리 구간과 보존 검사",
+      "description": "초기화한 지구 상태를 바탕으로 통합 관리자가 계산 명령을 처리합니다. 한 구간은 시뮬레이션 안의 60초를 전진시킵니다. 실제 소요 시간은 따로 측정하며, 전이 감사와 구간 원장에서는 물과 퇴적물 등 물리량의 수지를 확인합니다.",
+      "nodeIds": [
+        "file:preview/unified-core.js",
+        "file:preview/engine/simulation-state.js",
+        "file:preview/engine/w1-conservation-audit.js",
+        "file:preview/engine/w2-interval-ledger.js"
+      ]
+    },
+    {
+      "order": 5,
+      "title": "지역 물과 생태·마을",
+      "description": "통합 관리자가 실제 격자 셀을 지역에 연결하면, 지역 모듈에서 전지구 상태와 지역 물 재고 사이의 취수·반환을 추적합니다. 등록 지역의 토양수분은 시험 생태 구획의 탄소·질소·인 순환에 쓰이고, 마을 모델은 물과 식량의 생산·교환·소비를 정산합니다.",
+      "nodeIds": [
+        "file:preview/unified-region.js",
+        "file:preview/unified-ecology.js",
+        "file:preview/unified-village.js",
+        "file:preview/unified-core.js"
+      ]
+    },
+    {
+      "order": 6,
+      "title": "관측과 시계열 차트",
+      "description": "지구본에는 셀별 물리량을 표시하고, 관측 모듈로 선택한 셀의 지표·지하 상태를 조회합니다. 관리자에서 승인된 구간의 표본만 이력에 추가하며, 화면은 최근 60초 표본과 오래된 시간별 요약을 구분해 차트와 CSV로 제공합니다.",
+      "nodeIds": [
+        "file:preview/unified-history.js",
+        "file:preview/earth-globe.js",
+        "file:preview/earth-observe.js",
+        "file:preview/engine/calculation-observation.js",
+        "file:preview/unified-ui.js"
+      ]
+    },
+    {
+      "order": 7,
+      "title": "저장본 검증과 복원",
+      "description": "관측한 세계를 다시 이어 보려면 체크포인트와 IndexedDB 슬롯의 역할을 함께 확인하세요. 저장소는 현재·이전 저장본을 관리하고, 복원은 체크포인트의 무결성을 확인한 뒤 새 세계 관리자로 명령을 재실행해 시각과 세계·이력 지문이 일치하는지 검사합니다.",
+      "nodeIds": [
+        "file:preview/unified-checkpoint.js",
+        "file:preview/unified-store.js",
+        "file:preview/unified-worker.js"
+      ]
+    }
+  ]
+}

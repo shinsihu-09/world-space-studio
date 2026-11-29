@@ -1,0 +1,181 @@
+{
+  "sourceCommit": "912a6bf5f02628cd486884593dfc517ece737323",
+  "graphCommit": "912a6bf5f02628cd486884593dfc517ece737323",
+  "schemaValid": true,
+  "schemaIssueCodes": [],
+  "total": {
+    "nodes": 113,
+    "edges": 244,
+    "layers": 6,
+    "tour": 7
+  },
+  "counts": {
+    "nodes": {
+      "file": 21,
+      "function": 91,
+      "config": 1
+    },
+    "edges": {
+      "contains": 91,
+      "exports": 77,
+      "imports": 30,
+      "calls": 38,
+      "depends_on": 6,
+      "configures": 2
+    }
+  },
+  "lineAndFileIntegrity": {
+    "trackedPaths": 22,
+    "fileNodes": 22,
+    "invalidPathRefs": [],
+    "danglingEdges": [],
+    "unknownLayerAndTourRefs": [],
+    "missingScannedPaths": []
+  },
+  "benchmark": {
+    "fileNodesExpected": 9,
+    "fileNodesFound": 9,
+    "importsExpected": 25,
+    "importsMatched": 23,
+    "missed": [
+      {
+        "from": "preview/unified-core.js",
+        "to": "preview/earth-public-inputs.js",
+        "kind": "dynamic-literal",
+        "line": 26
+      },
+      {
+        "from": "preview/unified-ui.js",
+        "to": "preview/earth-public-inputs.js",
+        "kind": "dynamic-literal",
+        "line": 106
+      }
+    ],
+    "extras": [],
+    "reversed": [],
+    "baselineMismatchWithIndependentAst": {
+      "missing": [],
+      "extra": []
+    },
+    "wholeAuthorizedScope": {
+      "graphPairs": 30,
+      "sourcePairs": 32,
+      "extra": [],
+      "missed": [
+        [
+          "preview/unified-core.js",
+          "preview/earth-public-inputs.js"
+        ],
+        [
+          "preview/unified-ui.js",
+          "preview/earth-public-inputs.js"
+        ]
+      ]
+    }
+  },
+  "callAudit": {
+    "sampled": 12,
+    "found": 3,
+    "items": [
+      {
+        "source": "preview/unified-worker.js",
+        "line": 3,
+        "target": "preview/unified-checkpoint.js",
+        "symbol": "createJournalManager",
+        "graphEdges": []
+      },
+      {
+        "source": "preview/unified-worker.js",
+        "line": 16,
+        "target": "preview/unified-store.js",
+        "symbol": "commitUnifiedRecord",
+        "graphEdges": []
+      },
+      {
+        "source": "preview/unified-worker.js",
+        "line": 23,
+        "target": "preview/unified-checkpoint.js",
+        "symbol": "restoreCheckpoint",
+        "graphEdges": []
+      },
+      {
+        "source": "preview/unified-worker.js",
+        "line": 23,
+        "target": "preview/unified-store.js",
+        "symbol": "recoverUnifiedRecord",
+        "graphEdges": []
+      },
+      {
+        "source": "preview/unified-checkpoint.js",
+        "line": 47,
+        "target": "preview/unified-core.js",
+        "symbol": "createUnifiedManager",
+        "graphEdges": [
+          [
+            "function:preview/unified-checkpoint.js:createJournalManager",
+            "function:preview/unified-core.js:createUnifiedManager"
+          ]
+        ]
+      },
+      {
+        "source": "preview/unified-store.js",
+        "line": 29,
+        "target": "preview/unified-checkpoint.js",
+        "symbol": "restoreCheckpoint",
+        "graphEdges": [
+          [
+            "function:preview/unified-store.js:recoverUnifiedRecord",
+            "function:preview/unified-checkpoint.js:restoreCheckpoint"
+          ]
+        ]
+      },
+      {
+        "source": "preview/unified-core.js",
+        "line": 106,
+        "target": "preview/earth-model.js",
+        "symbol": "stepEarth",
+        "graphEdges": []
+      },
+      {
+        "source": "preview/unified-core.js",
+        "line": 109,
+        "target": "preview/unified-ecology.js",
+        "symbol": "advanceRegionalEcology",
+        "graphEdges": []
+      },
+      {
+        "source": "preview/unified-core.js",
+        "line": 112,
+        "target": "preview/unified-village.js",
+        "symbol": "advanceNativeVillage",
+        "graphEdges": []
+      },
+      {
+        "source": "preview/unified-core.js",
+        "line": 117,
+        "target": "preview/unified-history.js",
+        "symbol": "appendHistory",
+        "graphEdges": []
+      },
+      {
+        "source": "preview/unified-core.js",
+        "line": 117,
+        "target": "preview/unified-history.js",
+        "symbol": "sampleSnapshot",
+        "graphEdges": []
+      },
+      {
+        "source": "preview/unified-ui.js",
+        "line": 137,
+        "target": "preview/unified-history.js",
+        "symbol": "metricSeries",
+        "graphEdges": [
+          [
+            "function:preview/unified-ui.js:drawChart",
+            "function:preview/unified-history.js:metricSeries"
+          ]
+        ]
+      }
+    ]
+  }
+}

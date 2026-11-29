@@ -1,0 +1,24 @@
+{
+  "version": "1.0.0",
+  "baseBranch": "912a6bf5f02628cd486884593dfc517ece737323",
+  "generatedAt": "2026-11-29T10:35:07.823Z",
+  "changedFiles": [
+    "preview/unified-history.js"
+  ],
+  "changedNodeIds": [
+    "file:preview/unified-history.js",
+    "function:preview/unified-history.js:appendHistory",
+    "function:preview/unified-history.js:emptyHistory",
+    "function:preview/unified-history.js:historyCSV",
+    "function:preview/unified-history.js:historyView",
+    "function:preview/unified-history.js:metricSeries",
+    "function:preview/unified-history.js:numericBytes",
+    "function:preview/unified-history.js:sampleSnapshot"
+  ],
+  "affectedNodeIds": [
+    "file:preview/unified-core.js",
+    "file:preview/unified-ui.js",
+    "function:preview/unified-core.js:createUnifiedManager",
+    "function:preview/unified-ui.js:drawChart"
+  ]
+}

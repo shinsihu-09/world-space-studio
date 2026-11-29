@@ -1,0 +1,17 @@
+tool_sha=b232f356446295e4eaa05b9b285e08ce5cd5e8a0
+source_sha=912a6bf5f02628cd486884593dfc517ece737323
+official_install=passed
+core_build=passed
+execution=installed_official_workflow_orchestrated_in_active_codex
+standalone_cli_invocation=not_verified
+scan_files=22
+merged_nodes=113
+merged_edges=244
+core_files=9/9
+direct_imports=23/25
+critical_sample_calls=3/12
+dashboard_http=200
+chromium=passed
+analysis_seconds=809
+install_to_qa_seconds=1073
+token_usage=not_available

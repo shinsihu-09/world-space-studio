@@ -1,0 +1,147 @@
+{
+  "sourceCommit": "912a6bf5f02628cd486884593dfc517ece737323",
+  "visibility": "public",
+  "files": [
+    {
+      "path": "package.json",
+      "gitBlob": "81656eab6d12226feeab52ff041f78831832f4aa",
+      "sha256": "1198fae593d70e9b69103c3183748e2c92ac68dc56365c030313398ab8e842d3",
+      "bytes": 203
+    },
+    {
+      "path": "preview/earth-globe.js",
+      "gitBlob": "baa4c5cdca97ee9fb265a1c802138b5e09b3a8ba",
+      "sha256": "f3a9832008f9c4cf30bd3740c387a1d27aab46e6ee768b5b2c999356aa4ee2b9",
+      "bytes": 10804
+    },
+    {
+      "path": "preview/earth-input-bundle.js",
+      "gitBlob": "6fb9240e44ad59228cf9ebad9ee62e0e46197ec8",
+      "sha256": "e794ffda850afd8f62765cd766a19358007a52f9a58db86e03125e2bcb11bb43",
+      "bytes": 788
+    },
+    {
+      "path": "preview/earth-model.js",
+      "gitBlob": "7141dba33b3420bffc0e817f3c05437a1abefea5",
+      "sha256": "bb31425dd0e851a1575c112aac50c44977fd84e5fd83558ea55c7ac1690b1a75",
+      "bytes": 3291
+    },
+    {
+      "path": "preview/earth-observe.js",
+      "gitBlob": "5cef926e8a852d7535a73940d5f710a2e349d010",
+      "sha256": "dd3fc6e80fe695b85e8f89ac9b044e0df9eb3dea38c93861c747b3885811e8ce",
+      "bytes": 1771
+    },
+    {
+      "path": "preview/earth-public-inputs.js",
+      "gitBlob": "3616786dd80b0bab0f7d4d4a32aca1c02289d67f",
+      "sha256": "15c9ca66ac648e1d172c79e3ad2edf5492f684b8db78899770899cbe32fecb70",
+      "bytes": 1169
+    },
+    {
+      "path": "preview/engine/calculation-observation.js",
+      "gitBlob": "aeb76425304a67780734f46cf0d67b0dcccd38cf",
+      "sha256": "dc5fb6b121cec63de0e2872db1d5396b4953a1ac11cf29757357eb9a3ee2c9ec",
+      "bytes": 3035
+    },
+    {
+      "path": "preview/engine/simulation-state.js",
+      "gitBlob": "14481e22182c541bfd7370d012d4dc6a3c33cac0",
+      "sha256": "759188b31d4f4cd08c55596325c112380ce84ba90772884cb7a31dc9e969d64e",
+      "bytes": 45326
+    },
+    {
+      "path": "preview/engine/w1-conservation-audit.js",
+      "gitBlob": "29d9caa9840dccd49826b317342e14811be693e0",
+      "sha256": "f770678354ffd7a8003772954768c1be650d2941e5cc530cdab822158ed0745a",
+      "bytes": 9514
+    },
+    {
+      "path": "preview/engine/w2-interval-ledger.js",
+      "gitBlob": "d838cc94be6a5ef0015c2c5a998b6c4c668b6e84",
+      "sha256": "1f43adb8b1e152622fd0868a25977c9b88b1306c8b1b33f3e431ae00d864bfdb",
+      "bytes": 4820
+    },
+    {
+      "path": "preview/model.js",
+      "gitBlob": "9373d1ccd29d4c588a972f950200fb5167205fd8",
+      "sha256": "a2e60721cb0e91af95341be7c2ecfba8b9f6e22182c114415669faade0bddb98",
+      "bytes": 1192
+    },
+    {
+      "path": "preview/unified-checkpoint.js",
+      "gitBlob": "d1eda15c81cdfab16dc9f50127fdf99922d7edcd",
+      "sha256": "f9e86e8a73f40182662a9ecf3ca9a083c74db803e58cc731a95a5ef3f90a9d0e",
+      "bytes": 6159
+    },
+    {
+      "path": "preview/unified-core.js",
+      "gitBlob": "c0320e9552936aba9a9b3330fbf2554bc4f4501b",
+      "sha256": "efd00b4eeb5316447bee0ff7593ebe783a6acb3371296572e0ff1c3a84c37b97",
+      "bytes": 10701
+    },
+    {
+      "path": "preview/unified-ecology.js",
+      "gitBlob": "ba2cac5ab398de1eaa3c866f1851e6970b03ba94",
+      "sha256": "ab1bf650eb265037b0e8ea545676c71a8fbd34e06815c68a766d0cf457d7a032",
+      "bytes": 8580
+    },
+    {
+      "path": "preview/unified-history.js",
+      "gitBlob": "b31588ee6897148437657847c41045b1ce09243b",
+      "sha256": "84c7d83636cba98674d30a60e3c5c8781bbc41c5ea8e11bc9237c58b9e61f528",
+      "bytes": 5819
+    },
+    {
+      "path": "preview/unified-region.js",
+      "gitBlob": "7e6a17f525568839b942aa6a972a698d60e3cc72",
+      "sha256": "ce1cbd8451e4a09121e22f29a4a20c5e9d11b236ff4275625247f79013955b69",
+      "bytes": 7222
+    },
+    {
+      "path": "preview/unified-store.js",
+      "gitBlob": "662cf23e8626dab9bd0d8fae6f2c7b5e39b4e5e2",
+      "sha256": "a5fbb50548469b51ea0f2025e88bb461980f69fd37ca5d6b9229a103792b91e1",
+      "bytes": 3111
+    },
+    {
+      "path": "preview/unified-ui.js",
+      "gitBlob": "8d6693fe5be1623111f7005e17d9c453ec20a0c5",
+      "sha256": "5fa7464b272aa61dce1d58169d9424c88d1ff9976c0e60609e4a3fffd157765a",
+      "bytes": 19609
+    },
+    {
+      "path": "preview/unified-village.js",
+      "gitBlob": "b446c4deaf7c137b9398ef5af562437974b7bb26",
+      "sha256": "27a5078442302451e969601573ff8f61d72915d51c840051b5c53406374ee567",
+      "bytes": 9489
+    },
+    {
+      "path": "preview/unified-worker.js",
+      "gitBlob": "7d7fc088e7c6d2867ecfbd2e7dff358be3a4c6df",
+      "sha256": "88c2ba59d47893fb8b6382cd1b0da660ceb0e6d392f12dd0d370ad0f12997c04",
+      "bytes": 2324
+    },
+    {
+      "path": "preview/unified.css",
+      "gitBlob": "0303e07ae3cf2f558f75edc50161a14d0555ccae",
+      "sha256": "5dd3cfb7a4f2b107197caa855a8b685ea8c0552ae9999daa965c1a5cc27660ec",
+      "bytes": 4892
+    },
+    {
+      "path": "preview/unified.html",
+      "gitBlob": "b3adf32c1bf237ad8d9d870aa14a694fc1426ef1",
+      "sha256": "598b26ebbcddecf65036cb81b5f107529db34b48eabd874b309a304104ac5c4c",
+      "bytes": 7284
+    }
+  ],
+  "excludedTrackedFiles": 202,
+  "excludedAssetModules": [
+    "preview/data/earth-public-0.js",
+    "preview/data/earth-public-1.js",
+    "preview/data/earth-public-2.js",
+    "preview/data/earth-public-3.js",
+    "preview/data/earth-public-4.js"
+  ],
+  "secretPatternHits": 0
+}
