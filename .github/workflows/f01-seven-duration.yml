@@ -1,0 +1,63 @@
+name: F01 seven-day acceptance (no deploy)
+on:
+  push:
+    branches: [phase4-f01-seven-duration]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  continuous:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: f01-source-evidence
+          run-id: 46366573739
+          github-token: ${{ github.token }}
+          path: f01-source-evidence
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f01-seven-profile.mjs
+      - run: node experiments/unified/f01-seven-smoke.mjs
+      - run: node experiments/unified/f01-seven-duration.mjs run
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f01-seven-duration-run
+          path: f01-seven-duration-evidence/
+          if-no-files-found: ignore
+  restore:
+    needs: continuous
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: f01-source-evidence
+          run-id: 46366573739
+          github-token: ${{ github.token }}
+          path: f01-source-evidence
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f01-seven-profile.mjs
+      - run: node experiments/unified/f01-seven-smoke.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: f01-seven-duration-run
+          path: f01-seven-duration-evidence
+      - run: node experiments/unified/f01-seven-duration.mjs restore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f01-seven-duration-restored
+          path: f01-seven-duration-evidence/
+          if-no-files-found: ignore
