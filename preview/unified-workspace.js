@@ -3,7 +3,7 @@ export const TOOL_GROUPS=Object.freeze([
  {id:'file',label:'파일',glyph:'▤',controls:['uStart','uBundle','uSave','uRestore','uPrevious','uExport','uImport','uCancelRestore','uReset']},
  {id:'observe',label:'관측',glyph:'⊕',controls:['uGlobeReset','uPlus','uMinus','uFallback','uObserve']},
  {id:'environment',label:'환경',glyph:'◎',controls:['uLayer']},
- {id:'run',label:'실행',glyph:'▷',controls:['uRunLimit','uRunDelay']},
+ {id:'run',label:'실행',glyph:'▷',controls:['uRunLimit','uRunDelay','uTimeWindow']},
  {id:'region',label:'지역',glyph:'▧',controls:['uRegionCreate','uAmount','uWithdraw','uReturn','uEcoStart','uVillageStart']},
  {id:'view',label:'보기',glyph:'▥',controls:['uViewOptions']}
 ].map(x=>Object.freeze({...x,controls:Object.freeze(x.controls)})));

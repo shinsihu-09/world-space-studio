@@ -26,3 +26,6 @@
  #uToolItems .tool-category input[type=file]{max-width:100%;min-height:44px}
  .tool-drawer-heading button{min-height:44px}
 }
+
+/* F01 time/source status: keep the existing dock and mobile drawer scroll. */
+#uTimeWindow,#uTimeMode{max-width:100%;overflow-wrap:anywhere;font-size:.82rem;line-height:1.4;margin:3px 0}#uTimeWindow{flex:1 1 100%}

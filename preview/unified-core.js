@@ -10,7 +10,18 @@ import {compensatedSum} from './engine/simulation-state.js';
 import {createRegionalEcology,advanceRegionalEcology,observeEcology} from './unified-ecology.js';
 import {createVillage,advanceNativeVillage,observeVillage} from './unified-village.js';
 import {emptyHistory,appendHistory,sampleSnapshot,historyView} from './unified-history.js';
-export const STEP=60000000n,END=432000000000n;
+import {GLOBAL_CLIMATE_END_TICKS,GLOBAL_CLIMATE_MAPPING,GLOBAL_CLIMATE_METADATA,validateGlobalClimateRange} from './engine/global-climate-contract.js';
+export const STEP=60000000n,END=GLOBAL_CLIMATE_END_TICKS;
+// F01: the clock is a source-bounded historical replay, never a forecast.
+export function describeTimeWindow(ticks){
+ validateGlobalClimateRange(ticks,ticks);
+ if(ticks%STEP!==0n)throw RangeError('F01_CLOCK_ALIGNMENT');
+ const remaining=END-ticks,epoch=GLOBAL_CLIMATE_MAPPING.modelEpochUtc;
+ return Object.freeze({mode:'historical-reanalysis',datasetId:GLOBAL_CLIMATE_METADATA.id,assetSha256:GLOBAL_CLIMATE_METADATA.assetSha256,
+  startUtc:epoch,endUtcExclusive:GLOBAL_CLIMATE_METADATA.source.periodEndExclusive,currentUtc:new Date(Date.parse(epoch)+Number(ticks/1000n)).toISOString(),
+  elapsedSeconds:Number(ticks)/1e6,remainingSeconds:Number(remaining)/1e6,stepSeconds:Number(STEP)/1e6,remainingSteps:Number(remaining/STEP),ended:remaining===0n,
+  missingPolicy:GLOBAL_CLIMATE_MAPPING.missingPolicy,extensionPolicy:'reject-unrepresented-time',supportedModes:['historical-reanalysis']});
+}
 const check=(v,c)=>{if(!v)throw Error('UNIFIED_'+c);};
 export function inputMap(list){
  check(Array.isArray(list)&&list.length===EARTH_INPUTS.length,'INPUT_COUNT');
@@ -36,8 +47,9 @@ function snapshot(s,worldId,revision,ledger,computeMs,bridge=null,physical=s,bou
  const totalWaterM3=compensatedSum([d.water,inventoryM3]),expected=compensatedSum([s.ledger.initialWater,externalInputM3,-externalOutputM3]);
  check(close(totalWaterM3,expected),'COMBINED_WATER_BALANCE');
  const villageView=village?observeVillage(village,ecology,bridge.inventory[village.regionId]):null;
+ const timeWindow=describeTimeWindow(s.clock.ticks);
  const coupling={inventoryM3,totalWaterM3,externalInputM3,externalOutputM3,boundary:{...boundary},residualM3:totalWaterM3-expected,latestTransfer:transfer?structuredClone(transfer):null};
- return {schema:'ws-unified-snapshot-v1',worldId,revision,tick:String(s.clock.ticks),timeSeconds:d.timeSeconds,cells:d.cells,edges:s.grid.edgeCount,remainingSeconds:Number(END-s.clock.ticks)/1e6,conserved:d.conserved,waterM3:d.water,waterResidual:d.waterResidual,stocks:stockSummary(s),ledger:ledger?structuredClone(ledger):null,computeMs,provenance:{native:s.provenance.forcingVersion,scope:'pinned external forcing; not autonomous global climate'},regions,coupling,ecology:ecology?observeEcology(ecology):null,agents:villageView?{tick:villageView.tick,people:villageView.people,outcomes:villageView.last?.outcomes??[]}:null,economy:villageView,history:null};
+ return {schema:'ws-unified-snapshot-v1',worldId,revision,tick:String(s.clock.ticks),timeSeconds:d.timeSeconds,cells:d.cells,edges:s.grid.edgeCount,remainingSeconds:timeWindow.remainingSeconds,timeWindow,conserved:d.conserved,waterM3:d.water,waterResidual:d.waterResidual,stocks:stockSummary(s),ledger:ledger?structuredClone(ledger):null,computeMs,provenance:{native:s.provenance.forcingVersion,scope:'pinned external forcing; not autonomous global climate'},regions,coupling,ecology:ecology?observeEcology(ecology):null,agents:villageView?{tick:villageView.tick,people:villageView.people,outcomes:villageView.last?.outcomes??[]}:null,economy:villageView,history:null};
 }
 function frame(s,physical=s){
  const n=s.grid.cellCount,f=s.fields,terrain=new Float64Array(n),depth=new Float64Array(n),rain=new Float64Array(n),soil=new Float64Array(n),change=new Float64Array(n);

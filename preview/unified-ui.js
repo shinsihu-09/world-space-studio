@@ -23,6 +23,9 @@ function render(){
  $('uStep').disabled=disabled||!snapshot||snapshot.remainingSeconds<60;$('uRun').disabled=$('uStep').disabled;$('uAuto').disabled=$('uStep').disabled;
  $('uRunState').textContent=(runLeft===Infinity?'자동 진행 · 자료 끝까지':runLeft>0?'연속 계산 · 남은 '+runLeft+'구간':busy&&pending==='step'?'구간 계산 중':'정지')+' · 시각 '+(snapshot?snapshot.timeSeconds+'초':'—');
  $('uPause').disabled=!busy&&!runLeft;$('uReset').disabled=busy||runLeft>0||!ready;$('uObserve').disabled=disabled||!snapshot||!selected;
+ const t=snapshot?.timeWindow;
+ $('uTimeWindow').textContent=t?'과거 재분석 · '+t.currentUtc.replace('T',' ').replace('.000Z',' UTC')+' / 종료 '+t.endUtcExclusive.replace('T',' ').replace('Z',' UTC')+' · 남은 '+t.remainingSteps+'구간 · '+(t.ended?'자료 종료':'자료 범위 내'):'초기화 후 자료 시각 및 범위 표시';
+ $('uTimeMode').textContent=t?'NOAA R2 과거 재분석 · '+t.startUtc.slice(0,10)+'부터 '+t.endUtcExclusive.slice(0,10)+' 직전까지(UTC) · 결측 강수는 0 부과(관측 0 아님) · 자료 밖 계산 금지 · 자율 기상/가상 시나리오 미지원':'자료 모드 미선택';
  const region=snapshot?.regions?.[0],inRegion=region?.cellIds.includes(selected);
  $('uRegionCreate').disabled=disabled||!snapshot||!selected||!!region;
  const village=snapshot?.economy;
