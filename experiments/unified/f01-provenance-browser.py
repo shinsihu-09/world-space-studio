@@ -1,0 +1,25 @@
+from playwright.sync_api import sync_playwright,expect
+with sync_playwright() as p:
+    b=p.chromium.launch(headless=True,args=['--no-sandbox'])
+    page=b.new_page(viewport={'width':768,'height':1024})
+    errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+    page.goto('http://127.0.0.1:8001/world-space-studio/unified.html',wait_until='domcontentloaded')
+    expect(page.locator('#uStart')).to_be_enabled(timeout=35000)
+    page.locator('#uStart').click()
+    expect(page.locator('#uTime')).to_have_text('0초',timeout=120000)
+    page.locator('#group-run').click()
+    expect(page.locator('#uTimeWindow')).to_contain_text('남은 10080구간')
+    page.locator('#tab-0').click()
+    page.locator('#uForcingDetails summary').click()
+    expect(page.locator('#uForcingHash')).to_have_text('SHA-256: b052086f4b733d1fa40e50333e5b1dd7ba380bacfc0a46be1739251f2d4679a6')
+    expect(page.locator('#uForcingIdentity')).to_contain_text('20200701-07-v1')
+    expect(page.locator('#uForcingDetails')).to_contain_text('자율 기상 예측: 미지원')
+    expect(page.locator('#uForcingDetails')).to_contain_text('5일판과 분리')
+    for width,height in [(1280,900),(768,1024),(390,844)]:
+        page.set_viewport_size({'width':width,'height':height})
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.locator('#uForcingHash').scroll_into_view_if_needed()
+        page.screenshot(path=f'f01-provenance-{width}x{height}.png',full_page=True,animations='disabled')
+    assert not errors,errors
+    print('F01_PROVENANCE_UI_PASS actual source ID/hash, supported modes, storage separation and 3 viewport widths')
+    b.close()
