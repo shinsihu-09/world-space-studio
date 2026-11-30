@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {readFile,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+assert.equal(process.env.WS_DISPOSABLE_PROFILE,'7day');
+const path='standalone/assets-manifest.json',m=JSON.parse(await readFile(path,'utf8')),sha=b=>createHash('sha256').update(b).digest('hex');
+async function edit(p,a,b){const old=await readFile('preview/'+p);assert.equal(sha(old),m[p],p);const s=old.toString('utf8');assert.equal(s.split(a).length,2,p+' '+a);const next=s.replace(a,b);await writeFile('preview/'+p,next);m[p]=sha(next);}
+const newPath='engine/f02-spatial.js',newBytes=await readFile('experiments/unified/f02-spatial.js');assert.ok(!m[newPath]);await writeFile('preview/'+newPath,newBytes);m[newPath]=sha(newBytes);
+await edit('engine/w3-adaptive-candidate.js','for(let d=0;d<5;d++)','for(let d=0;d<input.series.intervalStartTicks.length;d++)');
+await edit('unified-core.js',"import {EARTH_INPUTS,createEarth,stepEarth} from './earth-model.js';","import {EARTH_INPUTS,createEarth,stepEarth} from './earth-model.js';\nimport {compareSpatialProfiles} from './engine/f02-spatial.js';");
+await edit('unified-core.js',"   if(q.kind==='observe'){","   if(q.kind==='spatialTrial'){check(!bridge&&!ecology&&!village,'F02_NATURAL_ONLY');return {spatialTrial:compareSpatialProfiles(state,q.cellId)};}\n   if(q.kind==='observe'){");
+await edit('unified-workspace.js',"'uRegionCreate','uAmount'","'uSpatialTrial','uRegionCreate','uAmount'");
+await edit('unified.html','V6 F01 · 7일 실험판','V6 F02 · 공간 실험판');
+await edit('unified.html','<section aria-label="지역 자원">','<section aria-label="공간 상세화"><h2>공간 상세화 실험</h2><button id="uSpatialTrial" disabled>선택 셀 4분할 비교</button><p id="uSpatialStatus" role="status">6단계 셀 선택 · 자연환경 전용 · 운영 상태 변경 없음</p><div id="uSpatialResults"></div><p class="muted">카메라 확대와 계산 격자 분할은 별개입니다. ETOPO 1° · NOAA R2 94×192 일평균 자료. 세분 셀은 보존 재구성이며 새로운 관측값이 아닙니다.</p></section><section aria-label="지역 자원">');
+await edit('unified-ui.js',"let chartTimer=null","let spatialReport=null;\nlet chartTimer=null");
+await edit('unified-ui.js'," const region=snapshot?.regions?.[0],inRegion=region?.cellIds.includes(selected);"," $('uSpatialTrial').disabled=disabled||!snapshot||!!snapshot.regions||snapshot.remainingSeconds<120||!selected||!selected.includes('/6/');\n const sr=spatialReport&&spatialReport.parent===selected&&spatialReport.start.tick===snapshot?.tick?spatialReport:null;\n $('uSpatialStatus').textContent=busy&&pending==='spatialTrial'?'세 가지 계산 격자 비교 중':sr?'검증 통과 · 원래 세계 유지':'6단계 셀 선택 · 자연환경 전용 · 운영 상태 변경 없음';\n rows('uSpatialResults',sr?[['부모 면적(km²)',(sr.start.areaM2/1e6).toFixed(2)],['자식 셀 수',sr.children.length],['계산 셀 수',sr.start.cells+' → '+sr.splitCells],['혼합 해상도 경계',sr.mixedInterfaces],...sr.profiles.map(p=>[p.mode, '지표수 '+p.end.local.surfaceWater.toPrecision(6)+' m³ / 경계 수지 '+Math.max(...p.intervals.map(i=>Math.abs(i.localResidualM3))).toPrecision(3)+' m³'])]:[],'결과 없음');\n const region=snapshot?.regions?.[0],inRegion=region?.cellIds.includes(selected);");
+await edit('unified-ui.js'," stop();worker?.terminate();"," spatialReport=null;stop();worker?.terminate();");
+await edit('unified-ui.js',"  if(m.restored){selected=null;","  if(m.spatialTrial){spatialReport=m.spatialTrial;activateTab(0,false,true);}\n  if(m.restored){spatialReport=null;selected=null;");
+await edit('unified-ui.js',"$('uObserve').onclick=()=>send('observe',{cellId:selected});","$('uObserve').onclick=()=>send('observe',{cellId:selected});\n$('uSpatialTrial').onclick=()=>{spatialReport=null;send('spatialTrial',{cellId:selected});};");
+await edit('unified-css-placeholder'.replace('unified-css-placeholder','unified.css'),'#uForcingHash{overflow-wrap:anywhere;word-break:break-all}','#uForcingHash{overflow-wrap:anywhere;word-break:break-all}\n#uSpatialResults .data-row{overflow-wrap:anywhere;gap:8px}#uSpatialStatus{overflow-wrap:anywhere}');
+await writeFile(path,JSON.stringify(m,null,2)+'\n');console.log('F02_PROFILE_BUILT',Object.keys(m).length);

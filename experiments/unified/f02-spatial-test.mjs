@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {createJournalManager,restoreCheckpoint,inspectCheckpoint} from '../../preview/unified-checkpoint.js';
+const m=createJournalManager();let id=0,w=null,revision=0;
+const send=(kind,extra={})=>m.dispatch({kind,requestId:++id,worldId:w,expectedRevision:revision,...extra});
+let r=await send('initialize',{source:'public'});w=r.snapshot.worldId;revision=r.snapshot.revision;
+const cellId=r.frame.ids.find(id=>id.startsWith('PX/6/'));assert.ok(cellId);
+const before=await inspectCheckpoint(await m.exportCheckpoint()),status=m.status();
+await assert.rejects(send('spatialTrial',{cellId:'bad'}),/SELECT_LEVEL_6/);assert.deepEqual(m.status(),status);
+const a=(await send('spatialTrial',{cellId})).spatialTrial;
+assert.equal(a.children.length,4);assert.equal(a.splitCells,49155);assert.equal(a.profiles.length,3);assert.equal(a.profiles[2].end.cells,49152);assert.equal(a.daily.length,7);
+assert.deepEqual(m.status(),status);const after=await inspectCheckpoint(await m.exportCheckpoint());assert.equal(after.fingerprint,before.fingerprint);assert.equal(after.historyDigest,before.historyDigest);assert.deepEqual(after.commands,before.commands);
+const saved=await m.exportCheckpoint(),rest=await restoreCheckpoint(saved),s=rest.manager.status();
+const c=(await rest.manager.dispatch({kind:'spatialTrial',cellId,requestId:rest.nextRequestId,worldId:s.worldId,expectedRevision:s.revision})).spatialTrial;
+assert.deepEqual(c,a);
+console.log('F02_SPATIAL_COMPARE_PASS',JSON.stringify({report:a,peakSampledRssBytes:process.memoryUsage().rss,restartEqual:true,activeUnchanged:true}));
