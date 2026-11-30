@@ -1,0 +1,57 @@
+name: F01 time and UI verification (no deploy)
+on:
+  push:
+    branches: [phase4-f01-verify]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm test
+      - run: npm run build
+      - run: node standalone/http-smoke.mjs
+      - run: node standalone/pages-smoke.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.57.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Browser regression under project prefix
+        shell: bash
+        env:
+          WS_SCREENSHOTS: f01-screenshots
+        run: |
+          set -euo pipefail
+          node standalone/pages-server.mjs > pages-server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat pages-server.log' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:8001/world-space-studio/ >/dev/null; then break; fi
+            sleep 1
+          done
+          PREVIEW_URL=http://127.0.0.1:8001/world-space-studio/ python standalone/browser-smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f01-responsive-evidence
+          path: f01-screenshots/*.png
+          if-no-files-found: ignore
+  native-hour:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node experiments/unified/f01-native-hour.mjs
