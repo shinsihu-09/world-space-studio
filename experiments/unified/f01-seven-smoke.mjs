@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {createJournalManager,inspectCheckpoint,restoreCheckpoint,MODEL} from '../../preview/unified-checkpoint.js';
+import {loadPublicEarth,describeTimeWindow,STEP,END} from '../../preview/unified-core.js';
+import {prepareGlobalRainfallContext} from '../../preview/engine/global-climate-forcing.js';
+import {DB} from '../../preview/unified-store.js';
+const s=await loadPublicEarth(),input=s.provenance.rainfallInput;
+assert.equal(END,604800000000n);assert.equal(describeTimeWindow(0n).remainingSteps,10080);assert.equal(describeTimeWindow(END).ended,true);
+assert.throws(()=>describeTimeWindow(END+STEP));assert.equal(input.series.intervalStartTicks.length,7);
+const ctx=prepareGlobalRainfallContext(s.grid,input,0n,END);
+const days=[0n,432000000000n,518400000000n].map(t=>({tick:String(t),rate:ctx.rateByCellAt(t,100),coverage:ctx.coverageByCellAt(t,100),latent:ctx.latentHeatByCellAt(t,100)}));
+assert.ok(days.every(d=>Number.isFinite(d.rate)&&Number.isFinite(d.latent)&&d.coverage>.999999));assert.throws(()=>ctx.rateByCellAt(END,100));
+assert.equal(DB,'world-space-studio:unified-noaa7d-v1');assert.match(MODEL,/noaa7d/);
+const m=createJournalManager({publicLoader:async()=>s});let r=await m.dispatch({kind:'initialize',source:'public',requestId:1,worldId:null,expectedRevision:0});
+r=await m.dispatch({kind:'step',requestId:2,worldId:r.snapshot.worldId,expectedRevision:r.snapshot.revision});assert.equal(r.snapshot.timeWindow.remainingSteps,10079);
+const saved=await m.exportCheckpoint(),p=await inspectCheckpoint(saved),restored=await restoreCheckpoint(saved);assert.equal((await inspectCheckpoint(await restored.manager.exportCheckpoint())).fingerprint,p.fingerprint);assert.deepEqual(restored.result.frame,r.frame);
+const incompatible=JSON.parse(saved);incompatible.payload.model='u05-native-ecology-village-v1';await assert.rejects(inspectCheckpoint(JSON.stringify(incompatible)),/SCHEMA/);
+console.log('F01_SEVEN_PROFILE_SMOKE_PASS',JSON.stringify({cells:s.grid.cellCount,days,steps:10080,model:MODEL,db:DB,actualSteps:1,scope:'forcing boundary probes and one native step + restore; not seven-day continuous run'}));
