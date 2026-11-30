@@ -45,7 +45,7 @@ export async function inspectCheckpoint(text){
 }
 export function createJournalManager(options={}){
  const manager=createUnifiedManager(options),commands=[];let locked=false;
- async function dispatch(q){
+ async function dispatch(q,{renderFrame=true}={}){
   check(!locked,'JOURNAL_BUSY');
   if(q.kind==='pause')return manager.dispatch(q);
   locked=true;
@@ -53,7 +53,7 @@ export function createJournalManager(options={}){
    const mutating=['step','defineRegions','enableEcology','enableVillage','transferWater'].includes(q.kind);
    const c=mutating?command(q):null;
    if(c)check(commands.length<MAX_COMMANDS,'COMMAND_LIMIT');
-   const r=await manager.dispatch(c?{...q,...c}:q);
+   const r=await manager.dispatch(c?{...q,...c}:q,{renderFrame});
    if(c)commands.push(c);return r;
   }finally{locked=false;}
  }
@@ -61,18 +61,18 @@ export function createJournalManager(options={}){
   check(!locked&&manager.status().worldId,'JOURNAL_BUSY_OR_EMPTY');locked=true;
   try{const s=manager.status(),payload=validatePayload({schema:CHECKPOINT_SCHEMA,model:MODEL,originWorldId:s.worldId,revision:s.revision,tick:s.tick,commands:structuredClone(commands),fingerprint:await manager.fingerprint(),historyDigest:await digest(JSON.stringify(manager.history()))}),text=JSON.stringify({payload,integrity:await digest(JSON.stringify(payload))});bounded(text);return text;}finally{locked=false;}
  }
- return Object.freeze({dispatch,status:manager.status,exportCheckpoint});
+ return Object.freeze({dispatch,status:manager.status,exportCheckpoint,currentFrame:manager.currentFrame});
 }
 // Replay into a NEW manager, never modify the active one on failure. Caller
 // may cancel between intervals and receives progress without a state commit.
 export async function restoreCheckpoint(text,{publicLoader,cancelled=()=>false,onProgress=()=>{}}={}){
  const p=await inspectCheckpoint(text),m=createJournalManager({...(publicLoader?{publicLoader}:{})});
  let requestId=0,worldId=null,revision=0;
- const accept=async(kind,extra={})=>{check(!cancelled(),'CANCELLED');const r=await m.dispatch({kind,requestId:++requestId,worldId,expectedRevision:revision,...extra});worldId=r.snapshot.worldId;revision=r.snapshot.revision;return r;};
- let r=await accept('initialize',{source:'public'}),lastFrame=r.frame;
- for(let i=0;i<p.commands.length;i++){const q=p.commands[i];r=await accept(q.kind,q);if(r.frame)lastFrame=r.frame;onProgress({done:i+1,total:p.commands.length,tick:r.snapshot.tick});await new Promise(resolve=>setTimeout(resolve,0));}
- r={...r,frame:lastFrame};
+ const accept=async(kind,extra={})=>{check(!cancelled(),'CANCELLED');const r=await m.dispatch({kind,requestId:++requestId,worldId,expectedRevision:revision,...extra},{renderFrame:false});worldId=r.snapshot.worldId;revision=r.snapshot.revision;return r;};
+ let r=await accept('initialize',{source:'public'});
+ for(let i=0;i<p.commands.length;i++){const q=p.commands[i];r=await accept(q.kind,q);onProgress({phase:'replay',done:i+1,total:p.commands.length,tick:r.snapshot.tick});await new Promise(resolve=>setTimeout(resolve,0));}
+ onProgress({phase:'verify',done:p.commands.length,total:p.commands.length,tick:r.snapshot.tick});
  check(!cancelled(),'CANCELLED');const verified=await inspectCheckpoint(await m.exportCheckpoint());
  check(!cancelled()&&verified.fingerprint===p.fingerprint&&verified.tick===p.tick&&verified.revision===p.revision&&(p.schema===LEGACY_SCHEMA||verified.historyDigest===p.historyDigest),'REPLAY_MISMATCH');
- return {manager:m,result:r,originWorldId:p.originWorldId,nextRequestId:requestId+1};
+ return {manager:m,result:{...r,frame:m.currentFrame()},originWorldId:p.originWorldId,nextRequestId:requestId+1};
 }

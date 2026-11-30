@@ -64,7 +64,7 @@ export function createUnifiedManager({publicLoader=loadPublicEarth}={}){
  let bridge=null,physical=null,boundary={inputM3:0,outputM3:0},latestTransfer=null,ecology=null,village=null,history=emptyHistory();
  const view=out=>{if(out.snapshot)out.snapshot.history=historyView(history);return out;};
  const status=()=>({worldId,revision,tick:state?String(state.clock.ticks):null,busy});
- async function dispatch(q){
+ async function dispatch(q,{renderFrame=true}={}){
   check(q&&Number.isSafeInteger(q.requestId)&&q.requestId>lastRequest,'DUPLICATE_OR_ORDER');
   check(q.worldId===worldId&&q.expectedRevision===revision,'STALE');
   lastRequest=q.requestId;
@@ -78,7 +78,7 @@ export function createUnifiedManager({publicLoader=loadPublicEarth}={}){
     check(!cancelled,'CANCELLED');
     check(candidate.clock.ticks===0n&&candidate.grid.cellCount===49152&&validateSimulationState(candidate).conserved,'INITIAL_AUDIT');
     const id=crypto.randomUUID(),ms=performance.now()-start;
-    const out={snapshot:snapshot(candidate,id,1,null,ms),frame:frame(candidate)};
+    const out={snapshot:snapshot(candidate,id,1,null,ms),frame:renderFrame?frame(candidate):undefined};
     state=candidate;physical=candidate;worldId=id;revision=1;computeMs=ms;return view(out);
    }
    check(state!==null,'NOT_INITIALIZED');
@@ -111,7 +111,7 @@ export function createUnifiedManager({publicLoader=loadPublicEarth}={}){
     check(bridge&&!village,'REGIONS_REQUIRED_OR_VILLAGE_OWNS_WATER');
     const start=performance.now(),next=transferWater(state,bridge,q.requests);
     const counters={inputM3:boundary.inputM3+next.ledger.nativeBoundary.inputM3,outputM3:boundary.outputM3+next.ledger.nativeBoundary.outputM3};
-    const ms=performance.now()-start,out={snapshot:snapshot(next.earth,worldId,revision+1,ledger,ms,next.bridge,physical,counters,next.ledger,ecology),frame:frame(next.earth,physical)};
+    const ms=performance.now()-start,out={snapshot:snapshot(next.earth,worldId,revision+1,ledger,ms,next.bridge,physical,counters,next.ledger,ecology),frame:renderFrame?frame(next.earth,physical):undefined};
     state=next.earth;bridge=next.bridge;boundary=counters;latestTransfer=next.ledger;revision++;computeMs=ms;return view(out);
    }
    check(q.kind==='step','UNSUPPORTED_COMMAND');check(state.clock.ticks+STEP<=END,'DATA_END');
@@ -125,7 +125,7 @@ export function createUnifiedManager({publicLoader=loadPublicEarth}={}){
     accepted=v.earth;nextBridge=v.bridge;nextEcology=v.ecology;nextVillage=v.village;
     if(v.waterLedger){transfer=v.waterLedger;counters={inputM3:boundary.inputM3+transfer.nativeBoundary.inputM3,outputM3:boundary.outputM3+transfer.nativeBoundary.outputM3};}
    }
-   const ms=performance.now()-start,out={snapshot:snapshot(accepted,worldId,revision+1,nextLedger,ms,nextBridge,candidate,counters,transfer,nextEcology,nextVillage),frame:frame(accepted,candidate)};
+   const ms=performance.now()-start,out={snapshot:snapshot(accepted,worldId,revision+1,nextLedger,ms,nextBridge,candidate,counters,transfer,nextEcology,nextVillage),frame:renderFrame?frame(accepted,candidate):undefined};
    const nextHistory=appendHistory(history,sampleSnapshot(out.snapshot));
    state=accepted;physical=candidate;bridge=nextBridge;ecology=nextEcology;village=nextVillage;boundary=counters;latestTransfer=transfer;revision++;ledger=nextLedger;computeMs=ms;history=nextHistory;return view(out);
   }finally{busy=false;}
@@ -143,5 +143,6 @@ export function createUnifiedManager({publicLoader=loadPublicEarth}={}){
    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(payload))),v=>v.toString(16).padStart(2,'0')).join('');
   }finally{busy=false;}
  }
- return Object.freeze({dispatch,status,fingerprint,history:()=>historyView(history)});
+ function currentFrame(){check(state&&!busy,'FRAME_BUSY_OR_EMPTY');return frame(state,physical);}
+ return Object.freeze({dispatch,status,fingerprint,currentFrame,history:()=>historyView(history)});
 }

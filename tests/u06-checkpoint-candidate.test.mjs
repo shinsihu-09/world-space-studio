@@ -13,9 +13,9 @@ test('U06 actual coupled replay, accepted commands only, state fingerprint, corr
  await assert.rejects(send('transferWater',{requests:[{id:'bad',regionId:'r',cellId:waterCellId,kind:'withdraw',amountM3:1}]}),/VILLAGE_OWNS_WATER/);
  const text=await m.exportCheckpoint(),p=await inspectCheckpoint(text);
  assert.equal(p.commands.length,5);assert.equal(p.tick,'120000000');assert.equal(p.revision,before.snapshot.revision);
- const restored=await restoreCheckpoint(text);assert.notEqual(restored.result.snapshot.worldId,before.snapshot.worldId);assert.equal(restored.originWorldId,before.snapshot.worldId);
+ const progress=[];const restored=await restoreCheckpoint(text,{onProgress:p=>progress.push(p)});assert.notEqual(restored.result.snapshot.worldId,before.snapshot.worldId);assert.equal(restored.originWorldId,before.snapshot.worldId);
  assert.deepEqual(restored.result.snapshot.economy,before.snapshot.economy);assert.deepEqual(restored.result.snapshot.ecology,before.snapshot.ecology);assert.deepEqual(restored.result.snapshot.coupling,before.snapshot.coupling);
- assert.deepEqual(restored.result.frame.change,before.frame.change);
+ assert.deepEqual(restored.result.frame,before.frame);assert.equal(progress.length,p.commands.length+1);assert.equal(progress.at(-1).phase,'verify');assert.equal(progress.at(-1).done,p.commands.length);
  assert.equal((await inspectCheckpoint(await restored.manager.exportCheckpoint())).fingerprint,p.fingerprint);
  const bad=text.replace(p.fingerprint,'0'.repeat(64));await assert.rejects(inspectCheckpoint(bad),/DIGEST/);
  const tampered=JSON.parse(text);tampered.payload.fingerprint='0'.repeat(64);tampered.integrity=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(tampered.payload)))),v=>v.toString(16).padStart(2,'0')).join('');

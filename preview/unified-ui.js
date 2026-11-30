@@ -86,7 +86,7 @@ function boot(){
   if(gen!==generation)return;
   if(m.kind==='ready'){ready=true;status('초기화 가능');render();return;}
   if(m.requestId!==requestId)return;
-  if(m.kind==='restoreProgress'){const p=m.progress;$('uStorageStatus').textContent='복원 재계산 '+p.done+'/'+p.total;return;}
+  if(m.kind==='restoreProgress'){const p=m.progress;$('uStorageStatus').textContent=p.phase==='verify'?'복원 최종 검증 · 상태·기록·화면 확인':'복원 재계산 '+p.done+'/'+p.total+' ('+(p.total?Math.floor(100*p.done/p.total):0)+'%) · 모형 '+Number(p.tick)/1e6+'초';return;}
   const kind=pending;pending=null;busy=false;
   if(m.error){stop();status('거절: '+m.error);if(['saveLocal','exportFile','restoreLocal','restorePrevious','importFile'].includes(kind))$('uStorageStatus').textContent='저장/복원 거절: '+m.error;render();return;}
   if(m.restored){selected=null;$('uSelection').textContent='셀 선택 대기';$('uObservation').textContent='';}
