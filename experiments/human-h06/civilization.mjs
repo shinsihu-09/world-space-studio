@@ -29,7 +29,7 @@ const ext={
   if(m>0&&m%60===0){allocateWater(e);const groups=shareHouseholdCash(e);if(m%1440===0){distributeSurplus(e,groups);shareHouseholdCash(e);}}
  },
  // Paid jobs are bounded by production demand per crop cycle, not every available worker-minute.
- workAllowed(e,q,p,s){const i=s.id==='A'?0:1,n=e.life.cognition.people.filter(p=>p.alive).length,limit=i===0?Math.max(12,Math.ceil(n*.45)):Math.max(8,Math.ceil(n*.14));return e.labor[i]<limit;},
+ workAllowed(e,q,p,s){const i=s.id==='A'?0:1,n=e.life.cognition.people.filter(p=>p.alive).length,limit=i===0?Math.max(12,Math.ceil(n*(e.h08?.config.workQuotaA??.45))):Math.max(8,Math.ceil(n*(e.h08?.config.workQuotaB??.14)));return e.labor[i]<limit;},
  recycle(e){const c=e.civil;if(e.life.revision%60!==0||e.scrapKg<.02||e.labor[0]<1||e.energyJ<100)return;const q=.02;e.scrapKg-=q;e.rawKg+=q;e.energyJ-=100;e.dissipatedJ+=100;e.labor[0]--;c.recycledKg+=q;},
  move(e,q,p,s){const c=e.civil;if(!e.city.crossOpen||c.migrationUsed>=12*(e.life.initial.population>100?10:1)){c.migrationDenied++;return false;}c.migrationUsed++;c.migrations++;return true;},
  yieldFactor(e){const c=e.civil,z=c.zones[0];return Math.max(.1,(1+z.knowledge*.25)*(1-z.erosion*.4)*(1-Math.min(.75,c.pollutionKgC*.1)));},
@@ -49,7 +49,7 @@ const ext={
    const delta=e.counts.harvestKgC-prev.counts.harvestKgC;
    if(delta>0){const q=Math.min(e.soil,delta*.01);e.soil-=q;c.pollutionKgC+=q;c.pollutedKgC+=q;a.erosion=clamp(a.erosion+delta*.001);}
    // Recovery consumes actual available work/energy only, returning the same carbon to soil.
-   if(c.pollutionKgC>0&&e.energyJ>=10&&e.labor[0]>0){const q=Math.min(c.pollutionKgC,.001);e.labor[0]--;e.energyJ-=10;e.dissipatedJ+=10;c.pollutionKgC-=q;c.cleanedKgC+=q;e.soil+=q;}
+   if(c.pollutionKgC>0&&e.energyJ>=10&&e.labor[0]>0){const q=Math.min(c.pollutionKgC,e.h08?.config.recoveryCapKgC??.001);e.labor[0]--;e.energyJ-=10;e.dissipatedJ+=10;c.pollutionKgC-=q;c.cleanedKgC+=q;e.soil+=q;}
   }
   // Production age is not always aligned with hour boundaries; track every harvest delta.
   if(m%60!==0){const delta=e.counts.harvestKgC-prev.counts.harvestKgC;if(delta>0){const q=Math.min(e.soil,delta*.01);e.soil-=q;c.pollutionKgC+=q;c.pollutedKgC+=q;c.zones[0].erosion=clamp(c.zones[0].erosion+delta*.001);}}

@@ -23,7 +23,7 @@ export function createEconomy(n=100,mode='normal'){
  const e={schema:VERSION,mode,source:'synthetic closed stock experiment; accelerated 60-minute crops, fixed C:N:P ratios, abstract energy and tool stocks; no real environment',life,soil,seed:n*.0004,crop:0,grainWarehouse:0,animalWarehouse:0,feed:0,animal:n*.0002,rawKg:2,toolKg:1,scrapKg:0,energyJ:1e7,dissipatedJ:0,treasury:100000,wallets:Object.fromEntries(life.people.map(p=>[p.id,mode==='noCash'?0:200])),markets:life.sites.map(s=>({id:s.id,stock:{grain:0,animal:0},price:{grain:1,animal:2}})),labor:[0,0],counts:counters(),plantedMinute:0,history:[],lastTrades:[]};e.initial=physical(e);return validate(e);
 }
 function energy(e,j){if(e.energyJ<j)return false;e.energyJ-=j;e.dissipatedJ+=j;return true;}
-function sow(e,adapter=null){if(adapter&&!adapter.active(e,'A'))return;if(e.crop!==0||e.seed<=0||e.labor[0]<1||!energy(e,100))return;const q=Math.min(e.seed,.04);e.seed-=q;e.crop=q;e.labor[0]--;e.plantedMinute=e.life.revision;e.counts.sown++;}
+function sow(e,adapter=null){if(adapter&&!adapter.active(e,'A'))return;if(e.crop!==0||e.seed<=0||e.labor[0]<1||!energy(e,100))return;const q=Math.min(e.seed,e.h08?.config.seedCapKgC??.04);e.seed-=q;e.crop=q;e.labor[0]--;e.plantedMinute=e.life.revision;e.counts.sown++;}
 // The owner of this isolated economy moves stocks. H01 keeps its own audited boundary.
 function delivery(e,i,kind,q){if(q<=0)return;const k=kind+'Warehouse';assert(e[k]>=q,'WAREHOUSE');e[k]-=q;e.markets[i].stock[kind]+=q;e.life.sites[i].foodKgC+=q;e.life.marketBoundary.inKgC+=q;e.counts.transportKgC+=q;}
 function quote(e){
@@ -37,11 +37,11 @@ function production(e,adapter=null){
  if(e.crop>0 ? e.life.revision-e.plantedMinute<60 : e.life.revision%60!==0)return;
  // Harvest when the actual planting clock reaches 60 minutes; no extra hourly rounding.
  if((!adapter||adapter.active(e,'A'))&&e.crop>0&&e.life.revision-e.plantedMinute>=60&&e.labor[0]>0&&e.toolKg>0&&e.energyJ>=1000){
-  const labor=e.labor[0],factor=adapter?.yieldFactor?adapter.yieldFactor(e):1,q=Math.min(e.soil, e.mode==='failure'?0:.002*labor*factor,.16*factor);
-  if(energy(e,1000)){e.soil-=q;e.crop+=q;const harvest=e.crop;e.crop=0;const seed=harvest*.2,feed=harvest*.1,grain=harvest-seed-feed;e.seed+=seed;e.feed+=feed;e.grainWarehouse+=grain;e.counts.harvests++;e.counts.harvestKgC+=harvest;e.counts.reseedKgC+=seed;
+  const labor=e.labor[0],factor=adapter?.yieldFactor?adapter.yieldFactor(e):1,h=e.h08, cfg=h?.config, q=Math.min(e.soil,e.mode==='failure'?0:(cfg?.laborKgC??.002)*labor*factor,(cfg?.growthCapKgC??.16)*factor,cfg?e.life.sites[0].waterM3/cfg.irrigationM3PerKgC:Infinity);
+  if(energy(e,1000)){if(h){const w=q*cfg.irrigationM3PerKgC;e.life.sites[0].waterM3-=w;e.life.consumed.waterM3+=w;h.irrigationM3+=w;h.growthKgC+=q;h.growthCycles+=q>0?1:0;}e.soil-=q;e.crop+=q;const harvest=e.crop;e.crop=0;const seed=harvest*.2,feed=harvest*.1,grain=harvest-seed-feed;e.seed+=seed;e.feed+=feed;e.grainWarehouse+=grain;e.counts.harvests++;e.counts.harvestKgC+=harvest;e.counts.reseedKgC+=seed;
    const wear=Math.min(e.toolKg,.01);e.toolKg-=wear;e.scrapKg+=wear;e.labor[0]=Math.max(0,labor-1);}
  }
- if((!adapter||adapter.active(e,'B'))&&e.feed>0&&e.labor[1]>0&&energy(e,200)){const q=Math.min(e.feed,.02);e.feed-=q;e.animal+=q*.5;e.soil+=q*.5;const sale=Math.min(e.animal,.015);e.animal-=sale;e.animalWarehouse+=sale;e.counts.animalKgC+=sale;e.labor[1]--;}
+ if((!adapter||adapter.active(e,'B'))&&e.feed>0&&e.labor[1]>0&&energy(e,200)){const q=Math.min(e.feed,e.h08?.config.feedCapKgC??.02);e.feed-=q;e.animal+=q*.5;e.soil+=q*.5;const sale=Math.min(e.animal,e.h08?.config.animalSaleCapKgC??.015);e.animal-=sale;e.animalWarehouse+=sale;e.counts.animalKgC+=sale;e.labor[1]--;}
  if((!adapter||adapter.active(e,'A'))&&e.toolKg<.99&&e.rawKg>=.02&&e.labor[0]>0&&e.energyJ>=100&&(!adapter||adapter.invest(e,20))&&energy(e,100)){e.rawKg-=.02;e.toolKg+=.02;e.counts.toolMadeKg+=.02;e.labor[0]--;}
  // First supply A locally; remaining grain is transported to B. B produces animal goods.
  for(const [kind,local,remote] of [['grain',0,1],['animal',1,0]]){
