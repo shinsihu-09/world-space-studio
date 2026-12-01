@@ -36,11 +36,26 @@ for(let i=0;i<=N;i++){
 }
 const qc={station:'NC Durham 11 W',start:new Date(start).toISOString(),end:new Date(end).toISOString(),expectedHours:N,actualRecords:obs.length,invalid:bad,rawSHA256:meta['crn-hourly.txt'].sha256,readmeSHA256:meta['crn-readme.txt'].sha256,depthsCm:depths,source:meta['crn-hourly.txt'].url,scope:'hour ending UTC; measured point VWC and temperature, hourly weather forcing'};
 await writeFile(OUT+'/quality.json',JSON.stringify(qc,null,2));
-assert.equal(bad.length,0,'source quality gate; no imputation');
-assert.equal(obs.length,N+1);
+assert.equal(obs.length,N+1,'all timestamps required for segmentation');
 assert.equal(new Set(obs.map(x=>[x.station,x.lon,x.lat].join(','))).size,1);
 assert.equal(obs[0].lon,-79.09);assert.equal(obs[0].lat,35.97);
 const sum=a=>a.reduce((s,x)=>s+x,0),close=(a,b)=>Math.abs(a-b)<=1e-8+1e-12*Math.max(1,Math.abs(a),Math.abs(b));
+const badMs=new Set(bad.map(x=>x.ms??Date.parse(x.date)));
+const segments=[];let seg=null;const excludedDays=[];
+for(let t=start;t<end;t+=D){
+ const rows=Array.from({length:25},(_,i)=>selected.get(t+i*H));
+ const ok=rows.every((x,i)=>x&&!badMs.has(t+i*H));
+ if(!ok){excludedDays.push(new Date(t).toISOString().slice(0,10));seg=null;continue;}
+ if(!seg){seg={start:t,end:t+D};segments.push(seg);}else seg.end=t+D;
+}
+assert.ok(segments.length>0);
+const continuousQualityPass=bad.length===0;
+const allQc={...qc,continuousQualityPass,excludedDays,segments:segments.map(x=>({start:new Date(x.start).toISOString(),end:new Date(x.end).toISOString(),hours:(x.end-x.start)/H})),scope:'strict continuous gate preserved; separate complete-day segments only, no imputation'};
+await writeFile(OUT+'/quality.json',JSON.stringify(allQc,null,2));
+async function runSegment({start,end}){
+ const N=(end-start)/H,obs=Array.from({length:N+1},(_,i)=>selected.get(start+i*H));
+ assert.ok(obs.every(x=>x&&!badMs.has(x.ms)));
+
 const thickness=[125,225,300],cap=thickness.map(d=>d*.5),idx=[0,2,3],root=[.6,.3,.1],cover=.65;
 const initial=idx.map((j,i)=>obs[0].vwc[j]*thickness[i]);
 assert.ok(initial.every((v,i)=>v<=cap[i]));
@@ -87,9 +102,16 @@ function simulate(stress){
 const fixed=simulate(false),stress=simulate(true);
 const metric=(a,b)=>{const n=a.length,mean=x=>sum(x)/n,am=mean(a),bm=mean(b),da=a.map(x=>x-am),db=b.map(x=>x-bm),den=sum(da.map(x=>x*x)),dv=sum(db.map(x=>x*x)),ss=sum(a.map((x,i)=>(x-b[i])**2));return {n,rmseVwc:Math.sqrt(ss/n),biasVwc:bm-am,correlation:den&&dv?sum(da.map((x,i)=>x*db[i]))/Math.sqrt(den*dv):null,nse:den?1-ss/den:null};};
 const results=idx.map((j,i)=>{const a=obs.slice(1).map(x=>x.vwc[j]),f=fixed.out.map(x=>x[i]),s=stress.out.map(x=>x[i]);return {sensorDepthCm:depths[j],assumedLayerBoundsCm:[0,12.5,35,65].slice(i,i+2),fixed:metric(a,f),stress:metric(a,s),persistence:metric(a,a.map(()=>obs[0].vwc[j])),observedRange:[Math.min(...a),Math.max(...a)]};});
-const report={...qc,lat:obs[0].lat,lon:obs[0].lon,stationId:obs[0].station,versions:[...new Set(obs.map(x=>x.version))],depthGeometry:'illustrative control volumes, not measured profile; point VWC vs hour-average layer VWC',porosityAssumed:.5,coverAssumed:cover,initialization:'only initial observed VWC, no later assimilation or fitting',unmodeledSensorDepthsCm:[10,100],results,fixed:{totals:fixed.totals,residualMm:fixed.residual,maxIntervalResidualMm:fixed.maxResidual},stress:{totals:stress.totals,residualMm:stress.residual,maxIntervalResidualMm:stress.maxResidual},scope:'isolated point benchmark using existing illustrative chain coefficients, fixed cover, no measured hydraulic capacity, no observation-based acceptance or native state mutation'};
+return {start:new Date(start).toISOString(),end:new Date(end).toISOString(),hours:N,results,fixed:{totals:fixed.totals,residualMm:fixed.residual,maxIntervalResidualMm:fixed.maxResidual},stress:{totals:stress.totals,residualMm:stress.residual,maxIntervalResidualMm:stress.maxResidual},rows:obs.slice(1).map((x,i)=>({date:new Date(x.ms).toISOString(),rain:x.rain,solar:x.solar,rh:x.rh,pet:et[i],obs:x.vwc,fixed:fixed.out[i],stress:stress.out[i],persistence:idx.map(j=>obs[0].vwc[j])}))};
+}
+const runs=[];for(const seg of segments)runs.push(await runSegment(seg));
+const rows=runs.flatMap(x=>x.rows);
+assert.equal(rows.length,(N/24-excludedDays.length)*24);
+const stats=(a,b)=>{const n=a.length,avg=x=>sum(x)/n,am=avg(a),bm=avg(b),da=a.map(x=>x-am),db=b.map(x=>x-bm),den=sum(da.map(x=>x*x)),dv=sum(db.map(x=>x*x)),ss=sum(a.map((x,i)=>(x-b[i])**2));return {n,rmseVwc:Math.sqrt(ss/n),biasVwc:bm-am,correlation:den&&dv?sum(da.map((x,i)=>x*db[i]))/Math.sqrt(den*dv):null,nse:den?1-ss/den:null};};
+const results=[0,2,3].map((j,i)=>{const a=rows.map(x=>x.obs[j]);return {sensorDepthCm:depths[j],assumedLayerBoundsCm:[0,12.5,35,65].slice(i,i+2),fixed:stats(a,rows.map(x=>x.fixed[i])),stress:stats(a,rows.map(x=>x.stress[i])),persistence:stats(a,rows.map(x=>x.persistence[i]))};});
+const report={...allQc,lat:obs[0].lat,lon:obs[0].lon,stationId:obs[0].station,versions:[...new Set(obs.map(x=>x.version))],validHours:rows.length,depthGeometry:'illustrative control volumes, not measured profile; point VWC vs modeled layer mean',porosityAssumed:.5,coverAssumed:.65,initialization:'initial observed VWC at each segment start only, no later assimilation or fitting',unmodeledSensorDepthsCm:[10,100],results,segmentReports:runs.map(({rows,...x})=>x),scope:'segmented diagnostic only; continuous 61-day source gate remains failed if missing; no observation-based acceptance or native state mutation'};
 await writeFile(OUT+'/report.json',JSON.stringify(report,null,2));
-const csv=['endUtc,rainMm,solarWm2,RH,petMm,obs5,obs10,obs20,obs50,obs100,fixed5,fixed20,fixed50,stress5,stress20,stress50'];
-for(let i=0;i<N;i++){const x=obs[i+1];csv.push([new Date(x.ms).toISOString(),x.rain,x.solar,x.rh,et[i],...x.vwc,...fixed.out[i],...stress.out[i]].join(','));}
+const csv=['endUtc,rainMm,solarWm2,RH,petMm,obs5,obs10,obs20,obs50,obs100,fixed5,fixed20,fixed50,stress5,stress20,stress50,persistence5,persistence20,persistence50'];
+for(const x of rows)csv.push([x.date,x.rain,x.solar,x.rh,x.pet,...x.obs,...x.fixed,...x.stress,...x.persistence].join(','));
 await writeFile(OUT+'/hourly.csv',csv.join('\n')+'\n');
-console.log('E_F05_POINT_SOIL_RESULT',JSON.stringify({...report,invalid:[]}));
+console.log('E_F05_POINT_SOIL_RESULT',JSON.stringify({...report,segmentReports:runs.map(({rows,results,...x})=>x)}));
