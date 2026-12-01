@@ -47,12 +47,12 @@ function production(e,adapter=null){
  for(const [kind,local,remote] of [['grain',0,1],['animal',1,0]]){
   if(adapter&&!adapter.active(e,local===0?'A':'B'))continue;
   const k=kind+'Warehouse',q=e[k];if(q>0&&e.labor[local]>0&&energy(e,50)){delivery(e,local,kind,q*.5);e.labor[local]--;}
-  if(e[k]>0&&e.labor[local]>0){if(e.mode==='blocked')e.counts.blockedTransport++;else if(energy(e,100)){delivery(e,remote,kind,e[k]);e.labor[local]--;}}
+  if(e[k]>0&&e.labor[local]>0){if(e.mode==='blocked'||(adapter?.freight&&!adapter.freight(e,local,remote)))e.counts.blockedTransport++;else if(energy(e,100)){delivery(e,remote,kind,e[k]);e.labor[local]--;}}
  }
  sow(e,adapter);e.labor=[0,0];
 }
 function marketBuy(e,q,p,site,adapter=null){
- const m=e.markets.find(x=>x.id===site.id);e.counts.orders++;
+ const m=e.markets.find(x=>x.id===site.id);e.counts.orders++;if(adapter?.access&&!adapter.access(e,q,p,site))return {accepted:false,reason:'service_capacity'};
  const available=kinds.filter(k=>m.stock[k]>=q.amount).sort((a,b)=>m.price[a]-m.price[b]||(a<b?-1:1));
  if(!available.length||site.foodKgC<q.amount){e.counts.rejectedStock++;return {accepted:false,reason:'market_stock'};}
  const affordable=available.filter(k=>e.wallets[p.id]>=m.price[k]+1);
@@ -67,14 +67,17 @@ function work(e,q,p,site,adapter=null){
 export function advanceEconomy(previous,adapter=null){
  validate(previous);const e=structuredClone(previous);e.lastTrades=[];if(e.finance&&!adapter)throw Error('H02_FINANCE_ADAPTER_REQUIRED');if(adapter)adapter.before(e);
  quote(e);
- const next=advanceLife(e.life,{buy:(q,p,a)=>marketBuy(e,q,p,a,adapter),work:(q,p,a)=>work(e,q,p,a,adapter)});
+ const next=advanceLife(e.life,{buy:(q,p,a)=>marketBuy(e,q,p,a,adapter),work:(q,p,a)=>work(e,q,p,a,adapter),access:(q,p,a)=>!adapter?.access||adapter.access(e,q,p,a)});
  for(const p of next.people)if(!Object.hasOwn(e.wallets,p.id))e.wallets[p.id]=0;
  e.life=next;
  // Market starts with zero edible stock. Every consumed lot was delivered from production.
- const c=e.life.consumed.foodKgC,w=e.life.consumed.waterM3;
- e.soil+=c;e.life.consumed.foodKgC=0;e.life.marketBoundary.outKgC+=c;e.counts.returnedKgC+=c;e.counts.producedConsumedKgC+=c;
- // Water returned to its synthetic local authority; no new water created.
- e.life.sites[0].waterM3+=w/2;e.life.sites[1].waterM3+=w-w/2;e.life.consumed.waterM3=0;e.counts.returnedM3+=w;
+ const newConsumed=e.life.consumed.foodKgC-previous.life.consumed.foodKgC;
+ const returns=adapter?.returns?adapter.returns(e):{c:e.life.consumed.foodKgC,w:e.life.consumed.waterM3};const {c,w}=returns;
+ assert(nn(c)&&nn(w)&&c<=e.life.consumed.foodKgC&&w<=e.life.consumed.waterM3,'RETURN_CAPACITY');
+ e.soil+=c;e.life.consumed.foodKgC-=c;e.life.marketBoundary.outKgC+=c;e.counts.returnedKgC+=c;e.counts.producedConsumedKgC+=newConsumed;
+ // Unprocessed stock stays in the audited consumed pool; no new water created.
+ e.life.sites[0].waterM3+=w/2;e.life.sites[1].waterM3+=w-w/2;e.life.consumed.waterM3-=w;e.counts.returnedM3+=w;
+ if(adapter?.preProduction)adapter.preProduction(e,previous);
  if(e.life.revision===1)sow(e,adapter);
  production(e,adapter);if(adapter)adapter.after(e,previous);
  if(e.life.revision%60===0)e.history.push(metrics(e));if(e.history.length>2160)e.history.shift();

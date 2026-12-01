@@ -46,14 +46,14 @@ export function advanceLife(previous,market=null){
  const receipts=ordered.map(q=>{
   const p=byId.get(q.agentId),a=sites.get(p.cellId);let accepted=true,reason='accepted';
   if(q.kind==='seekWater'||q.kind==='seekFood'){
-   const k=q.kind==='seekWater'?'waterM3':'foodKgC';accepted=a[k]>=q.amount;if(q.kind==='seekFood'&&market){const result=market.buy(q,p,a);accepted=result.accepted;if(!accepted)reason=result.reason;}if(accepted){a[k]-=q.amount;p[k]+=q.amount;}
+   const k=q.kind==='seekWater'?'waterM3':'foodKgC';accepted=a[k]>=q.amount;if(q.kind==='seekFood'&&market){const result=market.buy(q,p,a);accepted=result.accepted;if(!accepted)reason=result.reason;}if(q.kind==='seekWater'&&accepted&&market?.access&&!market.access(q,p,a)){accepted=false;reason='service_capacity';}if(accepted){a[k]-=q.amount;p[k]+=q.amount;}
   }else if(q.kind==='drink'||q.kind==='eat'){
    const k=q.kind==='drink'?'waterM3':'foodKgC';accepted=p[k]>=q.amount;if(accepted){p[k]-=q.amount;t.consumed[k]+=q.amount;}
   }else if(q.kind==='move'){
    accepted=!t.blocked&&sites.has(q.destination)&&q.destination!==p.cellId;
    if(accepted){const from=p.cellId;p.cellId=q.destination;t.counts.moves++;event.push({kind:'move',id:p.id,from,to:p.cellId});}
    else {reason='route_blocked';t.counts.blocked++;}
-  }else if(q.kind==='study'){accepted=a.school&&p.ageDays>=2190&&p.ageDays<6570;if(accepted){p.educationMinutes++;t.counts.studies++;}}
+  }else if(q.kind==='study'){accepted=a.school&&p.ageDays>=2190&&p.ageDays<6570;if(accepted&&market?.access&&!market.access(q,p,a)){accepted=false;reason='service_capacity';}if(accepted){p.educationMinutes++;t.counts.studies++;}}
   if(q.kind==='work'&&market){const result=market.work(q,p,a);accepted=result.accepted;if(!accepted)reason=result.reason;}
   if(!accepted&&reason==='accepted')reason='insufficient_stock_or_access';
   t.counts[accepted?'accepted':'rejected']++;
