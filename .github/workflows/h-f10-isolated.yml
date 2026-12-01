@@ -119,3 +119,30 @@ jobs:
           path: |
             h08-long.log
             h08-checkpoint.json
+
+  h09-seven-day:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [trace, contract]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: H09 actual 100-person seven-day paired diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          node experiments/human-h09/long.mjs ${{ matrix.mode }} | tee h09-${{ matrix.mode }}-long.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h09-seven-day-${{ matrix.mode }}
+          path: |
+            h09-${{ matrix.mode }}-long.log
+            h09-${{ matrix.mode }}-checkpoint.json

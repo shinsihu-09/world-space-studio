@@ -1,4 +1,4 @@
-import {activityPaid,activityUsed,activityBoundary,activityDiscard} from '../human-h09/activity.mjs';
+import {activityPaid,activityUsed,activityBoundary,activityDiscard,harvestPlan} from '../human-h09/activity.mjs';
 import {quoteMarkets,recordOrder,recordWork,jobOffer,marketClosed} from '../human-h09/contracts.mjs';
 import {createLife,advanceLife,validate as validateLife,metrics as lifeMetrics} from '../human-h01/life.mjs';
 export const VERSION='ws-h02-economy-v1',LOT=.0002;
@@ -42,9 +42,11 @@ function production(e,adapter=null){
  if(e.crop>0 ? e.life.revision-e.plantedMinute<60 : e.life.revision%60!==0)return;
  // Harvest when the actual planting clock reaches 60 minutes; no extra hourly rounding.
  if((!adapter||adapter.active(e,'A'))&&e.crop>0&&e.life.revision-e.plantedMinute>=60&&e.labor[0]>0&&e.toolKg>0&&e.energyJ>=1000){
-  const labor=e.labor[0],factor=adapter?.yieldFactor?adapter.yieldFactor(e):1,h=e.h08, cfg=h?.config, q=Math.min(e.soil,e.mode==='failure'?0:(cfg?.laborKgC??.002)*labor*factor,(cfg?.growthCapKgC??.16)*factor,cfg?e.life.sites[0].waterM3/cfg.irrigationM3PerKgC:Infinity);
+  const labor=e.labor[0],factor=adapter?.yieldFactor?adapter.yieldFactor(e):1,h=e.h08, cfg=h?.config;
+  const plan=e.h09?.activity?.method==='fifo-contract-v1'?harvestPlan(labor,(cfg?.laborKgC??.002)*factor,Math.min(e.soil,e.mode==='failure'?0:Infinity,(cfg?.growthCapKgC??.16)*factor,cfg?e.life.sites[0].waterM3/cfg.irrigationM3PerKgC:Infinity)):null;
+  const q=plan?plan.growth:Math.min(e.soil,e.mode==='failure'?0:(cfg?.laborKgC??.002)*labor*factor,(cfg?.growthCapKgC??.16)*factor,cfg?e.life.sites[0].waterM3/cfg.irrigationM3PerKgC:Infinity),used=plan?.used??1;
   if(energy(e,1000)){if(h){const w=q*cfg.irrigationM3PerKgC;e.life.sites[0].waterM3-=w;e.life.consumed.waterM3+=w;h.irrigationM3+=w;h.growthKgC+=q;h.growthCycles+=q>0?1:0;}e.soil-=q;e.crop+=q;const harvest=e.crop;e.crop=0;const seed=harvest*.2,feed=harvest*.1,grain=harvest-seed-feed;e.seed+=seed;e.feed+=feed;e.grainWarehouse+=grain;e.counts.harvests++;e.counts.harvestKgC+=harvest;e.counts.reseedKgC+=seed;
-   const wear=Math.min(e.toolKg,.01);e.toolKg-=wear;e.scrapKg+=wear;e.labor[0]=Math.max(0,labor-1);activityUsed(e,'A','harvest',1,{growthKgC:q,harvestKgC:harvest,grainKgC:grain,feedProducedKgC:feed,waterM3:h?q*cfg.irrigationM3PerKgC:0,wearKg:wear,energyJ:1000,growthLaborAvailable:labor});}
+   const wear=Math.min(e.toolKg,.01);e.toolKg-=wear;e.scrapKg+=wear;e.labor[0]=Math.max(0,labor-used);activityUsed(e,'A','harvest',used,{growthKgC:q,harvestKgC:harvest,grainKgC:grain,feedProducedKgC:feed,waterM3:h?q*cfg.irrigationM3PerKgC:0,wearKg:wear,energyJ:1000,growthLaborAvailable:labor});}
  }
  if((!adapter||adapter.active(e,'B'))&&e.feed>0&&e.labor[1]>0&&energy(e,200)){const q=Math.min(e.feed,e.h08?.config.feedCapKgC??.02);e.feed-=q;e.animal+=q*.5;e.soil+=q*.5;const sale=Math.min(e.animal,e.h08?.config.animalSaleCapKgC??.015);e.animal-=sale;e.animalWarehouse+=sale;e.counts.animalKgC+=sale;e.labor[1]--;activityUsed(e,'B','livestock',1,{feedKgC:q,animalKgC:sale,energyJ:200});}
  if((!adapter||adapter.active(e,'A'))&&e.toolKg<.99&&e.rawKg>=.02&&e.labor[0]>0&&e.energyJ>=100&&(!adapter||adapter.invest(e,20))&&energy(e,100)){e.rawKg-=.02;e.toolKg+=.02;e.counts.toolMadeKg+=.02;e.labor[0]--;activityUsed(e,'A','tool',1,{rawKg:.02,toolKg:.02,energyJ:100});}
