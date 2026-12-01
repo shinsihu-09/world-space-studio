@@ -12,7 +12,18 @@ with sync_playwright() as p:
     target=page.evaluate("""()=>{const id='PX/7/26/53',c=document.querySelector('#uMap'),w=c.width/4;return {id,x:(2+(26+.5)/128)*w/c.width,y:(2-(53+.5)/128)*w/c.height};}""")
     box=page.locator('#uMap').bounding_box()
     page.locator('#uMap').click(position={'x':box['width']*target['x'],'y':box['height']*target['y']})
+    # Preserve map-pick evidence. A level-7 tile can be narrower than CSS click resolution.
+    actual=page.locator('#uSelection').inner_text()
+    print('E_F05_MAP_PICK_PROBE',{'target':target['id'],'actual':actual,'box':box})
+    assert actual.startswith('PX/'),actual
+    page.locator('#eGroundCell').fill('invalid')
+    page.locator('#eGroundSelect').click()
+    expect(page.locator('#eGroundSelectStatus')).to_contain_text('현재 격자에 없는')
+    expect(page.locator('#uSelection')).to_have_text(actual)
+    page.locator('#eGroundCell').fill(target['id'])
+    page.locator('#eGroundSelect').click()
     expect(page.locator('#uSelection')).to_have_text(target['id'])
+    expect(page.locator('#eGroundSelectStatus')).to_contain_text(target['id'])
     page.locator('#eGroundScenario').select_option('native-water')
     page.locator('#eGroundTrial').click()
     expect(page.locator('#eGroundStatus')).to_contain_text('보존 검증 통과',timeout=120000)
