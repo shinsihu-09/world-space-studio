@@ -24,8 +24,10 @@ export function createEconomy(n=100,mode='normal'){
 }
 function energy(e,j){if(e.energyJ<j)return false;e.energyJ-=j;e.dissipatedJ+=j;return true;}
 function sow(e,adapter=null){if(adapter&&!adapter.active(e,'A'))return;if(e.crop!==0||e.seed<=0||e.labor[0]<1||!energy(e,100))return;const q=Math.min(e.seed,e.h08?.config.seedCapKgC??.04);e.seed-=q;e.crop=q;e.labor[0]--;e.plantedMinute=e.life.revision;e.counts.sown++;}
+// Optional compensated accumulation preserves the same H01 1e-10 conservation tolerance. Each amount is an actual transaction; no residual injection.
+export function addBoundary(t,key,amount){assert(['inKgC','outKgC'].includes(key)&&nn(amount),'BOUNDARY_ADD');const b=t.marketBoundary;if(!b.compensation){b[key]+=amount;return;}const y=amount-b.compensation[key],next=b[key]+y;b.compensation[key]=(next-b[key])-y;b[key]=next;}
 // The owner of this isolated economy moves stocks. H01 keeps its own audited boundary.
-function delivery(e,i,kind,q){if(q<=0)return;const k=kind+'Warehouse';assert(e[k]>=q,'WAREHOUSE');e[k]-=q;e.markets[i].stock[kind]+=q;e.life.sites[i].foodKgC+=q;e.life.marketBoundary.inKgC+=q;e.counts.transportKgC+=q;}
+function delivery(e,i,kind,q){if(q<=0)return;const k=kind+'Warehouse';assert(e[k]>=q,'WAREHOUSE');e[k]-=q;e.markets[i].stock[kind]+=q;e.life.sites[i].foodKgC+=q;addBoundary(e.life,'inKgC',q);e.counts.transportKgC+=q;}
 function quote(e){
  const cs=new Map(e.life.cognition.people.map(p=>[p.id,p]));
  for(let i=0;i<2;i++){const m=e.markets[i],hungry=e.life.people.filter(p=>p.cellId===m.id&&cs.get(p.id)?.alive&&cs.get(p.id).hunger>.25).length;
@@ -68,14 +70,14 @@ function work(e,q,p,site,adapter=null){
 export function advanceEconomy(previous,adapter=null){
  validate(previous);const e=structuredClone(previous);e.lastTrades=[];if(e.finance&&!adapter)throw Error('H02_FINANCE_ADAPTER_REQUIRED');if(adapter)adapter.before(e);
  quote(e);
- const next=advanceLife(e.life,{buy:(q,p,a)=>marketBuy(e,q,p,a,adapter),work:(q,p,a)=>work(e,q,p,a,adapter),access:(q,p,a)=>!adapter?.access||adapter.access(e,q,p,a),move:(q,p,a)=>!adapter?.move||adapter.move(e,q,p,a),observe:(p,a)=>{const m=e.markets.find(m=>m.id===a.id);return {cash:e.wallets[p.id],foodLotPrice:Math.min(...Object.values(m.price)),fee:1,...(e.life.cognition.h07?.mode==='adaptive'?{marketQuotes:kinds.map(kind=>({kind,stockKgC:m.stock[kind],price:m.price[kind]}))}:{})};}});
+ const next=advanceLife(e.life,{buy:(q,p,a)=>marketBuy(e,q,p,a,adapter),work:(q,p,a)=>work(e,q,p,a,adapter),access:(q,p,a)=>!adapter?.access||adapter.access(e,q,p,a),move:(q,p,a)=>!adapter?.move||adapter.move(e,q,p,a),observe:(p,a)=>{const m=e.markets.find(m=>m.id===a.id);return {cash:e.wallets[p.id],foodLotPrice:Math.min(...Object.values(m.price)),fee:1,...(e.h08?.accessPolicy==='household'?{mealDemandLimited:true}:{}),...(e.life.cognition.h07?.mode==='adaptive'?{marketQuotes:kinds.map(kind=>({kind,stockKgC:m.stock[kind],price:m.price[kind]}))}:{})};}});
  for(const p of next.people)if(!Object.hasOwn(e.wallets,p.id))e.wallets[p.id]=0;
  e.life=next;
  // Market starts with zero edible stock. Every consumed lot was delivered from production.
  const newConsumed=e.life.consumed.foodKgC-previous.life.consumed.foodKgC;
  const returns=adapter?.returns?adapter.returns(e):{c:e.life.consumed.foodKgC,w:e.life.consumed.waterM3};const {c,w}=returns;
  assert(nn(c)&&nn(w)&&c<=e.life.consumed.foodKgC&&w<=e.life.consumed.waterM3,'RETURN_CAPACITY');
- e.soil+=c;e.life.consumed.foodKgC-=c;e.life.marketBoundary.outKgC+=c;e.counts.returnedKgC+=c;e.counts.producedConsumedKgC+=newConsumed;
+ e.soil+=c;e.life.consumed.foodKgC-=c;addBoundary(e.life,'outKgC',c);e.counts.returnedKgC+=c;e.counts.producedConsumedKgC+=newConsumed;
  // Unprocessed stock stays in the audited consumed pool; no new water created.
  e.life.sites[0].waterM3+=w/2;e.life.sites[1].waterM3+=w-w/2;e.life.consumed.waterM3-=w;e.counts.returnedM3+=w;
  if(adapter?.preProduction)adapter.preProduction(e,previous);

@@ -22,9 +22,9 @@ export function rankH07(p,o,mode){const h=p.h07,energy=clamp(h.energy.deficit/(2
  const adaptive=mode==='adaptive',missing=[o.risk,o.localWaterM3,o.localFoodKgC].some(v=>v===null||v===undefined);
  const options=[option('rest',1.8*rest+.2*(1-p.health)),option('shelter',adaptive?2.4*Math.max(0,risk-.15):2.4*risk),option('observe',adaptive?(missing?.06:-.15):.06)];
  const portion=.003,waterPortion=.0003;
- const foodLots=Math.min(15,Math.floor((o.foodKgC??0)/.0002+1e-10));if(foodLots>0)options.push(option('eat',2.7*energy,foodLots*.0002,'kg_C'));
+ const foodLots=Math.min(15,Math.floor((o.foodKgC??0)/.0002+1e-10));const eatLots=o.mealDemandLimited?Math.min(foodLots,Math.max(0,Math.floor((h.energy.deficit+1.25*h.scale)/2))):foodLots;if(eatLots>0)options.push(option('eat',2.7*energy,eatLots*.0002,'kg_C'));
  const drinkLots=Math.min(3,Math.floor((o.waterM3??0)/.0001+1e-10));if(drinkLots>0)options.push(option('drink',3.4*water,drinkLots*.0001,'m3'));
- const localLots=Math.min(15,Math.floor((o.localFoodKgC??0)/.0002+1e-10)),cashLots=o.cash===undefined?15:Math.floor(Math.max(0,o.cash-(o.fee??1))/Math.max(1,o.foodLotPrice??1)),buyLots=adaptive&&o.marketQuotes!==undefined?affordableLots(o):Math.min(localLots,cashLots);
+ const localLots=Math.min(15,Math.floor((o.localFoodKgC??0)/.0002+1e-10)),cashLots=o.cash===undefined?15:Math.floor(Math.max(0,o.cash-(o.fee??1))/Math.max(1,o.foodLotPrice??1)),availableLots=adaptive&&o.marketQuotes!==undefined?affordableLots(o):Math.min(localLots,cashLots),buyLots=o.mealDemandLimited?Math.min(availableLots,Math.max(0,Math.ceil((h.energy.deficit+60*1.25*h.scale)/2)-foodLots)):availableLots;
  if(buyLots>0&&foodLots<15)options.push(option('seekFood',2.15*energy+.15*(1-foodLots/15)-.12,buyLots*.0002,'kg_C'));
  const waterLots=Math.min(3,Math.floor((o.localWaterM3??0)/.0001+1e-10));if(waterLots>0&&drinkLots<3)options.push(option('seekWater',2.65*water-.08,waterLots*.0001,'m3'));
  if(o.ageDays>=6570)options.push(option('work',.38+.12*p.skill+(o.cash===undefined?0:.85*clamp((60-o.cash)/60))-.5*risk));

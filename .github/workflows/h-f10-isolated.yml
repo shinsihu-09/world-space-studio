@@ -104,11 +104,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: H08 hourly access experiment 100 initial agents 129600 actual minute steps
+      - name: H08 household access experiment 100 initial agents 129600 actual minute steps
         shell: bash
         run: |
           set -euo pipefail
-          node experiments/human-h08/long.mjs hourly | tee h08-long.log
+          node experiments/human-h08/long.mjs household | tee h08-long.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

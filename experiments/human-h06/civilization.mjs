@@ -26,7 +26,7 @@ const ext={
   if(c.mode==='shock'&&m===90)log(e,'regional_shock',{region:'A',risk:.95});if(c.mode==='shock'&&m===120)log(e,'shock_ended',{region:'A'});
   // Demand-aware redistribution of existing pools; no external refill. Hourly decisions and paid freight every 10 minutes.
   fundUtilities(e);if(m>0&&m%10===0)rebalanceResources(e);
-  if(m>0&&m%60===0){allocateWater(e);const groups=shareHouseholdCash(e);if(m%1440===0||e.h08?.accessPolicy==='hourly'){distributeSurplus(e,groups);shareHouseholdCash(e);}}
+  if(m>0&&m%60===0){allocateWater(e);const groups=shareHouseholdCash(e);if(m%1440===0||['hourly','household'].includes(e.h08?.accessPolicy)){distributeSurplus(e,groups);shareHouseholdCash(e);}}
  },
  // Paid jobs are bounded by production demand per crop cycle, not every available worker-minute.
  workAllowed(e,q,p,s){const i=s.id==='A'?0:1,n=e.life.cognition.people.filter(p=>p.alive).length,limit=i===0?Math.max(12,Math.ceil(n*(e.h08?.config.workQuotaA??.45))):Math.max(8,Math.ceil(n*(e.h08?.config.workQuotaB??.14)));return e.labor[i]<limit;},
