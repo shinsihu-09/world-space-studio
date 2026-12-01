@@ -56,13 +56,14 @@ function production(e,adapter=null){
  sow(e,adapter);e.labor=[0,0];
 }
 function marketBuy(e,q,p,site,adapter=null){
- const m=e.markets.find(x=>x.id===site.id);e.counts.orders++;if(e.h09&&marketClosed(e))return {accepted:false,reason:'market_closed'};if(adapter?.access&&!adapter.access(e,q,p,site))return {accepted:false,reason:'service_capacity'};
+ const m=e.markets.find(x=>x.id===site.id);e.counts.orders++;if(e.h09&&marketClosed(e))return {accepted:false,reason:'market_closed'};const screened=e.h09?.matching==='screened';if(!screened&&adapter?.access&&!adapter.access(e,q,p,site))return {accepted:false,reason:'service_capacity'};
  const available=kinds.filter(k=>m.stock[k]>=q.amount).sort((a,b)=>m.price[a]-m.price[b]||(a<b?-1:1));
  if(!available.length||site.foodKgC<q.amount){e.counts.rejectedStock++;return {accepted:false,reason:'market_stock'};}
  const lots=e.life.cognition.h07?Math.round(q.amount/LOT):1;assert(lots>=1&&Math.abs(q.amount-lots*LOT)<=1e-12,'TRADE_LOT');
  const affordable=available.filter(k=>e.wallets[p.id]>=m.price[k]*lots+1);
  const kind=adapter&&affordable.length?adapter.choose(e,p,m,affordable):available[0];assert(available.includes(kind),'CHOICE');const price=m.price[kind]*lots,fee=1,total=price+fee;
  if(e.wallets[p.id]<total){e.counts.rejectedBudget++;return {accepted:false,reason:'market_budget'};}
+ if(screened&&adapter?.access&&!adapter.access(e,q,p,site))return {accepted:false,reason:'service_capacity'};
  e.wallets[p.id]-=total;e.treasury+=total;if(adapter)adapter.sale(e,kind,price,fee);m.stock[kind]-=q.amount;e.counts.trades++;e.counts.fees+=fee;e.lastTrades.push({tick:q.tick,agentId:p.id,market:site.id,kind,kgC:q.amount,price,fee});return {accepted:true,reason:'market_purchase'};
 }
 function work(e,q,p,site,adapter=null){
@@ -90,10 +91,10 @@ export function advanceEconomy(previous,adapter=null){
 }
 export function save(e){return JSON.stringify(validate(e));}
 export function load(raw){assert(typeof raw==='string'&&raw.length<25000000,'SAVE');return validate(JSON.parse(raw));}
-export function probeTrade(e,{cash=0,stock=0,animalStock=0}={}){
+export function probeTrade(e,{cash=0,stock=0,animalStock=0,serviceAvailable}={}){
  // Explicit separate test fixture; never changes live state.
  const c=structuredClone(e),p=c.life.people[0],m=c.markets.find(x=>x.id===p.cellId),a=c.life.sites.find(x=>x.id===p.cellId);
  c.wallets[p.id]=cash;m.stock={grain:stock,animal:animalStock};a.foodKgC=stock+animalStock;
- const before={wallet:c.wallets[p.id],stock:{...m.stock},treasury:c.treasury};const result=marketBuy(c,{tick:c.life.cognition.tick,amount:LOT},p,a);
- return {result,before,after:{wallet:c.wallets[p.id],stock:{...m.stock},treasury:c.treasury},trade:c.lastTrades.at(-1)??null};
+ const before={wallet:c.wallets[p.id],stock:{...m.stock},treasury:c.treasury};let serviceCalls=0;const adapter=serviceAvailable===undefined?null:{access(){serviceCalls++;return serviceAvailable;},choose(e,p,m,k){return k[0];},sale(){}};const result=marketBuy(c,{tick:c.life.cognition.tick,amount:LOT},p,a,adapter);
+ return {result,before,...(serviceAvailable===undefined?{}:{serviceCalls}),after:{wallet:c.wallets[p.id],stock:{...m.stock},treasury:c.treasury},trade:c.lastTrades.at(-1)??null};
 }
