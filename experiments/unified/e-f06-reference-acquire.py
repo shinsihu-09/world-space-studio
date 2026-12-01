@@ -45,7 +45,14 @@ def flux(site,variable,index):
         if not row or not row[ti][:4].isdigit():continue
         value=float(row[vi]);assert math.isfinite(value) and abs(value)<1e4
         data.append({'date':row[ti][:10],'lat':float(row[la]),'lon':float(row[lo]),'value':value})
+    # NCSS may include the next 00:00 sample when the end time is rounded.
+    # Retain raw CSV and record excluded timestamps. In-window rows remain strict.
+    extra=[r['date'] for r in data if r['date'] not in dates]
+    assert not extra or extra==['2020-08-01'],(variable,extra)
+    data=[r for r in data if r['date'] in dates]
     assert [r['date'] for r in data]==dates,(variable,len(data),data[:2])
+    meta[f'r2-{index}-{variable}.csv']['excludedDates']=extra
+    (out/'source-metadata.json').write_text(json.dumps(meta,indent=2))
     assert len({(r['lat'],r['lon']) for r in data})==1
     return data
 for n,c in enumerate(sites):
