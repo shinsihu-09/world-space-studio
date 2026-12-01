@@ -55,7 +55,8 @@ function marketBuy(e,q,p,site,adapter=null){
  const m=e.markets.find(x=>x.id===site.id);e.counts.orders++;
  const available=kinds.filter(k=>m.stock[k]>=q.amount).sort((a,b)=>m.price[a]-m.price[b]||(a<b?-1:1));
  if(!available.length||site.foodKgC<q.amount){e.counts.rejectedStock++;return {accepted:false,reason:'market_stock'};}
- const kind=available[0],price=m.price[kind],fee=1,total=price+fee;
+ const affordable=available.filter(k=>e.wallets[p.id]>=m.price[k]+1);
+ const kind=adapter&&affordable.length?adapter.choose(e,p,m,affordable):available[0];assert(available.includes(kind),'CHOICE');const price=m.price[kind],fee=1,total=price+fee;
  if(e.wallets[p.id]<total){e.counts.rejectedBudget++;return {accepted:false,reason:'market_budget'};}
  e.wallets[p.id]-=total;e.treasury+=total;if(adapter)adapter.sale(e,kind,price,fee);m.stock[kind]-=q.amount;e.counts.trades++;e.counts.fees+=fee;e.lastTrades.push({tick:q.tick,agentId:p.id,market:site.id,kind,kgC:q.amount,price,fee});return {accepted:true,reason:'market_purchase'};
 }

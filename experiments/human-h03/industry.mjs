@@ -48,6 +48,8 @@ const adapter={
   if(!f.jobs[p.id]?.active){firm.hired++;f.jobs[p.id]={firm:id,active:true,lastPaid:e.life.revision};}
   f.jobs[p.id].lastPaid=e.life.revision;firm.cash-=wage;firm.wages+=wage;f.minuteJobs[id]++;return wage;
  },
+ // Heterogeneous, bounded willingness to pay; default H02 still uses cheapest available food.
+ choose(e,p,m,available){const preference=Array.from(p.id).reduce((a,c)=>a+c.charCodeAt(0),0)%4===0?2:0;return [...available].sort((a,b)=>(m.price[a]-(a==='animal'?preference:0))-(m.price[b]-(b==='animal'?preference:0))||(a<b?-1:1))[0];},
  sale(e,kind,price,fee){const f=e.finance,q=f.firms[kind==='grain'?'A':'B'];q.cash+=price;q.revenue+=price;f.service+=fee;f.fees+=fee;},
  invest(e,amount){const f=e.finance,q=f.firms.A;if(q.status!=='active'||q.cash<amount)return false;q.cash-=amount;q.investment+=amount;q.capital+=amount;f.service+=amount;event(e,'investment',{firm:'A',amount});return true;},
  after(e,previous){const f=e.finance,b=f.bank,q=f.firms.A,wear=Math.round((e.scrapKg-previous.scrapKg)*1000);if(wear){check(wear>0&&q.capital>=wear,'DEPRECIATION');q.capital-=wear;q.depreciation+=wear;}
