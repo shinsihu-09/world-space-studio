@@ -2,6 +2,7 @@
 // Geometry/receiver and initial soil/surface water are native. All process
 // coefficients and finite active bedrock thickness are illustrative.
 import {getCellState,compensatedSum as sum} from './simulation-state.js';
+import {allocateStressET} from './e-f05-et-stress.js';
 import {getDrainageTopology} from './drainage-topology.js';
 import {prepareGlobalRainfallContext} from './global-climate-forcing.js';
 import {GLOBAL_CLIMATE_END_TICKS,GLOBAL_CLIMATE_METADATA} from './global-climate-contract.js';
@@ -16,7 +17,7 @@ const caps=c=>FR.map(f=>f*c.soil/c.density*c.porosity/(1-c.porosity));
 const totals=s=>({waterM3:sum(s.cells.map(water)),mineralKg:sum(s.cells.map(mineral))});
 const mm=(c,v)=>v*c.area/1000;
 export function createChain(base,cellId,preset){
- check(base.grid.cellCount===49152&&['historical','storm'].includes(preset)&&base.clock.ticks+BigInt(DAY)*1000000n<=GLOBAL_CLIMATE_END_TICKS,'PROFILE');
+ check(base.grid.cellCount===49152&&['historical','storm','storm-stress'].includes(preset)&&base.clock.ticks+BigInt(DAY)*1000000n<=GLOBAL_CLIMATE_END_TICKS,'PROFILE');
  const g=base.grid,top=getDrainageTopology(base);let i=g.cellIndex.get(cellId);check(Number.isInteger(i),'CELL');
  const cells=[];let terminal=null;const seen=new Set();
  while(i>=0&&cells.length<8){
@@ -29,6 +30,7 @@ export function createChain(base,cellId,preset){
  if(i>=0&&terminal===null)terminal=g.cellIds[i];
  check(cells.length>=2&&cells[0].soil>0,'LAND_CHAIN');
  const s={schema:'e-f05-land-chain-v1',preset,sourceTick:String(base.clock.ticks),seconds:0,cells,terminal,sourceId:GLOBAL_CLIMATE_METADATA.id,sourceSha256:GLOBAL_CLIMATE_METADATA.assetSha256,initial:null,ledger:{rainM3:0,evapM3:0,transpirationM3:0,outletM3:0,outletKg:0,routedM3:0,routedKg:0,infiltrationM3:0,percolationM3:0,baseflowM3:0,weatheredKg:0,erodedKg:0,depositedKg:0,maxWaterResidualM3:0,maxMineralResidualKg:0}};
+ if(preset==='storm-stress')Object.assign(s.ledger,{etDemandM3:0,etUnmetM3:0});
  s.initial=totals(s);check(cells.every(c=>c.layers.every((w,k)=>w<=caps(c)[k]+1e-7)),'INITIAL_CAPACITY');return s;
 }
 function interval(s,forcing){
@@ -43,11 +45,16 @@ function interval(s,forcing){
    const inf=Math.min(c.surface,Math.max(0,cap[0]-c.layers[0]),mm(c,4*(1+.8*c.cover)*(1-.8*c.layers[0]/cap[0])*DT/3600));c.surface-=inf;c.layers[0]+=inf;f.infiltrationM3+=inf;
    for(let k=0;k<2;k++){const q=Math.min(c.layers[k],Math.max(0,cap[k+1]-c.layers[k+1]),mm(c,[2,1][k]*c.layers[k]/cap[k]*DT/3600));c.layers[k]-=q;c.layers[k+1]+=q;}
    const q=Math.min(c.layers[2],mm(c,.4*c.layers[2]/cap[2]*DT/3600));c.layers[2]-=q;c.ground+=q;f.percolationM3+=q;
-   const target=demand*(1-c.cover);e=Math.min(c.surface,target);c.surface-=e;const top=Math.min(c.layers[0],target-e);c.layers[0]-=top;e+=top;
-   for(let k=0;k<3;k++){const q=Math.min(c.layers[k],demand*c.cover*ROOT[k]);c.layers[k]-=q;tr+=q;}
+   if(s.preset==='storm-stress'){
+    const et=allocateStressET({surface:c.surface,layers:c.layers,caps:cap,demand,cover:c.cover,roots:ROOT});c.surface=et.surface;c.layers=et.layers;e=et.evap;tr=et.tr;
+   }else{
+    const target=demand*(1-c.cover);e=Math.min(c.surface,target);c.surface-=e;const top=Math.min(c.layers[0],target-e);c.layers[0]-=top;e+=top;
+    for(let k=0;k<3;k++){const q=Math.min(c.layers[k],demand*c.cover*ROOT[k]);c.layers[k]-=q;tr+=q;}
+   }
    c.cover=evolveVegetationCover(c.cover,c.soil/c.density/(1-c.porosity)/c.area,sum(c.layers.map((w,k)=>ROOT[k]*w/cap[k])),DT,DEFAULT_VEGETATION_CONFIG);
   }else{e=Math.min(c.surface,demand);c.surface-=e;}
   f.evapM3+=e;f.transpirationM3+=tr;check(e+tr<=demand+1e-8,'EVAP_LIMIT');
+  if(s.preset==='storm-stress'){f.etDemandM3=(f.etDemandM3??0)+demand;f.etUnmetM3=(f.etUnmetM3??0)+Math.max(0,demand-e-tr);}
   const runoff=Math.max(0,c.surface-mm(c,1));c.surface-=runoff;c.channel+=runoff;
   const base=c.ground*(-Math.expm1(-.05*DT/3600));c.ground-=base;c.channel+=base;f.baseflowM3+=base;
   // finite illustrative rock reserve -> soil -> mobile sediment -> deposition
@@ -68,6 +75,7 @@ function interval(s,forcing){
  const next=totals(s),expectedW=sum([prev.waterM3,f.rainM3,-f.evapM3,-f.transpirationM3,-f.outletM3]),expectedM=prev.mineralKg-f.outletKg;
  check(close(next.waterM3,expectedW)&&close(next.mineralKg,expectedM),'CHAIN_BALANCE');
  for(const [k,v] of Object.entries(f))s.ledger[k]+=v;
+ if(s.preset==='storm-stress')check(close(s.ledger.etDemandM3,sum([s.ledger.evapM3,s.ledger.transpirationM3,s.ledger.etUnmetM3])),'ET_DEMAND_BALANCE');
  s.ledger.maxWaterResidualM3=Math.max(s.ledger.maxWaterResidualM3,Math.abs(next.waterM3-expectedW));
  s.ledger.maxMineralResidualKg=Math.max(s.ledger.maxMineralResidualKg,Math.abs(next.mineralKg-expectedM));s.seconds+=DT;
  check(close(next.waterM3,sum([s.initial.waterM3,s.ledger.rainM3,-s.ledger.evapM3,-s.ledger.transpirationM3,-s.ledger.outletM3]))&&close(next.mineralKg,s.initial.mineralKg-s.ledger.outletKg),'CUMULATIVE_BALANCE');
