@@ -1,0 +1,42 @@
+name: E F05 independent station soil comparison (isolated)
+on:
+  push:
+    branches: [phase5-f05-point-soil]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  station:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: E ownership and immutable station evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin bc47dcd2f1bad6e1dd7c44f4ee26c958460ff063
+          python - <<'PY'
+          import subprocess
+          p=set(subprocess.check_output(['git','diff','--name-only','bc47dcd2f1bad6e1dd7c44f4ee26c958460ff063','HEAD'],text=True).splitlines())
+          assert p=={'.github/workflows/e-f05-point-soil.yml','experiments/unified/e-f05-point-soil.mjs'},p
+          PY
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15452097714/zip -o obs.zip
+          echo "e59526ef626032dda36321ee010877d1d9969d8bafb9fd35ff31436974218916  obs.zip" | sha256sum -c -
+          unzip -q obs.zip -d pinned-observation
+      - run: node experiments/unified/e-f05-et-stress-test.mjs
+      - run: node experiments/unified/e-f05-point-soil.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f05-point-soil
+          path: |
+            e-f05-point-soil-evidence/
+            e-f05-et-unit-evidence/
+          if-no-files-found: ignore
