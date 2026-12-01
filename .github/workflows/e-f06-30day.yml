@@ -1,0 +1,68 @@
+name: E F06 30-day linked reference (isolated, no deploy)
+on:
+  push:
+    branches: [phase5-f06-30day]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  column:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: E ownership gate before any generated overlay
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 4d139bb0115e63e6e4d6174a7b09aa8dee0a4a4d
+          python - <<'PY'
+          import subprocess
+          paths=subprocess.check_output(['git','diff','--name-only','4d139bb0115e63e6e4d6174a7b09aa8dee0a4a4d','HEAD'],text=True).splitlines()
+          allowed={'.github/workflows/f05-basin.yml','experiments/unified/f05-profile.mjs','experiments/unified/f05-watershed.js','experiments/unified/f05-basin-test.mjs','experiments/unified/f05-basin-browser.py','.github/workflows/e-f05-groundwater.yml','experiments/unified/f05-groundwater.js','experiments/unified/f05-groundwater-profile.mjs','experiments/unified/f05-groundwater-test.mjs','experiments/unified/f05-groundwater-browser.py','experiments/unified/f05-soil.js','experiments/unified/f05-soil-profile.mjs','experiments/unified/f05-soil-test.mjs','experiments/unified/f05-soil-browser.py','experiments/unified/e-f05-combined-test.mjs','experiments/unified/e-f05-observations.py','.github/workflows/e-f05-combined.yml','experiments/unified/e-f05-catchment.js','experiments/unified/e-f05-catchment-profile.mjs','experiments/unified/e-f05-catchment-test.mjs','experiments/unified/e-f05-catchment-browser.py','.github/workflows/e-f05-catchment.yml','experiments/unified/e-f06-ocean.js','experiments/unified/e-f06-ocean-profile.mjs','experiments/unified/e-f06-ocean-test.mjs','experiments/unified/e-f06-ocean-browser.py','experiments/unified/e-f05-boundary-retry.py','.github/workflows/e-f06-ocean.yml','experiments/unified/e-f06-coast.js','experiments/unified/e-f06-coast-profile.mjs','experiments/unified/e-f06-coast-test.mjs','experiments/unified/e-f06-coast-browser.py','.github/workflows/e-f06-coast.yml','experiments/unified/e-f06-30day-land.py','experiments/unified/e-f06-30day-test.mjs','.github/workflows/e-f06-30day.yml'}
+          assert set(paths)<=allowed,paths
+          print('E_OWNERSHIP_PASS',paths)
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify pinned coast build and ocean input
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15454489856/zip -o coast.zip
+          echo "4dfabc7cfcbb7bb72e3c1110d20e00aa628149dca2d53182ee25bfdd7e4a7e75  coast.zip" | sha256sum -c -
+          unzip -q coast.zip -d baseline
+          cp -r baseline/public-build public-build
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15455545681/zip -o ocean.zip
+          echo "5d458d02d8f891031bdab0edaa266248e0f70bb7d37087bd9f32d49d192c23e5  ocean.zip" | sha256sum -c -
+          unzip -q ocean.zip
+          python - <<'PY'
+          import pathlib,json,hashlib
+          p=pathlib.Path('public-build')
+          m=json.loads(pathlib.Path('baseline/standalone/assets-manifest.json').read_text())
+          assert len(m)==136
+          for n,d in m.items(): assert hashlib.sha256((p/n).read_bytes()).hexdigest()==d,n
+          p=pathlib.Path('e-f06-reference-input');m=json.loads((p/'source-metadata.json').read_text())
+          assert len(m)==16
+          for n,d in m.items(): assert hashlib.sha256((p/n).read_bytes()).hexdigest()==d['sha256'],n
+          # Only expose existing private interval to this disposable research harness.
+          p=pathlib.Path('public-build/engine/e-f05-catchment.js');s=p.read_text();a='function interval(s,forcing){';assert s.count(a)==1
+          p.write_text(s.replace(a,'export '+a))
+          print('E_F06_30DAY_BASE_PASS')
+          PY
+      - run: python experiments/unified/e-f06-30day-land.py
+      - run: node experiments/unified/e-f06-30day-test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f06-30day-evidence
+          path: |
+            e-f06-30day-input/
+            e-f06-30day-evidence/
+          if-no-files-found: ignore
