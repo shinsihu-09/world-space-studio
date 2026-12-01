@@ -1,0 +1,41 @@
+name: E F05 observed daily forcing and independent runoff reference (no deploy)
+on:
+  push:
+    branches: [phase5-f05-observed-flow]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: E ownership and pinned basin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin dbe475139ca471eece8a749b6eb6e6d198eeb5d8
+          python - <<'PY'
+          import subprocess
+          p=set(subprocess.check_output(['git','diff','--name-only','dbe475139ca471eece8a749b6eb6e6d198eeb5d8','HEAD'],text=True).splitlines())
+          assert p=={'.github/workflows/e-f05-observed-flow.yml','experiments/unified/e-f05-observed-flow.py'},p
+          PY
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15454037060/zip -o basin.zip
+          echo "3a1a07f7af521737d85598c87d068a48d811cd77abc36073adc383b074cb8fe7  basin.zip" | sha256sum -c -
+          unzip -q basin.zip -d pinned-basin
+      - run: python -m pip install numpy==1.26.4 xarray==2025.1.2 netCDF4==1.7.2 shapely==2.0.7 pyproj==3.7.1 matplotlib==3.10.1
+      - run: python -m pip freeze
+      - run: python experiments/unified/e-f05-observed-flow.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f05-observed-flow
+          path: e-f05-observed-flow/
+          if-no-files-found: ignore
