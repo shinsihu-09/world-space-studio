@@ -88,6 +88,56 @@ def runoff_diagnostic(grid,receiver,area,discharge,rate,flux_before, label):
     (out/f'runoff-diagnostic-{label}.json').write_text(json.dumps(detail,indent=2,allow_nan=False))
     print('E_F05_RUNOFF_DIAGNOSTIC',json.dumps(detail,allow_nan=False),flush=True)
     return detail
+def stack_accumulate(receiver,order,input_q,round32=False):
+    # Landlab supplies geometry and downstream-to-upstream stack only.
+    # Separate float64 calculation; round32 is a reproduction of upstream
+    # 2.9.2 cfuncs.pyx's cdef float accum, not the corrected result.
+    n=len(receiver);order=np.asarray(order)
+    assert order.shape==(n,) and np.array_equal(np.sort(order),np.arange(n))
+    rank=np.empty(n,dtype=np.int64);rank[order]=np.arange(n)
+    idx=np.arange(n);active=receiver!=idx
+    assert np.all((receiver>=0)&(receiver<n))
+    assert np.all(rank[receiver[active]]<rank[idx[active]]),'invalid topological order'
+    q=np.asarray(input_q,dtype=np.float64).copy()
+    assert q.shape==(n,) and np.isfinite(q).all() and np.all(q>=0)
+    for i in order[::-1]:
+        j=receiver[i]
+        if i!=j:
+            total=q[j]+q[i]
+            q[j]=np.float32(total) if round32 else total
+    assert np.isfinite(q).all() and np.all(q>=0)
+    return q
+# Independent nonuniform runoff, two terminals, and invalid stack regression.
+rr=np.array([2,2,2,3]);oo=np.array([2,0,1,3]);ww=np.array([.1,.4,.9,1.6])
+assert np.allclose(stack_accumulate(rr,oo,ww),[.1,.4,1.4,1.6],rtol=1e-12,atol=1e-8)
+assert np.allclose(stack_accumulate(rr,oo,ww),graph_accumulate(rr,ww),rtol=1e-12,atol=1e-8)
+try:
+    stack_accumulate(rr,np.array([0,2,1,3]),ww)
+except AssertionError:
+    pass
+else:
+    raise AssertionError('invalid stack accepted')
+def corrected_runoff(grid,receiver,area,raw_q,rate,flux_before,label):
+    weight=grid.cell_area_at_node.copy()
+    flux=grid.at_node['water__unit_flux_in'].copy()
+    assert np.all(flux_before==rate) and np.all(flux==rate),'runoff field changed'
+    order=grid.at_node['flow__upstream_node_order'].copy()
+    emulated=stack_accumulate(receiver,order,weight*flux,round32=True)
+    assert np.array_equal(emulated,raw_q),'upstream float32 emulation mismatch'
+    corrected=stack_accumulate(receiver,order,weight*flux)
+    independent=graph_accumulate(receiver,weight*flux)
+    terminal=receiver==np.arange(len(receiver))
+    expected_total=math.fsum(weight*flux);terminal_total=math.fsum(corrected[terminal])
+    info={'label':label,'float32EmulationExact':True,'rawLandlabGatePass':bool(np.allclose(raw_q,area*rate,rtol=1e-12,atol=1e-8)),
+          'rawMaxResidualM3S':float(np.max(np.abs(raw_q-area*rate))),
+          'correctedMaxResidualM3S':float(np.max(np.abs(corrected-area*rate))),
+          'correctedGraphMaxResidualM3S':float(np.max(np.abs(corrected-independent))),
+          'expectedTotalM3S':expected_total,'terminalTotalM3S':terminal_total,'terminalResidualM3S':terminal_total-expected_total,
+          'correctedGatePass':bool(np.allclose(corrected,area*rate,rtol=1e-12,atol=1e-8) and np.allclose(corrected,independent,rtol=1e-12,atol=1e-8) and math.isclose(terminal_total,expected_total,rel_tol=1e-12,abs_tol=1e-8))}
+    (out/f'runoff-corrected-{label}.json').write_text(json.dumps(info,indent=2,allow_nan=False))
+    print('E_F05_CORRECTED_RUNOFF',json.dumps(info,allow_nan=False),flush=True)
+    assert info['correctedGatePass'],'corrected unit runoff mismatch'
+    return corrected,info
 # Controlled slope and enclosed pit: same units, version, and strict test.
 small_results=[]
 for label,with_pit in [('slope',False),('pit',True)]:
@@ -104,6 +154,7 @@ for label,with_pit in [('slope',False),('pit',True)]:
     qq=test_grid.at_node['surface_water__discharge'].copy()
     assert np.allclose(aa,graph_accumulate(rr,test_grid.cell_area_at_node),rtol=1e-12,atol=1e-6),'small independent area mismatch'
     small_results.append(runoff_diagnostic(test_grid,rr,aa,qq,test_rate,before,label))
+    corrected_runoff(test_grid,rr,aa,qq,test_rate,before,label)
 failures=[]
 cases=[]
 for dx in [200,100]:
@@ -127,8 +178,9 @@ for dx in [200,100]:
     assert np.allclose(area,independent,rtol=1e-12,atol=1e-6),'independent area mismatch'
     diag=runoff_diagnostic(mg,rec,area,discharge,rate,flux_before,f'{dx}m')
     if not diag['pass']:
-        failures.append(dx)
-        continue  # isolate failing resolution; do not mark its geometry/flow accepted
+        failures.append(dx)  # raw external solver gate stays failed in report
+    raw_discharge=discharge.copy()
+    discharge,precision=corrected_runoff(mg,rec,area,raw_discharge,rate,flux_before,f'{dx}m')
     distance=np.hypot(mg.x_of_node-gx,mg.y_of_node-gy);nearest=int(np.argmin(distance))
     candidates=np.flatnonzero((distance<=300)&(weight>0));assert len(candidates)>0
     outlet=int(sorted(candidates,key=lambda i:(-area[i],distance[i],i))[0])
@@ -143,9 +195,9 @@ for dx in [200,100]:
     reference=contains_xy(p,mg.x_of_node,mg.y_of_node)&(weight>0)
     overlap=int(np.count_nonzero(mask&reference&(weight>0)));union=int(np.count_nonzero((mask|reference)&(weight>0)))
     reported=obs['drainageAreaMi2']*1609.344**2
-    c={'resolutionM':dx,'nodes':int(nx*ny),'shape':[ny,nx],'boundsUTM':[w,s,e,n],'outletNode':outlet,'outletXY':[float(mg.x_of_node[outlet]),float(mg.y_of_node[outlet])],'snapDistanceM':float(distance[outlet]),'nearestNodeAreaM2':float(area[nearest]),'delineatedM2':float(area[outlet]),'reportedM2':reported,'polygonM2':p.area,'relativeAreaDifference':float(area[outlet]/reported-1),'referenceRasterM2':float(weight[reference].sum()),'jaccard':overlap/union,'upstreamTouchesPerimeter':bool(np.any(mask&(weight==0))),'maxAreaResidualM2':float(np.max(np.abs(area-independent))),'maxUnitRunoffResidualM3S':float(np.max(np.abs(discharge-area*rate))),'unitRunoffOutletM3S':float(discharge[outlet]),'routingSeconds':routing_s,'totalSeconds':time.perf_counter()-started}
+    c={'resolutionM':dx,'nodes':int(nx*ny),'shape':[ny,nx],'boundsUTM':[w,s,e,n],'outletNode':outlet,'outletXY':[float(mg.x_of_node[outlet]),float(mg.y_of_node[outlet])],'snapDistanceM':float(distance[outlet]),'nearestNodeAreaM2':float(area[nearest]),'delineatedM2':float(area[outlet]),'reportedM2':reported,'polygonM2':p.area,'relativeAreaDifference':float(area[outlet]/reported-1),'referenceRasterM2':float(weight[reference].sum()),'jaccard':overlap/union,'upstreamTouchesPerimeter':bool(np.any(mask&(weight==0))),'maxAreaResidualM2':float(np.max(np.abs(area-independent))),'maxUnitRunoffResidualM3S':float(np.max(np.abs(discharge-area*rate))),'rawLandlabUnitRunoffOutletM3S':float(raw_discharge[outlet]),'unitRunoffOutletM3S':float(discharge[outlet]),'precision':precision,'routingSeconds':routing_s,'totalSeconds':time.perf_counter()-started}
     cases.append(c)
-    np.savez_compressed(out/f'grid-{dx}m.npz',elevationM=elev.reshape(ny,nx),receiver=rec.reshape(ny,nx),drainageAreaM2=area.reshape(ny,nx),upstream=mask.reshape(ny,nx),reference=reference.reshape(ny,nx))
+    np.savez_compressed(out/f'grid-{dx}m.npz',elevationM=elev.reshape(ny,nx),receiver=rec.reshape(ny,nx),drainageAreaM2=area.reshape(ny,nx),rawLandlabDischargeM3S=raw_discharge.reshape(ny,nx),correctedDischargeM3S=discharge.reshape(ny,nx),upstream=mask.reshape(ny,nx),reference=reference.reshape(ny,nx))
     # Evidence plot, not native runtime UI.
     import matplotlib
     matplotlib.use('Agg')
@@ -156,8 +208,8 @@ for dx in [200,100]:
     ax.scatter([gx,mg.x_of_node[outlet]],[gy,mg.y_of_node[outlet]],c=['black','white'],s=16)
     ax.set_title(f'{dx} m | cyan: DEM upstream, magenta: NLDI');ax.set_xlabel('UTM easting (m)');ax.set_ylabel('UTM northing (m)');fig.tight_layout();fig.savefig(out/f'drainage-{dx}m.png',dpi=140);plt.close(fig)
     print('E_F05_LOCAL_TERRAIN_CASE',json.dumps(c))
-report={'schema':'e-f05-local-drainage-v1','source':meta,'dem':info,'landlab':{'version':version('landlab'),'releaseCommit':sha,'license':'MIT'},'rasterioVersion':rasterio.__version__,'gdalVersion':rasterio.__gdal_version__,'gauge':{'id':obs['site'],'lat':obs['latitude'],'lon':obs['longitude']},'cases':cases,'scope':'DEM-derived drainage area and synthetic uniform 1mm/h instantaneous runoff only; no observed flow hydrograph, no infiltration/groundwater, approximate polygon reference, open domain edge, fixed outlet snap radius not tuned to gauge area.'}
+report={'schema':'e-f05-local-drainage-v1','source':meta,'dem':info,'landlab':{'version':version('landlab'),'releaseCommit':sha,'license':'MIT'},'rasterioVersion':rasterio.__version__,'gdalVersion':rasterio.__gdal_version__,'gauge':{'id':obs['site'],'lat':obs['latitude'],'lon':obs['longitude']},'cases':cases,'rawLandlabFailedResolutionsM':failures,'correctedAdapter':'Landlab D8 receivers/order plus independent float64 accumulation; original raw failures retained; exact float32 replay required','scope':'DEM-derived drainage area and synthetic uniform 1mm/h instantaneous runoff only; no observed flow hydrograph, no infiltration/groundwater, approximate polygon reference, open domain edge, fixed outlet snap radius not tuned to gauge area.'}
 (out/'report.json').write_text(json.dumps(report,indent=2))
 assert all(x['pass'] for x in small_results), 'small unit runoff mismatch'
-assert not failures and len(cases)==2, f'unit runoff mismatch at resolutions {failures}'
-print('E_F05_LOCAL_TERRAIN_PASS',len(cases))
+assert len(cases)==2 and all(c['precision']['correctedGatePass'] for c in cases), 'corrected unit runoff or geometry mismatch'
+print('E_F05_LOCAL_TERRAIN_ADAPTER_PASS',len(cases),'raw Landlab failed resolutions',failures)
