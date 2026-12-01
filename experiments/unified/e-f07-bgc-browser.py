@@ -13,7 +13,10 @@ with sync_playwright() as p:
     page.locator('#eBgcTrial').click()
     expect(page.locator('#eBgcStatus')).to_contain_text('30일 C/N/P·물 수지 통과',timeout=120000)
     expect(page.locator('#uTime')).to_have_text('0초')
-    expect(page.locator('#eBgcResults')).to_contain_text('열 잔차')
+    expect(page.locator('#eBgcResults')).to_contain_text('초본 잎/뿌리/줄기')
+    expect(page.locator('#eBgcResults')).to_contain_text('목본 잎/뿌리/줄기')
+    expect(page.locator('#eBgcResults')).to_contain_text('C/N/P/물 최대 잔차')
+    expect(page.locator('#eBgcResults')).to_contain_text('GPP/NPP')
     for w,h in [(1280,900),(768,1024),(390,844)]:
         page.set_viewport_size({'width':w,'height':h})
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
