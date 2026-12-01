@@ -1,0 +1,7 @@
+import {loadPublicEarth} from './public-build/unified-core.js';
+import {createChain,chainView,interval} from './public-build/engine/e-f05-catchment.js';
+import {createExactLand,exactInterval,exactView} from './public-build/engine/e-f06-exact-land.js';
+import {readFile,writeFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const b=await loadPublicEarth(),l=JSON.parse(await readFile('e-f06-30day-input/land.json')),reports=[];
+for(const preset of ['historical','storm']){const a=createChain(b,'NZ/7/51/111',preset),s=createExactLand(b);for(let k=0;k<1440;k++){const f=l.sites.map(c=>preset==='storm'?{rain:k<60?.5:0,demand:.1/60}:{rain:c.daily[k<720?0:1].rainKgM2S*60,demand:Math.max(0,c.daily[k<720?0:1].upLatentWm2)*60/2.45e6});interval(a,f);exactInterval(s,f);}const x=chainView(a),y=exactView(s),diff={};for(const k of Object.keys(y.ledger)){diff[k]=y.ledger[k]-x.ledger[k];assert.ok(Math.abs(diff[k])<=1e-8+1e-12*Math.max(1,Math.abs(y.ledger[k]),Math.abs(x.ledger[k])),k+': '+diff[k]);}assert.ok(Math.abs(x.totals.waterM3-y.totals.waterM3)<=1e-8+1e-12*Math.max(x.totals.waterM3,y.totals.waterM3));assert.ok(Math.abs(x.totals.mineralKg-y.totals.mineralKg)<=1e-8+1e-12*x.totals.mineralKg);reports.push({preset,old:x.ledger,exact:y.ledger,diff,exactResiduals:[y.waterResidualM3,y.mineralResidualKg]});}console.log(JSON.stringify(reports));await writeFile('regression-result.json',JSON.stringify(reports,null,2));

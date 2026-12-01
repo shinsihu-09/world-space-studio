@@ -20,7 +20,7 @@ jobs:
           python - <<'PY'
           import subprocess
           paths=subprocess.check_output(['git','diff','--name-only','4d139bb0115e63e6e4d6174a7b09aa8dee0a4a4d','HEAD'],text=True).splitlines()
-          allowed={'.github/workflows/f05-basin.yml','experiments/unified/f05-profile.mjs','experiments/unified/f05-watershed.js','experiments/unified/f05-basin-test.mjs','experiments/unified/f05-basin-browser.py','.github/workflows/e-f05-groundwater.yml','experiments/unified/f05-groundwater.js','experiments/unified/f05-groundwater-profile.mjs','experiments/unified/f05-groundwater-test.mjs','experiments/unified/f05-groundwater-browser.py','experiments/unified/f05-soil.js','experiments/unified/f05-soil-profile.mjs','experiments/unified/f05-soil-test.mjs','experiments/unified/f05-soil-browser.py','experiments/unified/e-f05-combined-test.mjs','experiments/unified/e-f05-observations.py','.github/workflows/e-f05-combined.yml','experiments/unified/e-f05-catchment.js','experiments/unified/e-f05-catchment-profile.mjs','experiments/unified/e-f05-catchment-test.mjs','experiments/unified/e-f05-catchment-browser.py','.github/workflows/e-f05-catchment.yml','experiments/unified/e-f06-ocean.js','experiments/unified/e-f06-ocean-profile.mjs','experiments/unified/e-f06-ocean-test.mjs','experiments/unified/e-f06-ocean-browser.py','experiments/unified/e-f05-boundary-retry.py','.github/workflows/e-f06-ocean.yml','experiments/unified/e-f06-coast.js','experiments/unified/e-f06-coast-profile.mjs','experiments/unified/e-f06-coast-test.mjs','experiments/unified/e-f06-coast-browser.py','.github/workflows/e-f06-coast.yml','experiments/unified/e-f06-30day-land.py','experiments/unified/e-f06-30day-test.mjs','.github/workflows/e-f06-30day.yml'}
+          allowed={'.github/workflows/f05-basin.yml','experiments/unified/f05-profile.mjs','experiments/unified/f05-watershed.js','experiments/unified/f05-basin-test.mjs','experiments/unified/f05-basin-browser.py','.github/workflows/e-f05-groundwater.yml','experiments/unified/f05-groundwater.js','experiments/unified/f05-groundwater-profile.mjs','experiments/unified/f05-groundwater-test.mjs','experiments/unified/f05-groundwater-browser.py','experiments/unified/f05-soil.js','experiments/unified/f05-soil-profile.mjs','experiments/unified/f05-soil-test.mjs','experiments/unified/f05-soil-browser.py','experiments/unified/e-f05-combined-test.mjs','experiments/unified/e-f05-observations.py','.github/workflows/e-f05-combined.yml','experiments/unified/e-f05-catchment.js','experiments/unified/e-f05-catchment-profile.mjs','experiments/unified/e-f05-catchment-test.mjs','experiments/unified/e-f05-catchment-browser.py','.github/workflows/e-f05-catchment.yml','experiments/unified/e-f06-ocean.js','experiments/unified/e-f06-ocean-profile.mjs','experiments/unified/e-f06-ocean-test.mjs','experiments/unified/e-f06-ocean-browser.py','experiments/unified/e-f05-boundary-retry.py','.github/workflows/e-f06-ocean.yml','experiments/unified/e-f06-coast.js','experiments/unified/e-f06-coast-profile.mjs','experiments/unified/e-f06-coast-test.mjs','experiments/unified/e-f06-coast-browser.py','.github/workflows/e-f06-coast.yml','experiments/unified/e-f06-30day-land.py','experiments/unified/e-f06-30day-test.mjs','.github/workflows/e-f06-30day.yml','experiments/unified/e-f06-exact-land.js','experiments/unified/e-f06-exact-land-regression.mjs','experiments/unified/e-f06-exact-land-repro.mjs'}
           assert set(paths)<=allowed,paths
           print('E_OWNERSHIP_PASS',paths)
           PY
@@ -56,7 +56,29 @@ jobs:
           p.write_text(s.replace(a,'export '+a))
           print('E_F06_30DAY_BASE_PASS')
           PY
-      - run: python experiments/unified/e-f06-30day-land.py
+      - name: Restore exact pinned land inputs and run precision regressions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15455776060/zip -o land.zip
+          echo "0b4705fefa1218aea5220546e75108bb4b26b5492e614e291822edfd4cbcd00b  land.zip" | sha256sum -c -
+          unzip -q land.zip
+          python - <<'PY'
+          import pathlib,json,hashlib
+          p=pathlib.Path('e-f06-30day-input')
+          m=json.loads((p/'source-metadata.json').read_text())
+          assert len(m)==8
+          for n,d in m.items(): assert hashlib.sha256((p/n).read_bytes()).hexdigest()==d['sha256'],n
+          assert len(json.loads((p/'land.json').read_text())['dates'])==31
+          PY
+          cp experiments/unified/e-f06-exact-land.js public-build/engine/
+          cp experiments/unified/e-f06-exact-land-regression.mjs regression.mjs
+          cp experiments/unified/e-f06-exact-land-repro.mjs repro.mjs
+          node regression.mjs
+          node repro.mjs
+          mkdir -p e-f06-30day-evidence
+          cp regression-result.json exact-land-result.json e-f06-30day-evidence/
       - run: node experiments/unified/e-f06-30day-test.mjs
       - uses: actions/upload-artifact@v4
         if: always()
