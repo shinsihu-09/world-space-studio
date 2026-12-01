@@ -68,7 +68,7 @@ function work(e,q,p,site,adapter=null){
 export function advanceEconomy(previous,adapter=null){
  validate(previous);const e=structuredClone(previous);e.lastTrades=[];if(e.finance&&!adapter)throw Error('H02_FINANCE_ADAPTER_REQUIRED');if(adapter)adapter.before(e);
  quote(e);
- const next=advanceLife(e.life,{buy:(q,p,a)=>marketBuy(e,q,p,a,adapter),work:(q,p,a)=>work(e,q,p,a,adapter),access:(q,p,a)=>!adapter?.access||adapter.access(e,q,p,a),move:(q,p,a)=>!adapter?.move||adapter.move(e,q,p,a),observe:(p,a)=>({cash:e.wallets[p.id],foodLotPrice:Math.min(...Object.values(e.markets.find(m=>m.id===a.id).price)),fee:1})});
+ const next=advanceLife(e.life,{buy:(q,p,a)=>marketBuy(e,q,p,a,adapter),work:(q,p,a)=>work(e,q,p,a,adapter),access:(q,p,a)=>!adapter?.access||adapter.access(e,q,p,a),move:(q,p,a)=>!adapter?.move||adapter.move(e,q,p,a),observe:(p,a)=>{const m=e.markets.find(m=>m.id===a.id);return {cash:e.wallets[p.id],foodLotPrice:Math.min(...Object.values(m.price)),fee:1,...(e.life.cognition.h07?.mode==='adaptive'?{marketQuotes:kinds.map(kind=>({kind,stockKgC:m.stock[kind],price:m.price[kind]}))}:{})};}});
  for(const p of next.people)if(!Object.hasOwn(e.wallets,p.id))e.wallets[p.id]=0;
  e.life=next;
  // Market starts with zero edible stock. Every consumed lot was delivered from production.
