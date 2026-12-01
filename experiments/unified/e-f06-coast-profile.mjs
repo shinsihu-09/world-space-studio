@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import {readFile,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+assert.equal(process.env.WS_DISPOSABLE_PROFILE,'7day');
+const path='standalone/assets-manifest.json',m=JSON.parse(await readFile(path,'utf8')),sha=b=>createHash('sha256').update(b).digest('hex');
+async function edit(p,a,b){const old=await readFile('preview/'+p);assert.equal(sha(old),m[p],p);const s=old.toString('utf8');assert.equal(s.split(a).length,2,p+' '+a);const next=s.replace(a,b);await writeFile('preview/'+p,next);m[p]=sha(next);}
+const f='engine/e-f06-coast.js',bytes=await readFile('experiments/unified/e-f06-coast.js');assert.ok(!m[f]);await writeFile('preview/'+f,bytes);m[f]=sha(bytes);
+await edit('engine/e-f05-catchment.js','export function advanceChain(old,base){','export function advanceChain(old,base,{onInterval=null}={}){');
+await edit('engine/e-f05-catchment.js','  interval(s,f);','  interval(s,f);if(onInterval)onInterval(s);');
+await edit('engine/e-f06-ocean.js','function step(s){','function step(s,{riverKg=null}={}){');
+await edit('engine/e-f06-ocean.js','const river=s.landArea*.25*DT/DAY,riverH=river*CP*2;','const river=riverKg??s.landArea*.25*DT/DAY,riverH=river*CP*2;check(Number.isFinite(river)&&river>=0,"RIVER_INPUT");');
+await edit('engine/e-f06-ocean.js','export function runOceanExperiment(','export {initialize as initializeOcean,step as stepOcean,view as oceanView,total as oceanTotal};\nexport function runOceanExperiment(');
+await edit('unified-core.js',"import {runOceanExperiment} from './engine/e-f06-ocean.js';","import {runOceanExperiment} from './engine/e-f06-ocean.js';\nimport {runCoastTrial} from './engine/e-f06-coast.js';");
+await edit('unified-core.js',"   if(q.kind==='eOceanTrial'){","   if(q.kind==='eCoastTrial'){check(!detail&&!bridge&&!ecology&&!village&&!eChain&&!weather,'E_F06_NATURAL_ONLY');return {eCoastTrial:runCoastTrial(state,q.preset)};}\n   if(q.kind==='eOceanTrial'){");
+await edit('unified-workspace.js',"'eOceanTrial'","'eOceanTrial','eCoastPreset','eCoastTrial'");
+await edit('unified.html','<details id="eOceanDetails">','<details id="eCoastDetails"><summary>하천→해양 연결 실험</summary><label>육상 입력<select id="eCoastPreset"><option value="historical">NOAA 과거 강수</option><option value="storm">가상 폭우</option></select></label><button id="eCoastTrial" disabled>24시간 연결 계산</button><p id="eCoastStatus" role="status">실험 대기</p><div id="eCoastResults"></div><p class="muted">해양 가상 여름, 하천수 2°C 가정, 해안 토사 수용 장부. 관측 유량/전구 열 폐루프 아님.</p></details><details id="eOceanDetails">');
+await edit('unified-ui.js'," $('eOceanTrial').disabled=disabled||!snapshot||!!ch||!!snapshot.weather||!!snapshot.regions||!!snapshot.spatial;"," $('eOceanTrial').disabled=disabled||!snapshot||!!ch||!!snapshot.weather||!!snapshot.regions||!!snapshot.spatial;\n $('eCoastTrial').disabled=$('eOceanTrial').disabled||snapshot?.remainingSeconds<86400;");
+await edit('unified-ui.js',"  if(m.eOceanTrial){","  if(m.eCoastTrial){const x=m.eCoastTrial,f=v=>Number(v).toPrecision(6);$('eCoastStatus').textContent='24시간 연결 수지 통과';rows('eCoastResults',[['해양 유입 kg',f(x.deliveredKg)],['해안 토사 kg',f(x.sedimentKg)],['하천 열 입력 J',f(x.riverHeatJ)],['물/염분 잔차 kg',f(x.residuals.waterKg)+' / '+f(x.residuals.saltKg)],['광물 잔차 kg',f(x.residuals.mineralKg)],['해양 열 잔차 J',f(x.residuals.seaHeatJ)]],'결과 없음');activateTab(0,false,true);$('eCoastDetails').open=true;}\n  if(m.eOceanTrial){");
+await edit('unified-ui.js',"$('eOceanTrial').onclick=()=>{","$('eCoastTrial').onclick=()=>{$('eCoastStatus').textContent='계산 중';$('eCoastResults').replaceChildren();send('eCoastTrial',{preset:$('eCoastPreset').value});};\n$('eOceanTrial').onclick=()=>{");
+await edit('unified-ui.js',"if(kind==='eOceanTrial')$('eOceanStatus')","if(kind==='eCoastTrial')$('eCoastStatus').textContent='실험 거절: '+m.error;if(kind==='eOceanTrial')$('eOceanStatus')");
+await edit('unified-ui.js',"  if(m.restored){","  if(m.restored){$('eCoastStatus').textContent='실험 대기';$('eCoastResults').replaceChildren();");
+await edit('unified-ui.js',"basinReport=null;spatialReport=null;stop();paintedFrame=null;","$('eCoastStatus').textContent='실험 대기';$('eCoastResults').replaceChildren();basinReport=null;spatialReport=null;stop();paintedFrame=null;");
+await edit('unified.css','#eOceanDetails{max-width:100%;','#eCoastDetails{max-width:100%;overflow-wrap:anywhere;font-size:.82rem}#eCoastDetails summary{min-height:44px;cursor:pointer}#eCoastResults .data-row{overflow-wrap:anywhere;gap:8px}\n#eOceanDetails{max-width:100%;');
+await writeFile(path,JSON.stringify(m,null,2)+'\n');console.log('E_F06_COAST_PROFILE_BUILT',Object.keys(m).length);
