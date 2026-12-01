@@ -10,7 +10,7 @@ export function createPopulation(n=100,scenario='normal',mode='adaptive'){check(
  const e=createCivilization(n,'normal'),cfg=parameters(n),beforeC=e.initial.C,beforeE=e.energyJ,oldSoil=e.soil,oldSeed=e.seed;
  e.soil=cfg.soilKgC;e.seed=cfg.seedKgC;e.energyJ=cfg.energyJ;
  const addedC=e.soil-oldSoil+e.seed-oldSeed;e.initial.C+=addedC;e.initial.N=e.initial.C*.05;e.initial.P=e.initial.C*.005;e.initial.energy+=e.energyJ-beforeE;
- const initialC=e.initial.C;for(let i=0;i<n;i++){const p=e.life.people[i],j=i%20;p.cellId=Math.floor(i/2)%2?'B':'A';p.ageDays=(j===0||j===2?2+j:j===4||j===6||j===8?7+j:j>=18?68+j%4:23+(i%18))*365;p.pregnancyDays=null;}
+ const initialC=e.initial.C;for(let i=0;i<n;i++){const p=e.life.people[i],j=i%20;p.cellId=Math.floor(i/2)%2?'B':'A';p.ageDays=(n===10?(i===0?2:i===2?10:i>=8?68+i%4:23+i):(j===0||j===2?2+j:j===4||j===6||j===8?7+j:j>=18?68+j%4:23+(i%18)))*365;p.pregnancyDays=null;}
  // Two explicit initial pregnancies at different gestational ages; not guaranteed outcomes.
  const mothers=e.life.people.filter(p=>p.sex==='F'&&p.ageDays>=18*365&&p.ageDays<40*365&&e.life.people.some(q=>q.household===p.household&&q.sex==='M'&&q.ageDays>=18*365&&q.ageDays<65*365));if(mothers[0])mothers[0].pregnancyDays=279;if(mothers[1])mothers[1].pregnancyDays=277;
  for(const z of e.city.zones){z.capacity.waste=cfg.wasteCapacity;z.capacity.sewer=cfg.sewerCapacity;z.initialCapacity={...z.capacity};if(scenario==='housing'){z.beds=Math.max(1,Math.floor(n*.1));z.initialBeds=z.beds;z.usedM2=z.beds*2;}}
