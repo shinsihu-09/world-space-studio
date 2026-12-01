@@ -34,8 +34,8 @@ function quote(e){
  }
 }
 function production(e){
- if(e.life.revision%60!==0)return;
- // 60-minute model periods, not real crop duration.
+ if(e.crop>0 ? e.life.revision-e.plantedMinute<60 : e.life.revision%60!==0)return;
+ // Harvest when the actual planting clock reaches 60 minutes; no extra hourly rounding.
  if(e.crop>0&&e.life.revision-e.plantedMinute>=60&&e.labor[0]>0&&e.toolKg>0&&e.energyJ>=1000){
   const labor=e.labor[0],q=Math.min(e.soil, e.mode==='failure'?0:.002*labor,.16);
   if(energy(e,1000)){e.soil-=q;e.crop+=q;const harvest=e.crop;e.crop=0;const seed=harvest*.2,feed=harvest*.1,grain=harvest-seed-feed;e.seed+=seed;e.feed+=feed;e.grainWarehouse+=grain;e.counts.harvests++;e.counts.harvestKgC+=harvest;e.counts.reseedKgC+=seed;
