@@ -1,3 +1,4 @@
+import {firmDeposit,depositsTotal,depositLoanAllowed,originateDeposit,drawFirmCash,payFromDeposit,validateDepositCredit} from '../human-h09/deposit.mjs';
 import {creditAllowed,creditRequest,wageQuote,recordCredit} from '../human-h09/contracts.mjs';
 import {createEconomy,advanceEconomy,validate as checkEconomy,metrics as economyMetrics} from '../human-h02/economy.mjs';
 export const SCHEMA='ws-h03-industry-v1';
@@ -5,8 +6,8 @@ const check=(v,c)=>{if(!v)throw Error('H03_'+c);},int=x=>Number.isSafeInteger(x)
 const bankKeys=['reserve','equity','interest','loss','issued','repaid','depositIn','depositOut','denied'];
 const firmKeys=['cash','capital','initialEquity','loan','originated','repaid','revenue','wages','investment','depreciation','interest','forgiven','requests','rejected','hired','terminated'];
 const firm=(id,cash,capital)=>({id,status:'active',cash,capital,initialEquity:cash+capital,loan:0,originated:0,repaid:0,revenue:0,wages:0,investment:0,depreciation:0,interest:0,forgiven:0,requests:0,rejected:0,hired:0,terminated:0});
-const book=f=>f.cash+f.capital-f.loan;
-function accounts(e){const f=e.finance,b=f.bank;return {cashPartition:b.reserve+f.service+sum(ids.map(i=>f.firms[i].cash))+(e.society?.cash??0)-e.treasury,bankBalance:b.reserve+sum(Object.values(b.loans))-sum(Object.values(b.deposits))-b.equity,bankEquity:b.equity-(b.initialEquity+b.interest-b.loss),loan:sum(ids.map(i=>f.firms[i].loan-b.loans[i])),loanFlow:b.issued-b.repaid-b.loss-sum(Object.values(b.loans)),depositFlow:b.depositIn-b.depositOut-sum(Object.values(b.deposits)),firmEquity:ids.map(i=>{const q=f.firms[i];return book(q)-(q.initialEquity+q.revenue-q.wages-q.depreciation-q.interest+q.forgiven-(e.civil?.dividends[i]??0)-(e.civil?.utilityPayments?.[i]??0));}),capital:sum(ids.map(i=>f.firms[i].capital))-Math.round(e.toolKg*1000),wage:sum(ids.map(i=>f.firms[i].wages))-e.counts.wagePaid,fees:f.fees-e.counts.fees,service:f.service-f.fees-sum(ids.map(i=>f.firms[i].investment))-(e.city?.initialBudget??0)+(e.city?.spent??0)-sum(Object.values(e.civil?.utilityPayments??{}))};}
+const book=(f,d=0)=>f.cash+d+f.capital-f.loan;
+function accounts(e){const f=e.finance,b=f.bank;return {cashPartition:b.reserve+f.service+sum(ids.map(i=>f.firms[i].cash))+(e.society?.cash??0)-e.treasury,bankBalance:b.reserve+sum(Object.values(b.loans))-depositsTotal(e)-b.equity,bankEquity:b.equity-(b.initialEquity+b.interest-b.loss),loan:sum(ids.map(i=>f.firms[i].loan-b.loans[i])),loanFlow:b.issued-b.repaid-b.loss-sum(Object.values(b.loans)),depositFlow:b.depositIn-b.depositOut-sum(Object.values(b.deposits)),firmEquity:ids.map(i=>{const q=f.firms[i];return book(q,firmDeposit(e,i))-(q.initialEquity+q.revenue-q.wages-q.depreciation-q.interest+q.forgiven-(e.civil?.dividends[i]??0)-(e.civil?.utilityPayments?.[i]??0));}),capital:sum(ids.map(i=>f.firms[i].capital))-Math.round(e.toolKg*1000),wage:sum(ids.map(i=>f.firms[i].wages))-e.counts.wagePaid,fees:f.fees-e.counts.fees,service:f.service-f.fees-sum(ids.map(i=>f.firms[i].investment))-(e.city?.initialBudget??0)+(e.city?.spent??0)-sum(Object.values(e.civil?.utilityPayments??{}))};}
 function event(e,kind,fields={}){const a=e.finance.events;a.push({minute:e.life.revision,kind,...fields});if(a.length>240)a.shift();}
 export function validate(e){
  checkEconomy(e);const f=e.finance,b=f?.bank;
@@ -16,7 +17,7 @@ export function validate(e){
  const people=e.life.people.map(p=>p.id),personIds=new Set(people);check(Object.keys(b.deposits).length===people.length&&people.every(id=>int(b.deposits[id])),'DEPOSITS');
  check(Object.keys(f.jobs).every(id=>personIds.has(id)&&ids.includes(f.jobs[id].firm)&&int(f.jobs[id].lastPaid)&&f.jobs[id].lastPaid<e.life.revision&&typeof f.jobs[id].active==='boolean'&&(!f.jobs[id].active||f.firms[f.jobs[id].firm].status==='active')),'JOBS');
  check(ids.every(i=>f.firms[i].hired>=f.firms[i].terminated&&f.firms[i].hired-f.firms[i].terminated===Object.values(f.jobs).filter(j=>j.active&&j.firm===i).length),'CONTRACTS');
- const a=accounts(e);check(Object.values(a).flat().every(x=>x===0),'BALANCE');return e;
+ validateDepositCredit(e);const a=accounts(e);check(Object.values(a).flat().every(x=>x===0),'BALANCE');return e;
 }
 export function createIndustry(n=100,mode='normal'){
  check(['normal','failure','default'].includes(mode),'MODE');const e=createEconomy(n,mode==='normal'?'normal':'failure');
@@ -25,13 +26,13 @@ export function createIndustry(n=100,mode='normal'){
 }
 function deposit(e,id,amount){const b=e.finance.bank;if(!int(amount)||amount===0||e.wallets[id]<amount)return false;e.wallets[id]-=amount;e.treasury+=amount;b.reserve+=amount;b.deposits[id]+=amount;b.depositIn+=amount;return true;}
 function withdraw(e,id,amount){const b=e.finance.bank;if(!int(amount)||amount===0||b.deposits[id]<amount||b.reserve<amount)return false;b.deposits[id]-=amount;b.reserve-=amount;e.treasury-=amount;e.wallets[id]+=amount;b.depositOut+=amount;return true;}
-function lend(e,id,amount){const f=e.finance,q=f.firms[id],b=f.bank;if(e.h09&&!creditAllowed(e,id,amount)){b.denied++;recordCredit(e,false,amount);return false;}if(!int(amount)||amount===0||q.status!=='active'||q.loan!==0||b.reserve<amount+sum(Object.values(b.deposits))){b.denied++;if(e.h09)recordCredit(e,false,amount);return false;}b.reserve-=amount;b.loans[id]+=amount;b.issued+=amount;q.cash+=amount;q.loan+=amount;q.originated+=amount;event(e,'loan',{firm:id,amount});if(e.h09)recordCredit(e,true,amount);return true;}
+function lend(e,id,amount){const f=e.finance,q=f.firms[id],b=f.bank;if(e.h09&&!creditAllowed(e,id,amount)){b.denied++;recordCredit(e,false,amount);return false;}if(e.h09?.bankModel==='deposit'?!depositLoanAllowed(e,id,amount):(!int(amount)||amount===0||q.status!=='active'||q.loan!==0||b.reserve<amount+sum(Object.values(b.deposits)))){b.denied++;if(e.h09)recordCredit(e,false,amount);return false;}if(e.h09?.bankModel==='deposit')originateDeposit(e,id,amount);else{b.reserve-=amount;q.cash+=amount;}b.loans[id]+=amount;b.issued+=amount;q.loan+=amount;q.originated+=amount;event(e,'loan',{firm:id,amount});if(e.h09)recordCredit(e,true,amount);return true;}
 function terminate(e,id){const j=e.finance.jobs[id];if(j?.active){j.active=false;e.finance.firms[j.firm].terminated++;}}
 function serviceLoan(e,id){
  const f=e.finance,q=f.firms[id],b=f.bank;if(!q.loan||q.status!=='active')return;
  const principal=f.mode==='default'&&id==='A'?q.loan:Math.min(1000,q.loan),interest=Math.ceil(q.loan/1000),due=principal+interest;
- const payment=Math.min(q.cash,due),interestPaid=Math.min(payment,interest),principalPaid=payment-interestPaid;
- q.cash-=payment;b.reserve+=payment;q.interest+=interestPaid;b.interest+=interestPaid;b.equity+=interestPaid;q.loan-=principalPaid;b.loans[id]-=principalPaid;q.repaid+=principalPaid;b.repaid+=principalPaid;
+ const payment=Math.min(q.cash+firmDeposit(e,id),due),interestPaid=Math.min(payment,interest),principalPaid=payment-interestPaid;
+ const fromDeposit=payFromDeposit(e,id,interestPaid,principalPaid),cashPayment=payment-fromDeposit;q.cash-=cashPayment;b.reserve+=cashPayment;q.interest+=interestPaid;b.interest+=interestPaid;b.equity+=interestPaid;q.loan-=principalPaid;b.loans[id]-=principalPaid;q.repaid+=principalPaid;b.repaid+=principalPaid;
  event(e,'repay',{firm:id,principal:principalPaid,interest:interestPaid});
  if(payment<due){const loss=q.loan;check(b.equity>=loss,'BANK_INSOLVENT');q.loan=0;b.loans[id]=0;q.forgiven+=loss;b.loss+=loss;b.equity-=loss;q.status='closed';for(const [person,j] of Object.entries(f.jobs))if(j.firm===id)terminate(e,person);e.labor[id==='A'?0:1]=0;event(e,'default',{firm:id,loss,unpaidInterest:interest-interestPaid});}
 }
@@ -42,6 +43,7 @@ const adapter={
   if(m>0&&m%120===0)for(const id of ids)serviceLoan(e,id);
   if(e.h09&&m>0&&m%60===0)for(const id of ids){const amount=creditRequest(e,id);if(amount>0)lend(e,id,amount);}
   if(m>0&&m%60===0)for(const id of alive){if(e.wallets[id]<20)withdraw(e,id,Math.min(20,b.deposits[id]));else if(e.wallets[id]>300)deposit(e,id,20);}
+  if(e.h09?.bankModel==='deposit'&&m%60===0)for(const id of ids){const q=f.firms[id];drawFirmCash(e,id,Math.min(2000,Math.max(0,20000-q.cash)));}
   f.minuteJobs={A:0,B:0};
  },
  wage(e,q,p,site){const f=e.finance,id=site.id,firm=f.firms[id],wage=e.h09?wageQuote(e,id):2;firm.requests++;
@@ -64,8 +66,11 @@ export function advanceIndustry(previous,extension=null){validate(previous);if(p
 export function metrics(e){
  const f=e.finance,b=f.bank,p=economyMetrics(e),alive=new Set(e.life.cognition.people.filter(x=>x.alive).map(x=>x.id)),wealth=e.life.people.filter(x=>alive.has(x.id)).map(x=>e.wallets[x.id]+b.deposits[x.id]).sort((a,b)=>a-b),n=wealth.length,total=sum(wealth);
  const working=e.life.people.filter(x=>alive.has(x.id)&&x.ageDays>=6570).length,employed=Object.values(f.jobs).filter(x=>x.active).length;
- return {minute:p.minute,population:p.population,harvestKgC:p.harvestKgC,consumedKgC:p.producedConsumedKgC,trades:p.trades,productionValue:sum(ids.map(i=>f.firms[i].revenue+f.firms[i].investment)),wageIncome:p.wagePaid,priceIndex:sum(p.prices.flatMap(x=>[x.grain,x.animal]))/6*100,eligibleAdults:working,activeContracts:employed,noActiveContract:working-employed,wealthGini:n&&total?sum(wealth.map((v,i)=>(2*(i+1)-n-1)*v))/(n*total):null,bank:{reserve:b.reserve,deposits:sum(Object.values(b.deposits)),loans:sum(Object.values(b.loans)),equity:b.equity,interest:b.interest,loss:b.loss,issued:b.issued,repaid:b.repaid,depositIn:b.depositIn,depositOut:b.depositOut},firms:ids.map(i=>{const q=f.firms[i];return {...q,profit:q.revenue-q.wages-q.depreciation-q.interest,equity:book(q)};}),service:f.service,physicalResidual:p.residual,financialResidual:accounts(e)};
+ return {minute:p.minute,population:p.population,harvestKgC:p.harvestKgC,consumedKgC:p.producedConsumedKgC,trades:p.trades,productionValue:sum(ids.map(i=>f.firms[i].revenue+f.firms[i].investment)),wageIncome:p.wagePaid,priceIndex:sum(p.prices.flatMap(x=>[x.grain,x.animal]))/6*100,eligibleAdults:working,activeContracts:employed,noActiveContract:working-employed,wealthGini:n&&total?sum(wealth.map((v,i)=>(2*(i+1)-n-1)*v))/(n*total):null,bank:{reserve:b.reserve,deposits:sum(Object.values(b.deposits)),loans:sum(Object.values(b.loans)),equity:b.equity,interest:b.interest,loss:b.loss,issued:b.issued,repaid:b.repaid,depositIn:b.depositIn,depositOut:b.depositOut},firms:ids.map(i=>{const q=f.firms[i];return {...q,profit:q.revenue-q.wages-q.depreciation-q.interest,equity:book(q,firmDeposit(e,i))};}),service:f.service,physicalResidual:p.residual,financialResidual:accounts(e)};
 }
 export function save(e){return JSON.stringify(validate(e));}
 export function load(raw){check(typeof raw==='string'&&raw.length<30000000,'SAVE');return validate(JSON.parse(raw));}
 export function probeBank(e){const c=structuredClone(validate(e)),id=c.life.people[0].id,initial=JSON.stringify(c),badDeposit=deposit(c,id,c.wallets[id]+1),badWithdraw=withdraw(c,id,c.finance.bank.deposits[id]+1);check(initial===JSON.stringify(c),'REJECT_MUTATION');const denied=lend(c,'A',c.finance.bank.reserve+1);validate(c);return {badDeposit,badWithdraw,denied,financialResidual:accounts(c)};}
+
+// Adversarial isolated fixture: exhaust firm A liquid assets by an explicit shareholder cash transfer, not a normal dividend rule. Original state unchanged. Real loan settlement and bank loss path tested.
+export function probeDepositDefault(previous){const e=structuredClone(validate(previous));check(e.h09?.bankModel==='deposit'&&e.finance.firms.A.loan>0,'DEFAULT_FIXTURE');const q=e.finance.firms.A,b=e.finance.bank,id=e.life.people[0].id;drawFirmCash(e,'A',firmDeposit(e,'A'));check(firmDeposit(e,'A')===0,'FIXTURE_LIQUIDITY');const amount=q.cash,loss=q.loan,eq=b.equity;q.cash=0;e.treasury-=amount;e.wallets[id]+=amount;e.civil.dividends.A+=amount;validate(e);serviceLoan(e,'A');validate(e);return {e,amount,loss,eq};}
