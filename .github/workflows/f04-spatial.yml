@@ -1,0 +1,63 @@
+name: F04 georeferenced weather state and replay (no deploy)
+on:
+  push:
+    branches: [phase5-f04-spatial-weather]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  column:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: f01-source-evidence
+          run-id: 46366573739
+          github-token: ${{ github.token }}
+          path: f01-source-evidence
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f01-seven-profile.mjs
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f01-provenance-ui.mjs
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f02-profile.mjs
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f02-active-profile.mjs
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f03-profile.mjs
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f04-profile.mjs
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f04-spatial-profile.mjs
+      - run: node experiments/unified/f04-column-test.mjs
+      - run: node experiments/unified/f04-spatial-test.mjs
+      - run: node --test tests/u02-unified.test.mjs tests/u03-unified.test.mjs tests/u04-ecology.test.mjs tests/u05-unified.test.mjs tests/u06-checkpoint-candidate.test.mjs tests/u08-history.test.mjs tests/v52-workspace.test.mjs
+      - run: npm run build
+      - run: node standalone/http-smoke.mjs
+      - run: node standalone/pages-smoke.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.57.0
+      - run: python -m playwright install --with-deps chromium
+      - name: F04 browser
+        run: |
+          set -euo pipefail
+          node standalone/pages-server.mjs > pages-server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat pages-server.log' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:8001/world-space-studio/ >/dev/null; then break; fi
+            sleep 1
+          done
+          python experiments/unified/f04-column-browser.py
+          python experiments/unified/f04-spatial-browser.py
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: f04-spatial-candidate
+          path: |
+            public-build/
+            standalone/assets-manifest.json
+            f04-column-*.png
+            f04-spatial-*.png
