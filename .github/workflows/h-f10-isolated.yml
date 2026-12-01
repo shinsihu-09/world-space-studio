@@ -1,4 +1,4 @@
-name: H02 isolated production market (no deploy)
+name: H03 isolated industry and banking (no deploy)
 on:
   push:
     branches: [parallel/human-f10-001]
@@ -15,36 +15,39 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: H02 and legacy regression
+      - name: H03 and legacy regression
         shell: bash
         run: |
           set -euo pipefail
-          node --test experiments/human-h02/test.mjs experiments/human-h01/test.mjs experiments/human-f10/test.mjs tests/u05-unified.test.mjs | tee h02-test.log
+          node --test experiments/human-h03/test.mjs experiments/human-h02/test.mjs experiments/human-h01/test.mjs experiments/human-f10/test.mjs tests/u05-unified.test.mjs | tee h03-test.log
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m pip install playwright==1.57.0
       - run: python -m playwright install --with-deps chromium
-      - name: H02 and prior browsers
+      - name: H03 and prior browsers
         shell: bash
         run: |
           set -euo pipefail
-          python -m http.server 8003 > h02-server.log 2>&1 &
+          python -m http.server 8003 > h03-server.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
-          for i in {1..20}; do curl -fsS http://127.0.0.1:8003/experiments/human-h02/ >/dev/null && break; sleep 1; done
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8003/experiments/human-h03/ >/dev/null && break; sleep 1; done
+          python experiments/human-h03/browser.py
           python experiments/human-h02/browser.py
           python experiments/human-h01/browser.py
           python experiments/human-f10/browser.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: h02-isolated-evidence
+          name: h03-isolated-evidence
           path: |
+            h03-*.png
+            h03-*.log
             h02-*.png
-            h02-*.log
             h01-*.png
             h-f10-*.png
+            experiments/human-h03/
             experiments/human-h02/
             experiments/human-h01/
             experiments/human-f10/

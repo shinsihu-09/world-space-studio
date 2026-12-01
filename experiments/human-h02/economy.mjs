@@ -23,7 +23,7 @@ export function createEconomy(n=100,mode='normal'){
  const e={schema:VERSION,mode,source:'synthetic closed stock experiment; accelerated 60-minute crops, fixed C:N:P ratios, abstract energy and tool stocks; no real environment',life,soil,seed:n*.0004,crop:0,grainWarehouse:0,animalWarehouse:0,feed:0,animal:n*.0002,rawKg:2,toolKg:1,scrapKg:0,energyJ:1e7,dissipatedJ:0,treasury:100000,wallets:Object.fromEntries(life.people.map(p=>[p.id,mode==='noCash'?0:200])),markets:life.sites.map(s=>({id:s.id,stock:{grain:0,animal:0},price:{grain:1,animal:2}})),labor:[0,0],counts:counters(),plantedMinute:0,history:[],lastTrades:[]};e.initial=physical(e);return validate(e);
 }
 function energy(e,j){if(e.energyJ<j)return false;e.energyJ-=j;e.dissipatedJ+=j;return true;}
-function sow(e){if(e.crop!==0||e.seed<=0||e.labor[0]<1||!energy(e,100))return;const q=Math.min(e.seed,.04);e.seed-=q;e.crop=q;e.labor[0]--;e.plantedMinute=e.life.revision;e.counts.sown++;}
+function sow(e,adapter=null){if(adapter&&!adapter.active(e,'A'))return;if(e.crop!==0||e.seed<=0||e.labor[0]<1||!energy(e,100))return;const q=Math.min(e.seed,.04);e.seed-=q;e.crop=q;e.labor[0]--;e.plantedMinute=e.life.revision;e.counts.sown++;}
 // The owner of this isolated economy moves stocks. H01 keeps its own audited boundary.
 function delivery(e,i,kind,q){if(q<=0)return;const k=kind+'Warehouse';assert(e[k]>=q,'WAREHOUSE');e[k]-=q;e.markets[i].stock[kind]+=q;e.life.sites[i].foodKgC+=q;e.life.marketBoundary.inKgC+=q;e.counts.transportKgC+=q;}
 function quote(e){
@@ -33,39 +33,40 @@ function quote(e){
   m.price.grain=base;m.price.animal=Math.min(30,base+1);
  }
 }
-function production(e){
+function production(e,adapter=null){
  if(e.crop>0 ? e.life.revision-e.plantedMinute<60 : e.life.revision%60!==0)return;
  // Harvest when the actual planting clock reaches 60 minutes; no extra hourly rounding.
- if(e.crop>0&&e.life.revision-e.plantedMinute>=60&&e.labor[0]>0&&e.toolKg>0&&e.energyJ>=1000){
+ if((!adapter||adapter.active(e,'A'))&&e.crop>0&&e.life.revision-e.plantedMinute>=60&&e.labor[0]>0&&e.toolKg>0&&e.energyJ>=1000){
   const labor=e.labor[0],q=Math.min(e.soil, e.mode==='failure'?0:.002*labor,.16);
   if(energy(e,1000)){e.soil-=q;e.crop+=q;const harvest=e.crop;e.crop=0;const seed=harvest*.2,feed=harvest*.1,grain=harvest-seed-feed;e.seed+=seed;e.feed+=feed;e.grainWarehouse+=grain;e.counts.harvests++;e.counts.harvestKgC+=harvest;e.counts.reseedKgC+=seed;
    const wear=Math.min(e.toolKg,.01);e.toolKg-=wear;e.scrapKg+=wear;e.labor[0]=Math.max(0,labor-1);}
  }
- if(e.feed>0&&e.labor[1]>0&&energy(e,200)){const q=Math.min(e.feed,.02);e.feed-=q;e.animal+=q*.5;e.soil+=q*.5;const sale=Math.min(e.animal,.015);e.animal-=sale;e.animalWarehouse+=sale;e.counts.animalKgC+=sale;e.labor[1]--;}
- if(e.toolKg<.99&&e.rawKg>=.02&&e.labor[0]>0&&energy(e,100)){e.rawKg-=.02;e.toolKg+=.02;e.counts.toolMadeKg+=.02;e.labor[0]--;}
+ if((!adapter||adapter.active(e,'B'))&&e.feed>0&&e.labor[1]>0&&energy(e,200)){const q=Math.min(e.feed,.02);e.feed-=q;e.animal+=q*.5;e.soil+=q*.5;const sale=Math.min(e.animal,.015);e.animal-=sale;e.animalWarehouse+=sale;e.counts.animalKgC+=sale;e.labor[1]--;}
+ if((!adapter||adapter.active(e,'A'))&&e.toolKg<.99&&e.rawKg>=.02&&e.labor[0]>0&&e.energyJ>=100&&(!adapter||adapter.invest(e,20))&&energy(e,100)){e.rawKg-=.02;e.toolKg+=.02;e.counts.toolMadeKg+=.02;e.labor[0]--;}
  // First supply A locally; remaining grain is transported to B. B produces animal goods.
  for(const [kind,local,remote] of [['grain',0,1],['animal',1,0]]){
+  if(adapter&&!adapter.active(e,local===0?'A':'B'))continue;
   const k=kind+'Warehouse',q=e[k];if(q>0&&e.labor[local]>0&&energy(e,50)){delivery(e,local,kind,q*.5);e.labor[local]--;}
   if(e[k]>0&&e.labor[local]>0){if(e.mode==='blocked')e.counts.blockedTransport++;else if(energy(e,100)){delivery(e,remote,kind,e[k]);e.labor[local]--;}}
  }
- sow(e);e.labor=[0,0];
+ sow(e,adapter);e.labor=[0,0];
 }
-function marketBuy(e,q,p,site){
+function marketBuy(e,q,p,site,adapter=null){
  const m=e.markets.find(x=>x.id===site.id);e.counts.orders++;
  const available=kinds.filter(k=>m.stock[k]>=q.amount).sort((a,b)=>m.price[a]-m.price[b]||(a<b?-1:1));
  if(!available.length||site.foodKgC<q.amount){e.counts.rejectedStock++;return {accepted:false,reason:'market_stock'};}
  const kind=available[0],price=m.price[kind],fee=1,total=price+fee;
  if(e.wallets[p.id]<total){e.counts.rejectedBudget++;return {accepted:false,reason:'market_budget'};}
- e.wallets[p.id]-=total;e.treasury+=total;m.stock[kind]-=q.amount;e.counts.trades++;e.counts.fees+=fee;e.lastTrades.push({tick:q.tick,agentId:p.id,market:site.id,kind,kgC:q.amount,price,fee});return {accepted:true,reason:'market_purchase'};
+ e.wallets[p.id]-=total;e.treasury+=total;if(adapter)adapter.sale(e,kind,price,fee);m.stock[kind]-=q.amount;e.counts.trades++;e.counts.fees+=fee;e.lastTrades.push({tick:q.tick,agentId:p.id,market:site.id,kind,kgC:q.amount,price,fee});return {accepted:true,reason:'market_purchase'};
 }
-function work(e,q,p,site){
- const wage=5;if(e.treasury<wage)return {accepted:false,reason:'wage_budget'};
+function work(e,q,p,site,adapter=null){
+ const wage=adapter?adapter.wage(e,q,p,site):5;if(wage===0||e.treasury<wage)return {accepted:false,reason:'wage_budget_or_job'};
  e.treasury-=wage;e.wallets[p.id]+=wage;e.labor[site.id==='A'?0:1]++;e.counts.workMinutes++;e.counts.wagePaid+=wage;return {accepted:true,reason:'paid_labor'};
 }
-export function advanceEconomy(previous){
- validate(previous);const e=structuredClone(previous);e.lastTrades=[];
+export function advanceEconomy(previous,adapter=null){
+ validate(previous);const e=structuredClone(previous);e.lastTrades=[];if(e.finance&&!adapter)throw Error('H02_FINANCE_ADAPTER_REQUIRED');if(adapter)adapter.before(e);
  quote(e);
- const next=advanceLife(e.life,{buy:(q,p,a)=>marketBuy(e,q,p,a),work:(q,p,a)=>work(e,q,p,a)});
+ const next=advanceLife(e.life,{buy:(q,p,a)=>marketBuy(e,q,p,a,adapter),work:(q,p,a)=>work(e,q,p,a,adapter)});
  for(const p of next.people)if(!Object.hasOwn(e.wallets,p.id))e.wallets[p.id]=0;
  e.life=next;
  // Market starts with zero edible stock. Every consumed lot was delivered from production.
@@ -73,8 +74,8 @@ export function advanceEconomy(previous){
  e.soil+=c;e.life.consumed.foodKgC=0;e.life.marketBoundary.outKgC+=c;e.counts.returnedKgC+=c;e.counts.producedConsumedKgC+=c;
  // Water returned to its synthetic local authority; no new water created.
  e.life.sites[0].waterM3+=w/2;e.life.sites[1].waterM3+=w-w/2;e.life.consumed.waterM3=0;e.counts.returnedM3+=w;
- if(e.life.revision===1)sow(e);
- production(e);
+ if(e.life.revision===1)sow(e,adapter);
+ production(e,adapter);if(adapter)adapter.after(e,previous);
  if(e.life.revision%60===0)e.history.push(metrics(e));if(e.history.length>2160)e.history.shift();
  return validate(e);
 }
