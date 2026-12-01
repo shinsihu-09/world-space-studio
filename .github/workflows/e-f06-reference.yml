@@ -1,0 +1,62 @@
+name: E F06 30-day ocean reference evaluation (isolated, no deploy)
+on:
+  push:
+    branches: [phase5-f06-reference]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: E ownership gate before any generated overlay
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 4d139bb0115e63e6e4d6174a7b09aa8dee0a4a4d
+          python - <<'PY'
+          import subprocess
+          paths=subprocess.check_output(['git','diff','--name-only','4d139bb0115e63e6e4d6174a7b09aa8dee0a4a4d','HEAD'],text=True).splitlines()
+          allowed={'.github/workflows/f05-basin.yml','experiments/unified/f05-profile.mjs','experiments/unified/f05-watershed.js','experiments/unified/f05-basin-test.mjs','experiments/unified/f05-basin-browser.py','.github/workflows/e-f05-groundwater.yml','experiments/unified/f05-groundwater.js','experiments/unified/f05-groundwater-profile.mjs','experiments/unified/f05-groundwater-test.mjs','experiments/unified/f05-groundwater-browser.py','experiments/unified/f05-soil.js','experiments/unified/f05-soil-profile.mjs','experiments/unified/f05-soil-test.mjs','experiments/unified/f05-soil-browser.py','experiments/unified/e-f05-combined-test.mjs','experiments/unified/e-f05-observations.py','.github/workflows/e-f05-combined.yml','experiments/unified/e-f05-catchment.js','experiments/unified/e-f05-catchment-profile.mjs','experiments/unified/e-f05-catchment-test.mjs','experiments/unified/e-f05-catchment-browser.py','.github/workflows/e-f05-catchment.yml','experiments/unified/e-f06-ocean.js','experiments/unified/e-f06-ocean-profile.mjs','experiments/unified/e-f06-ocean-test.mjs','experiments/unified/e-f06-ocean-browser.py','experiments/unified/e-f05-boundary-retry.py','.github/workflows/e-f06-ocean.yml','experiments/unified/e-f06-reference-acquire.py','experiments/unified/e-f06-reference-evaluate.mjs','.github/workflows/e-f06-reference.yml'}
+          assert set(paths)<=allowed,paths
+          print('E_OWNERSHIP_PASS',paths)
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: f01-source-evidence
+          run-id: 46366573739
+          github-token: ${{ github.token }}
+          path: f01-source-evidence
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python experiments/unified/e-f06-reference-acquire.py
+      - name: Evaluate with exact accepted F06 phase law
+        run: |
+          mkdir -p preview/engine
+          cp experiments/unified/e-f06-ocean.js preview/engine/e-f06-ocean.js
+          # F04 column source and exports follow exact previously verified profile.
+          cp experiments/unified/f04-column.js preview/engine/f04-column.js
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('preview/engine/f04-column.js')
+          s=p.read_text()
+          a='export function runColumnExperiment('
+          assert s.count(a)==1
+          p.write_text(s.replace(a,'export {solar};\n'+a))
+          PY
+          node experiments/unified/e-f06-reference-evaluate.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f06-reference-evidence
+          path: |
+            e-f06-reference-input/
+            e-f06-reference-evidence/
+          if-no-files-found: ignore
