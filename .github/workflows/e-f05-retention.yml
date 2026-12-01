@@ -1,0 +1,63 @@
+name: E F05 soil retention and independent mapped soil comparison
+on:
+  push:
+    branches: [phase5-f05-retention]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: ownership
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 714afac917ecd24c59a292e5c7304b8c63792baa
+          python - <<'PY'
+          import subprocess
+          p=set(subprocess.check_output(['git','diff','--name-only','714afac917ecd24c59a292e5c7304b8c63792baa','HEAD'],text=True).splitlines())
+          assert p==set(["experiments/unified/e-f05-retention.js","experiments/unified/e-f05-retention-test.mjs","experiments/unified/e-f05-retention-data.py","experiments/unified/e-f05-retention-comparison.mjs",".github/workflows/e-f05-retention.yml"]),p
+          PY
+      - run: node experiments/unified/e-f05-retention-test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f05-retention-unit
+          path: e-f05-retention-unit/
+  comparison:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: pinned observation and documentation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15452097714/zip -o obs.zip
+          echo "e59526ef626032dda36321ee010877d1d9969d8bafb9fd35ff31436974218916  obs.zip" | sha256sum -c -
+          unzip -q obs.zip -d pinned-observation
+      - run: python experiments/unified/e-f05-retention-data.py
+      - run: node experiments/unified/e-f05-retention-comparison.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f05-retention-comparison
+          path: |
+            e-f05-retention-data/
+            e-f05-retention-comparison/
+          if-no-files-found: ignore
