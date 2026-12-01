@@ -18,7 +18,7 @@ const caps=c=>FR.map(f=>f*c.soil/c.density*c.porosity/(1-c.porosity));
 const totals=s=>({waterM3:sum(s.cells.map(water)),mineralKg:sum(s.cells.map(mineral))});
 const mm=(c,v)=>v*c.area/1000;
 export function createChain(base,cellId,preset){
- check(base.grid.cellCount===49152&&['historical','storm','storm-stress','storm-retention'].includes(preset)&&base.clock.ticks+BigInt(DAY)*1000000n<=GLOBAL_CLIMATE_END_TICKS,'PROFILE');
+ check(base.grid.cellCount===49152&&['historical','storm','storm-stress','storm-retention','storm-retention-wet'].includes(preset)&&base.clock.ticks+BigInt(DAY)*1000000n<=GLOBAL_CLIMATE_END_TICKS,'PROFILE');
  const g=base.grid,top=getDrainageTopology(base);let i=g.cellIndex.get(cellId);check(Number.isInteger(i),'CELL');
  const cells=[];let terminal=null;const seen=new Set();
  while(i>=0&&cells.length<8){
@@ -31,8 +31,13 @@ export function createChain(base,cellId,preset){
  if(i>=0&&terminal===null)terminal=g.cellIds[i];
  check(cells.length>=2&&cells[0].soil>0,'LAND_CHAIN');
  const s={schema:'e-f05-land-chain-v1',preset,sourceTick:String(base.clock.ticks),seconds:0,cells,terminal,sourceId:GLOBAL_CLIMATE_METADATA.id,sourceSha256:GLOBAL_CLIMATE_METADATA.assetSha256,initial:null,ledger:{rainM3:0,evapM3:0,transpirationM3:0,outletM3:0,outletKg:0,routedM3:0,routedKg:0,infiltrationM3:0,percolationM3:0,baseflowM3:0,weatheredKg:0,erodedKg:0,depositedKg:0,maxWaterResidualM3:0,maxMineralResidualKg:0}};
- if(['storm-stress','storm-retention'].includes(preset))Object.assign(s.ledger,{etDemandM3:0,etUnmetM3:0});
- if(preset==='storm-retention'){for(const c of cells)geometryProfile(c);s.retentionContract=RETENTION_GEOMETRY_CONTRACT;Object.assign(s.ledger,{vertical12M3:0,vertical23M3:0});}
+ if(['storm-stress','storm-retention','storm-retention-wet'].includes(preset))Object.assign(s.ledger,{etDemandM3:0,etUnmetM3:0});
+ if(['storm-retention','storm-retention-wet'].includes(preset)){for(const c of cells)geometryProfile(c);s.retentionContract=RETENTION_GEOMETRY_CONTRACT;Object.assign(s.ledger,{vertical12M3:0,vertical23M3:0});}
+ if(preset==='storm-retention-wet'){
+  const nativeInitial=totals(s),layers=cells.map(c=>{const originalM3=c.layers.slice(),p=geometryProfile(c);const targetM3=p.map(l=>((l.fc+l.sat)/2)*l.thicknessMm*(c.area/1000));c.layers=targetM3.slice();return {cellId:c.id,originalM3,targetM3,adjustmentM3:sum(targetM3)-sum(originalM3)};});
+  const adjustmentM3=sum(layers.map(c=>c.adjustmentM3));s.syntheticInitialization={id:'wet-midpoint-fc-sat-v1',scope:'synthetic initial soil water only; not observed and not transferred from authoritative world',nativeInitialWaterM3:nativeInitial.waterM3,adjustmentM3,layers};
+  check(close(totals(s).waterM3,sum([nativeInitial.waterM3,adjustmentM3]))&&close(totals(s).mineralKg,nativeInitial.mineralKg),'INITIAL_ADJUSTMENT_BALANCE');
+ }
  s.initial=totals(s);check(cells.every(c=>c.layers.every((w,k)=>w<=caps(c)[k]+1e-7)),'INITIAL_CAPACITY');return s;
 }
 function interval(s,forcing){
@@ -43,7 +48,7 @@ function interval(s,forcing){
   check(Number.isFinite(v.rain)&&v.rain>=0&&Number.isFinite(v.demand)&&v.demand>=0,'FORCING');
   const rain=mm(c,v.rain),demand=mm(c,v.demand);f.rainM3+=rain;
   let cap=caps(c),e=0,tr=0,runoff=0,base=0;
-  if(s.preset==='storm-retention'){
+  if(['storm-retention','storm-retention-wet'].includes(s.preset)){
    const a=nativeRetention(c,v.rain,v.demand,DT/3600);c.surface=a.surface;c.layers=a.layers;c.ground=a.ground;e=a.evapM3;tr=a.transpirationM3;runoff=a.runoffM3;base=a.baseflowM3;
    f.infiltrationM3+=a.infiltrationM3;f.percolationM3+=a.percolationM3;f.vertical12M3=(f.vertical12M3??0)+a.verticalM3[0];f.vertical23M3=(f.vertical23M3??0)+a.verticalM3[1];
    c.cover=evolveVegetationCover(c.cover,c.soil/c.density/(1-c.porosity)/c.area,sum(c.layers.map((w,k)=>ROOT[k]*w/cap[k])),DT,DEFAULT_VEGETATION_CONFIG);
@@ -65,7 +70,7 @@ function interval(s,forcing){
   base=c.ground*(-Math.expm1(-.05*DT/3600));c.ground-=base;
   }
   f.evapM3+=e;f.transpirationM3+=tr;check(e+tr<=demand+1e-8,'EVAP_LIMIT');
-  if(['storm-stress','storm-retention'].includes(s.preset)){f.etDemandM3=(f.etDemandM3??0)+demand;f.etUnmetM3=(f.etUnmetM3??0)+Math.max(0,demand-e-tr);}
+  if(['storm-stress','storm-retention','storm-retention-wet'].includes(s.preset)){f.etDemandM3=(f.etDemandM3??0)+demand;f.etUnmetM3=(f.etUnmetM3??0)+Math.max(0,demand-e-tr);}
   c.channel+=runoff;c.channel+=base;f.baseflowM3+=base;
   // finite illustrative rock reserve -> soil -> mobile sediment -> deposition
   const weather=Math.min(c.rock,c.area*1e-6*DT/DAY);c.rock-=weather;c.soil+=weather;f.weatheredKg+=weather;
@@ -85,7 +90,7 @@ function interval(s,forcing){
  const next=totals(s),expectedW=sum([prev.waterM3,f.rainM3,-f.evapM3,-f.transpirationM3,-f.outletM3]),expectedM=prev.mineralKg-f.outletKg;
  check(close(next.waterM3,expectedW)&&close(next.mineralKg,expectedM),'CHAIN_BALANCE');
  for(const [k,v] of Object.entries(f))s.ledger[k]+=v;
- if(['storm-stress','storm-retention'].includes(s.preset))check(close(s.ledger.etDemandM3,sum([s.ledger.evapM3,s.ledger.transpirationM3,s.ledger.etUnmetM3])),'ET_DEMAND_BALANCE');
+ if(['storm-stress','storm-retention','storm-retention-wet'].includes(s.preset))check(close(s.ledger.etDemandM3,sum([s.ledger.evapM3,s.ledger.transpirationM3,s.ledger.etUnmetM3])),'ET_DEMAND_BALANCE');
  s.ledger.maxWaterResidualM3=Math.max(s.ledger.maxWaterResidualM3,Math.abs(next.waterM3-expectedW));
  s.ledger.maxMineralResidualKg=Math.max(s.ledger.maxMineralResidualKg,Math.abs(next.mineralKg-expectedM));s.seconds+=DT;
  check(close(next.waterM3,sum([s.initial.waterM3,s.ledger.rainM3,-s.ledger.evapM3,-s.ledger.transpirationM3,-s.ledger.outletM3]))&&close(next.mineralKg,s.initial.mineralKg-s.ledger.outletKg),'CUMULATIVE_BALANCE');
@@ -102,4 +107,4 @@ export function advanceChain(old,base){
  }
  return s;
 }
-export function chainView(s){if(!s)return null;const t=totals(s),l=s.ledger;return {...s,...(s.preset==='storm-retention'?{retentionProfiles:s.cells.map(c=>({cellId:c.id,layers:geometryProfile(c).map((p,i)=>({...p,vwc:c.layers[i]/(c.area/1000*p.thicknessMm)}))}))}:{}),totals:t,waterResidualM3:t.waterM3-sum([s.initial.waterM3,l.rainM3,-l.evapM3,-l.transpirationM3,-l.outletM3]),mineralResidualKg:t.mineralKg-(s.initial.mineralKg-l.outletKg),scope:'separate bounded land drainage path; no lateral inflows from other cells; fixed topology; 1cm assumed active rock and illustrative coefficients; historical reanalysis or labeled synthetic storm; not observed river discharge or native world stocks'};}
+export function chainView(s){if(!s)return null;const t=totals(s),l=s.ledger;return {...s,...(['storm-retention','storm-retention-wet'].includes(s.preset)?{retentionProfiles:s.cells.map(c=>({cellId:c.id,layers:geometryProfile(c).map((p,i)=>({...p,vwc:c.layers[i]/(c.area/1000*p.thicknessMm)}))}))}:{}),totals:t,waterResidualM3:t.waterM3-sum([s.initial.waterM3,l.rainM3,-l.evapM3,-l.transpirationM3,-l.outletM3]),mineralResidualKg:t.mineralKg-(s.initial.mineralKg-l.outletKg),scope:'separate bounded land drainage path; no lateral inflows from other cells; fixed topology; 1cm assumed active rock and illustrative coefficients; historical reanalysis or labeled synthetic storm; not observed river discharge or native world stocks'};}
