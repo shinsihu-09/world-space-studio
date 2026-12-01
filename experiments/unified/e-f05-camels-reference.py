@@ -73,7 +73,7 @@ archive=ROOT+"basin_timeseries_v1p2_metForcing_obsFlow.zip?download=1"
 r=RemoteZip(archive)
 with zipfile.ZipFile(r) as z:
     namesz=z.namelist()
-    f=[n for n in namesz if "/daymet/" in n.lower() and n.split("/")[-1].startswith(gauge+"_") and n.endswith("_forcing_leap.txt")]
+    f=[n for n in namesz if "/basin_mean_forcing/daymet/" in n.lower() and n.split("/")[-1]==gauge+"_lump_cida_forcing_leap.txt"]
     q=[n for n in namesz if n.split("/")[-1]==gauge+"_streamflow_qc.txt"]
     assert len(f)==len(q)==1,(f,q)
     for kind,n in [("forcing",f[0]),("flow",q[0])]:
