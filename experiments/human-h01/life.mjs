@@ -23,7 +23,7 @@ export function migrateLegacy(snapshot){return make(migrateVillageObservation(sn
 export function metrics(t){
  const living=t.cognition.people.filter(p=>p.alive),alive=new Set(living.map(p=>p.id)),n=living.length;
  const regional=Object.fromEntries(t.sites.map(s=>[s.id,t.people.filter(p=>p.cellId===s.id&&alive.has(p.id)).length]));
- return {tick:t.cognition.tick,population:n,households:new Set(t.people.filter(p=>alive.has(p.id)).map(p=>p.household)).size,regional,meanHunger:n?total(living,'hunger')/n:null,meanThirst:n?total(living,'thirst')/n:null,waterM3:total(t.sites,'waterM3'),foodKgC:total(t.sites,'foodKgC'),residual:{population:n-(t.initial.population+t.counts.births-t.counts.deaths),water:total(t.sites,'waterM3')+total(t.people,'waterM3')+t.consumed.waterM3-t.initial.waterM3,food:total(t.sites,'foodKgC')+total(t.people,'foodKgC')+t.consumed.foodKgC-t.initial.foodKgC},...t.counts};
+ return {tick:t.cognition.tick,population:n,households:new Set(t.people.filter(p=>alive.has(p.id)).map(p=>p.household)).size,regional,meanHunger:n?total(living,'hunger')/n:null,meanThirst:n?total(living,'thirst')/n:null,waterM3:total(t.sites,'waterM3'),foodKgC:total(t.sites,'foodKgC'),residual:{population:n-(t.initial.population+t.counts.births-t.counts.deaths),water:total(t.sites,'waterM3')+total(t.people,'waterM3')+t.consumed.waterM3-t.initial.waterM3,food:total(t.sites,'foodKgC')+total(t.people,'foodKgC')+t.consumed.foodKgC-t.initial.foodKgC-(t.marketBoundary?.inKgC??0)+(t.marketBoundary?.outKgC??0)},...t.counts};
 }
 export function validate(t){
  check(t?.schema===VERSION&&t.cognition?.schema===SCHEMA&&ident(t.cognition.worldId)&&typeof t.cognition.tick==='string'&&/^\d+$/.test(t.cognition.tick)&&typeof t.startTick==='string'&&/^\d+$/.test(t.startTick)&&BigInt(t.cognition.tick)===BigInt(t.startTick)+BigInt(t.revision)*STEP&&integer(t.revision),'CLOCK');
@@ -34,9 +34,10 @@ export function validate(t){
  for(const p of t.cognition.people)check(typeof p.alive==='boolean'&&['hunger','thirst','fatigue','health','skill'].every(k=>nn(p[k])&&p[k]<=1)&&Array.isArray(p.memory)&&p.memory.length<=16&&p.memory.every(m=>typeof m.tick==='string'&&/^\d+$/.test(m.tick)&&BigInt(m.tick)<BigInt(t.cognition.tick)&&typeof m.accepted==='boolean'&&['drink','eat','rest','work','seekWater','seekFood','shelter','observe','move','study'].includes(m.kind)),'COGNITION');
  for(const s of t.sites)check(nn(s.waterM3)&&nn(s.foodKgC)&&nn(s.risk)&&s.risk<=1&&typeof s.school==='boolean','SITE');
  check(integer(t.initial?.population)&&nn(t.initial?.waterM3)&&nn(t.initial?.foodKgC)&&nn(t.consumed?.waterM3)&&nn(t.consumed?.foodKgC)&&Object.keys(counts()).every(k=>integer(t.counts?.[k]))&&integer(t.birthSerial)&&Array.isArray(t.history)&&t.history.length<=2160&&Array.isArray(t.last)&&t.last.length<=256&&Array.isArray(t.events)&&t.events.length<=256,'LEDGER');
+ if(t.marketBoundary!==undefined)check(nn(t.marketBoundary.inKgC)&&nn(t.marketBoundary.outKgC),'MARKET_BOUNDARY');
  const m=metrics(t);check(m.residual.population===0&&Object.values(m.regional).reduce((a,b)=>a+b,0)===m.population&&close(m.residual.water,0)&&close(m.residual.food,0),'BALANCE');return t;
 }
-export function advanceLife(previous){
+export function advanceLife(previous,market=null){
  validate(previous);const t=structuredClone(previous),s=t.cognition,byId=new Map(t.people.map(p=>[p.id,p])),sites=new Map(t.sites.map(p=>[p.id,p]));
  const observation={mode:'h01',worldId:s.worldId,tick:s.tick,revision:t.revision,people:t.people.map(p=>{const a=sites.get(p.cellId),b=t.sites.find(x=>x.id!==a.id);return {id:p.id,cellId:p.cellId,ageDays:p.ageDays,school:a.school,waterM3:p.waterM3,foodKgC:p.foodKgC,localWaterM3:a.waterM3,localFoodKgC:a.foodKgC,risk:a.risk,neighbor:{cellId:b.id,risk:b.risk}};})};
  const intents=propose(s,observation),event=[];
@@ -45,7 +46,7 @@ export function advanceLife(previous){
  const receipts=ordered.map(q=>{
   const p=byId.get(q.agentId),a=sites.get(p.cellId);let accepted=true,reason='accepted';
   if(q.kind==='seekWater'||q.kind==='seekFood'){
-   const k=q.kind==='seekWater'?'waterM3':'foodKgC';accepted=a[k]>=q.amount;if(accepted){a[k]-=q.amount;p[k]+=q.amount;}
+   const k=q.kind==='seekWater'?'waterM3':'foodKgC';accepted=a[k]>=q.amount;if(q.kind==='seekFood'&&market){const result=market.buy(q,p,a);accepted=result.accepted;if(!accepted)reason=result.reason;}if(accepted){a[k]-=q.amount;p[k]+=q.amount;}
   }else if(q.kind==='drink'||q.kind==='eat'){
    const k=q.kind==='drink'?'waterM3':'foodKgC';accepted=p[k]>=q.amount;if(accepted){p[k]-=q.amount;t.consumed[k]+=q.amount;}
   }else if(q.kind==='move'){
@@ -53,6 +54,7 @@ export function advanceLife(previous){
    if(accepted){const from=p.cellId;p.cellId=q.destination;t.counts.moves++;event.push({kind:'move',id:p.id,from,to:p.cellId});}
    else {reason='route_blocked';t.counts.blocked++;}
   }else if(q.kind==='study'){accepted=a.school&&p.ageDays>=2190&&p.ageDays<6570;if(accepted){p.educationMinutes++;t.counts.studies++;}}
+  if(q.kind==='work'&&market){const result=market.work(q,p,a);accepted=result.accepted;if(!accepted)reason=result.reason;}
   if(!accepted&&reason==='accepted')reason='insufficient_stock_or_access';
   t.counts[accepted?'accepted':'rejected']++;
   return {...q,accepted,amount:accepted?q.amount:0,reason};
