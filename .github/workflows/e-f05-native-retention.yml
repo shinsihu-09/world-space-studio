@@ -1,0 +1,125 @@
+name: E F05 native retention chain (isolated no deploy)
+on:
+  push:
+    branches: [phase5-f05-native-retention]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  column:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: E ownership gate before any generated overlay
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin fe739502716180448651c7172ca61172cd27f73a
+          python - <<'PY'
+          import subprocess
+          paths=subprocess.check_output(['git','diff','--name-only','fe739502716180448651c7172ca61172cd27f73a','HEAD'],text=True).splitlines()
+          allowed=["experiments/unified/e-f05-catchment.js","experiments/unified/e-f05-catchment-profile.mjs","experiments/unified/e-f05-retention-adapter.js","experiments/unified/e-f05-retention-adapter-test.mjs","experiments/unified/e-f05-native-retention-test.mjs","experiments/unified/e-f05-native-retention-browser.py",".github/workflows/e-f05-native-retention.yml"]
+          assert set(paths)==set(allowed),paths
+          print('E_OWNERSHIP_PASS',paths)
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: f01-source-evidence
+          run-id: 46366573739
+          github-token: ${{ github.token }}
+          path: f01-source-evidence
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f01-seven-profile.mjs
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f01-provenance-ui.mjs
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f02-profile.mjs
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f02-active-profile.mjs
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f03-profile.mjs
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f04-profile.mjs
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f04-spatial-profile.mjs
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f04-reference-profile.mjs
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f05-profile.mjs
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f05-groundwater-profile.mjs
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/f05-soil-profile.mjs
+      - run: WS_DISPOSABLE_PROFILE=7day node experiments/unified/e-f05-catchment-profile.mjs
+      - run: node experiments/unified/f04-column-test.mjs
+      - run: node experiments/unified/f04-spatial-test.mjs
+      - run: node experiments/unified/f04-reference-test.mjs
+      - run: node experiments/unified/f05-basin-test.mjs
+      - run: node experiments/unified/f05-groundwater-test.mjs
+      - run: node experiments/unified/f05-soil-test.mjs
+      - run: node experiments/unified/e-f05-combined-test.mjs
+      - run: node experiments/unified/e-f05-catchment-test.mjs
+      - run: node experiments/unified/e-f05-native-et-test.mjs
+      - run: node experiments/unified/e-f05-native-retention-test.mjs
+      - run: node --test tests/u02-unified.test.mjs tests/u03-unified.test.mjs tests/u04-ecology.test.mjs tests/u05-unified.test.mjs tests/u06-checkpoint-candidate.test.mjs tests/u08-history.test.mjs tests/v52-workspace.test.mjs
+      - run: npm run build
+      - run: node standalone/http-smoke.mjs
+      - run: node standalone/pages-smoke.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.57.0
+      - run: python -m playwright install --with-deps chromium
+      - name: F04 browser
+        run: |
+          set -euo pipefail
+          node standalone/pages-server.mjs > pages-server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat pages-server.log' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:8001/world-space-studio/ >/dev/null; then break; fi
+            sleep 1
+          done
+          python experiments/unified/f04-column-browser.py
+          python experiments/unified/f04-reference-browser.py
+          python experiments/unified/f05-basin-browser.py
+          python experiments/unified/f05-groundwater-browser.py
+          python experiments/unified/f05-soil-browser.py
+          python experiments/unified/e-f05-catchment-browser.py
+          python experiments/unified/e-f05-native-et-browser.py
+          python experiments/unified/e-f05-native-retention-browser.py
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: e-f05-native-retention-candidate
+          path: |
+            f04-column-*.png
+            f04-spatial-*.png
+            f04-reference-*.png
+            f04-evidence/
+            f05-basin-*.png
+            e-f05-ground-*.png
+            e-f05-evidence/
+            e-f05-soil-*.png
+            e-f05-soil-evidence/
+            e-f05-combined-evidence/
+            e-f05-chain-*.png
+            e-f05-chain-evidence/
+            e-f05-native-et-*.png
+            e-f05-native-et-evidence/
+            e-f05-native-retention-*.png
+            e-f05-native-retention-evidence/
+  unit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node experiments/unified/e-f05-et-stress-test.mjs
+      - run: node experiments/unified/e-f05-retention-test.mjs
+      - run: node experiments/unified/e-f05-retention-adapter-test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f05-retention-unit-and-adapter
+          path: |
+            e-f05-et-unit-evidence/
+            e-f05-retention-unit/
+            e-f05-retention-adapter-evidence/
