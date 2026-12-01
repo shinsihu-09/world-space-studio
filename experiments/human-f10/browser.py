@@ -1,0 +1,20 @@
+from playwright.sync_api import sync_playwright, expect
+with sync_playwright() as p:
+    b=p.chromium.launch(headless=True,args=['--no-sandbox'])
+    for w,h in [(1280,900),(768,1024),(390,844)]:
+        page=b.new_page(viewport={'width':w,'height':h})
+        page.goto('http://127.0.0.1:8003/experiments/human-f10/')
+        expect(page.locator('#status')).to_contain_text('계산 정상')
+        page.locator('#count').select_option('100')
+        page.locator('#scarce').select_option('true')
+        page.locator('#reset').click()
+        page.locator('#run').click()
+        expect(page.locator('#status')).to_contain_text('계산 정상')
+        expect(page.locator('#metrics')).to_contain_text('60')
+        page.locator('#agent').select_option('H100')
+        expect(page.locator('#detail')).to_contain_text('H100')
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.screenshot(path=f'h-f10-{w}x{h}.png',full_page=True)
+        page.close()
+    b.close()
+    print('H_F10_BROWSER_PASS')
