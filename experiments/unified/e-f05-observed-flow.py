@@ -59,7 +59,7 @@ def weighted_grid(ds,polygon):
     total=math.fsum(c[2] for c in cells)
     assert cells and abs(total-projected.area)<=max(1.,1e-6*projected.area),"incomplete basin coverage"
     values={}
-    for name,valid_units in [("prcp",{"mm","mm/day","mm d-1","mm day-1"}),("tmin",{"degc","degree_celsius","degrees_celsius","celsius","c","degrees celsius"}),("tmax",{"degc","degree_celsius","degrees_celsius","celsius","c","degrees celsius"})]:
+    for name,valid_units in [("prcp",{"mm","millimeter","mm/day","mm d-1","mm day-1"}),("tmin",{"degc","degree_celsius","degrees_celsius","celsius","c","degrees celsius"}),("tmax",{"degc","degree_celsius","degrees_celsius","celsius","c","degrees celsius"})]:
         da=ds[name];unit=str(da.attrs.get("units","")).strip().lower()
         assert unit in valid_units,(name,unit)
         assert set(da.dims)=={"time","lat","lon"},da.dims
