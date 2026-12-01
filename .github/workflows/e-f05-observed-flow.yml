@@ -32,6 +32,14 @@ jobs:
           unzip -q basin.zip -d pinned-basin
       - run: python -m pip install numpy==1.26.4 xarray==2025.1.2 netCDF4==1.7.2 shapely==2.0.7 pyproj==3.7.1 matplotlib==3.10.1
       - run: python -m pip freeze
+      - name: Verify and reuse acquired 92-day input
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15468127316/zip -o observed-input.zip
+          echo "5249c7048553f664bd68b0c59b1ccad798a321c6619ebfd3862e10741b41ade7  observed-input.zip" | sha256sum -c -
+          unzip -q observed-input.zip -d pinned-input
       - run: python experiments/unified/e-f05-observed-flow.py
       - uses: actions/upload-artifact@v4
         if: always()

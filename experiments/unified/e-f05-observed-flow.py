@@ -126,22 +126,62 @@ self_test()
 geo=pathlib.Path("pinned-basin/basin.geojson").read_bytes()
 assert hashlib.sha256(geo).hexdigest()=="a954954f84760aaf2799e0ab99cd3afa76279537eb2246d08c3e854dba63c4ec"
 polygon=shape(json.loads(geo)["features"][0]["geometry"]);assert polygon.is_valid
-rows=[]
-with tempfile.TemporaryDirectory() as tmp:
+def read_pinned_inputs():
+    import shutil
+    directory=pathlib.Path("pinned-input")
+    source_meta=json.loads((directory/"source-metadata.json").read_text())
+    assert set(source_meta)=={"ncdd-202005-grd-scaled.nc","ncdd-202006-grd-scaled.nc","ncdd-202007-grd-scaled.nc","usgs-daily.json"}
+    records=[]
     for month in [5,6,7]:
-        name=f"ncdd-2020{month:02d}-grd-scaled.nc"
-        path=pathlib.Path(tmp)/name
-        url=f"https://noaa-nclimgrid-daily-pds.s3.amazonaws.com/access/grids/2020/{name}"
-        acquire(url,path,512*1024*1024)
-        with xr.open_dataset(path,decode_times=True) as ds:
-            print("E_F05_NOAA_SCHEMA",dict(ds.sizes),{k:str(ds[k].attrs.get("units")) for k in ["prcp","tmin","tmax"]},flush=True)
-            monthrows,detail=weighted_grid(ds,polygon)
-        expected=[str(d) for d in DATES if d.month==month];assert [x["date"] for x in monthrows]==expected
-        save_json(OUT/f"noaa-native-subset-2020{month:02d}.json",detail);rows+=monthrows
-        path.unlink()
+        file=f"noaa-native-subset-2020{month:02d}.json"
+        detail=json.loads((directory/file).read_text())
+        w=np.array([x["weight"] for x in detail["cells"]],dtype=float)
+        assert len(w)>0 and np.isfinite(w).all() and np.all(w>0) and math.isclose(float(w.sum()),1.,abs_tol=1e-12)
+        assert math.isclose(detail["coveredM2"],detail["polygonM2"],rel_tol=1e-6,abs_tol=1.)
+        expected=[str(d) for d in DATES if d.month==month]
+        assert detail["dates"]==expected
+        v={k:np.array(detail["variables"][k]["values"],dtype=float) for k in ["prcp","tmin","tmax"]}
+        assert all(x.shape==(len(expected),len(w)) and np.isfinite(x).all() for x in v.values())
+        assert np.all(v["prcp"]>=0) and np.all(v["tmax"]>=v["tmin"])
+        records.extend({"date":date,"precipMm":float(v["prcp"][i]@w),"tminC":float(v["tmin"][i]@w),"tmaxC":float(v["tmax"][i]@w)} for i,date in enumerate(expected))
+        shutil.copyfile(directory/file,OUT/file)
+    raw=(directory/"usgs-daily.json").read_bytes()
+    assert hashlib.sha256(raw).hexdigest()==source_meta["usgs-daily.json"]["sha256"]
+    shutil.copyfile(directory/"usgs-daily.json",OUT/"usgs-daily.json")
+    shutil.copyfile(directory/"source-metadata.json",OUT/"source-metadata.json")
+    print("E_F05_PINNED_INPUT_PASS",len(records),flush=True)
+    return records
+if pathlib.Path("pinned-input").is_dir():
+    rows=read_pinned_inputs()
+else:
+    rows=[]
+    with tempfile.TemporaryDirectory() as tmp:
+        for month in [5,6,7]:
+            name=f"ncdd-2020{month:02d}-grd-scaled.nc"
+            path=pathlib.Path(tmp)/name
+            url=f"https://noaa-nclimgrid-daily-pds.s3.amazonaws.com/access/grids/2020/{name}"
+            acquire(url,path,512*1024*1024)
+            with xr.open_dataset(path,decode_times=True) as ds:
+                print("E_F05_NOAA_SCHEMA",dict(ds.sizes),{k:str(ds[k].attrs.get("units")) for k in ["prcp","tmin","tmax"]},flush=True)
+                monthrows,detail=weighted_grid(ds,polygon)
+            expected=[str(d) for d in DATES if d.month==month];assert [x["date"] for x in monthrows]==expected
+            save_json(OUT/f"noaa-native-subset-2020{month:02d}.json",detail);rows+=monthrows
+            path.unlink()
+    assert [x["date"] for x in rows]==[str(d) for d in DATES]
+    url="https://waterservices.usgs.gov/nwis/dv/?format=json&sites=02085000&startDT=2020-05-01&endDT=2020-07-31&parameterCd=00060&statCd=00003"
+    acquire(url,OUT/"usgs-daily.json",8*1024*1024)
+
+# Reject any precipitation in an intersecting grid cell with Tmin <= 0 C.
+# Dry frost does not add snow mass; frozen-soil effects remain outside this benchmark.
+wet_freezing=0;dry_freezing=0
+for month in [5,6,7]:
+    detail=json.loads((OUT/f"noaa-native-subset-2020{month:02d}.json").read_text())
+    p=np.array(detail["variables"]["prcp"]["values"]);lo=np.array(detail["variables"]["tmin"]["values"])
+    wet_freezing+=int(np.count_nonzero((p>0)&(lo<=0)))
+    dry_freezing+=int(np.count_nonzero((p==0)&(lo<=0)))
+print("E_F05_PHASE_SCREEN",{"wetFreezingCellDays":wet_freezing,"dryFreezingCellDays":dry_freezing},flush=True)
+assert wet_freezing==0,"wet freezing requires snow process"
 assert [x["date"] for x in rows]==[str(d) for d in DATES]
-url="https://waterservices.usgs.gov/nwis/dv/?format=json&sites=02085000&startDT=2020-05-01&endDT=2020-07-31&parameterCd=00060&statCd=00003"
-acquire(url,OUT/"usgs-daily.json",8*1024*1024)
 ts=json.loads((OUT/"usgs-daily.json").read_text())["value"]["timeSeries"];assert len(ts)==1
 s=ts[0];assert s["sourceInfo"]["siteCode"][0]["value"]==SITE
 assert s["variable"]["variableCode"][0]["value"]=="00060" and s["variable"]["unit"]["unitCode"] in ["ft3/s","ft^3/s","cfs"]
@@ -155,7 +195,6 @@ assert sorted(obs)==[str(d) for d in DATES]
 for x in rows:
     x.update(obs[x["date"]])
     x["et0Mm"]=reference_et(dt.date.fromisoformat(x["date"]),polygon.centroid.y,x["tminC"],x["tmaxC"])
-    assert x["tminC"]>0,"snow unsupported in this warm-season benchmark"
 factor=AREA/1000/86400
 # Freeze the model after calibration only; July never enters ranking.
 params_list=list(itertools.product([50.,100.,200.,400.],[0.,.05,.15,.3],[.01,.04,.1,.2],[.02,.05,.15,.4]))
@@ -172,7 +211,7 @@ for x,y in zip(rows,pred): x.update(y,simM3S=y["simMm"]*factor,period="warmup" i
 base=float(np.mean(cal_ob))
 out=metrics([x["observedM3S"] for x in rows[N:]],[x["simM3S"] for x in rows[N:]])
 baseline=metrics([x["observedM3S"] for x in rows[N:]],[base]*len(rows[N:]))
-report={"schema":"e-f05-observed-daily-reference-v1","site":SITE,"gaugeAreaM2":AREA,"precipSource":"NOAA nClimGrid-Daily scaled gridded station-interpolated estimates, fractional overlap on NLDI polygon","periods":{"warmup":"2020-05","calibration":"2020-06","holdout":"2020-07"},"candidateCount":len(params_list),"params":{"soilCapacityMm":params[0],"quickFraction":params[1],"percolationCoefficient":params[2],"groundwaterDailyFraction":params[3]},"calibration":best[2],"holdout":out,"calibrationMeanBaselineHoldout":baseline,"maxDailyResidualMm":max(abs(x["dailyResidualMm"]) for x in rows),"cumulativeResidualMm":residual,"dateCaveat":"date-label matching only; source precipitation observation day and station-local discharge averaging window not asserted identical","scope":"isolated exploratory warm-season bucket reference, not native solver or scientific acceptance; ET0 estimated, no measured soil/groundwater fit, no managed withdrawals, no spatial routing, short holdout; NOAA gridded values not directly measured basin precipitation; original monthly sources identified by SHA, selected native cell values retained"}
+report={"schema":"e-f05-observed-daily-reference-v1","site":SITE,"gaugeAreaM2":AREA,"precipSource":"NOAA nClimGrid-Daily scaled gridded station-interpolated estimates, fractional overlap on NLDI polygon","periods":{"warmup":"2020-05","calibration":"2020-06","holdout":"2020-07"},"candidateCount":len(params_list),"params":{"soilCapacityMm":params[0],"quickFraction":params[1],"percolationCoefficient":params[2],"groundwaterDailyFraction":params[3]},"calibration":best[2],"holdout":out,"calibrationMeanBaselineHoldout":baseline,"maxDailyResidualMm":max(abs(x["dailyResidualMm"]) for x in rows),"cumulativeResidualMm":residual,"dateCaveat":"date-label matching only; source precipitation observation day and station-local discharge averaging window not asserted identical","phaseScreen":{"wetFreezingCellDays":wet_freezing,"dryFreezingCellDays":dry_freezing,"initialSnowAssumption":"zero; frozen-ground effects unmodeled"},"scope":"isolated exploratory warm-season bucket reference, not native solver or scientific acceptance; ET0 estimated, no measured soil/groundwater fit, no managed withdrawals, no spatial routing, short holdout; NOAA gridded values not directly measured basin precipitation; original monthly sources identified by SHA, selected native cell values retained"}
 save_json(OUT/"report.json",report)
 with (OUT/"daily.csv").open("w",newline="") as f:
     w=csv.DictWriter(f,fieldnames=list(rows[0]));w.writeheader();w.writerows(rows)
