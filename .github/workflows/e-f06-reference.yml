@@ -27,30 +27,34 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - uses: actions/download-artifact@v4
-        with:
-          name: f01-source-evidence
-          run-id: 46366573739
-          github-token: ${{ github.token }}
-          path: f01-source-evidence
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python experiments/unified/e-f06-reference-acquire.py
+      - name: Restore exact acquired raw inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15455545681/zip -o input.zip
+          echo "5d458d02d8f891031bdab0edaa266248e0f70bb7d37087bd9f32d49d192c23e5  input.zip" | sha256sum -c -
+          unzip -q input.zip
+          python - <<'PY'
+          import pathlib,json,hashlib
+          p=pathlib.Path('e-f06-reference-input')
+          m=json.loads((p/'source-metadata.json').read_text())
+          assert len(m)==16
+          for name,x in m.items():
+              raw=(p/name).read_bytes()
+              assert len(raw)==x['bytes'] and hashlib.sha256(raw).hexdigest()==x['sha256'],name
+          x=json.loads((p/'input.json').read_text())
+          assert len(x['dates'])==31 and x['sources']==m
+          print('E_F06_PINNED_INPUT_PASS',len(m))
+          PY
       - name: Evaluate with exact accepted F06 phase law
         run: |
-          mkdir -p preview/engine
           cp experiments/unified/e-f06-ocean.js preview/engine/e-f06-ocean.js
-          # F04 column source and exports follow exact previously verified profile.
           cp experiments/unified/f04-column.js preview/engine/f04-column.js
-          python - <<'PY'
-          from pathlib import Path
-          p=Path('preview/engine/f04-column.js')
-          s=p.read_text()
-          a='export function runColumnExperiment('
-          assert s.count(a)==1
-          p.write_text(s.replace(a,'export {solar};\n'+a))
-          PY
+          node --check preview/engine/f04-column.js
           node experiments/unified/e-f06-reference-evaluate.mjs
       - uses: actions/upload-artifact@v4
         if: always()
