@@ -33,7 +33,7 @@ jobs:
           set -euo pipefail
           curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15499357361/zip -o prior.zip
           echo "2bc333eefd4ffb14003cd4d20a5e093881fb09bb83d2077463133464e605efbf  prior.zip" | sha256sum -c -
-          unzip -q prior.zip
+          unzip -q prior.zip 'e-f05-capillary-diagnostic/report.json' 'e-f05-capillary-diagnostic/hourly.csv'
       - run: node experiments/unified/e-f05-capillary-numerics.mjs
       - uses: actions/upload-artifact@v4
         if: always()
