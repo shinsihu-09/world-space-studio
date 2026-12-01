@@ -1,0 +1,21 @@
+from playwright.sync_api import sync_playwright,expect
+with sync_playwright() as p:
+    b=p.chromium.launch(headless=True,args=['--no-sandbox'])
+    page=b.new_page(viewport={'width':768,'height':1024})
+    page.goto('http://127.0.0.1:8001/world-space-studio/unified.html',wait_until='domcontentloaded')
+    expect(page.locator('#uStart')).to_be_enabled(timeout=35000)
+    page.locator('#uStart').click()
+    expect(page.locator('#uTime')).to_have_text('0초',timeout=120000)
+    page.locator('#group-environment').click()
+    page.locator('#uHeatPreset').select_option('humid')
+    page.locator('#uHeatTrial').click()
+    expect(page.locator('#uHeatStatus')).to_contain_text('1440구간 계산 완료',timeout=60000)
+    expect(page.locator('#uTime')).to_have_text('0초')
+    expect(page.locator('#uHeatResults')).to_contain_text('에너지 수지')
+    for w,h in [(1280,900),(768,1024),(390,844)]:
+        page.set_viewport_size({'width':w,'height':h})
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.locator('#uHeatResults').scroll_into_view_if_needed()
+        page.screenshot(path=f'f04-column-{w}x{h}.png',full_page=True)
+    print('F04_COLUMN_UI_PASS')
+    b.close()
