@@ -12,8 +12,8 @@ export function validate(e){
  check(f?.schema===SCHEMA&&['normal','failure','default'].includes(f.mode)&&b&&bankKeys.every(k=>int(b[k]))&&int(b.initialEquity)&&int(f.service)&&int(f.fees)&&Array.isArray(f.events)&&f.events.length<=240&&Array.isArray(f.history)&&f.history.length<=2160,'STATE');
  for(const id of ids){const q=f.firms[id];check(q?.id===id&&['active','closed'].includes(q.status)&&firmKeys.every(k=>int(q[k]))&&int(b.loans[id])&&q.loan===b.loans[id]&&q.originated===q.repaid+q.loan+q.forgiven&&q.capital===(id==='A'?1000:0)+q.investment-q.depreciation&&(q.status!=='closed'||q.loan===0),'FIRM');}
  check(Object.keys(b.loans).sort().join(',')==='A,B','LOANS');
- const people=e.life.people.map(p=>p.id);check(Object.keys(b.deposits).length===people.length&&people.every(id=>int(b.deposits[id])),'DEPOSITS');
- check(Object.keys(f.jobs).every(id=>people.includes(id)&&ids.includes(f.jobs[id].firm)&&int(f.jobs[id].lastPaid)&&f.jobs[id].lastPaid<e.life.revision&&typeof f.jobs[id].active==='boolean'&&(!f.jobs[id].active||f.firms[f.jobs[id].firm].status==='active')),'JOBS');
+ const people=e.life.people.map(p=>p.id),personIds=new Set(people);check(Object.keys(b.deposits).length===people.length&&people.every(id=>int(b.deposits[id])),'DEPOSITS');
+ check(Object.keys(f.jobs).every(id=>personIds.has(id)&&ids.includes(f.jobs[id].firm)&&int(f.jobs[id].lastPaid)&&f.jobs[id].lastPaid<e.life.revision&&typeof f.jobs[id].active==='boolean'&&(!f.jobs[id].active||f.firms[f.jobs[id].firm].status==='active')),'JOBS');
  check(ids.every(i=>f.firms[i].hired>=f.firms[i].terminated&&f.firms[i].hired-f.firms[i].terminated===Object.values(f.jobs).filter(j=>j.active&&j.firm===i).length),'CONTRACTS');
  const a=accounts(e);check(Object.values(a).flat().every(x=>x===0),'BALANCE');return e;
 }
@@ -58,7 +58,7 @@ const adapter={
   delete f.minuteJobs;
  }
 };
-export function advanceIndustry(previous,extension=null){validate(previous);if(previous.city&&!extension)throw Error('H03_CITY_ADAPTER_REQUIRED');const combined=extension?{...adapter,active:(e,id)=>adapter.active(e,id)&&extension.power(e,id),before(e){adapter.before(e);extension.before(e);},wage(e,q,p,s){return extension.commute(e,q,p,s)?adapter.wage(e,q,p,s):0;},access:extension.access,freight:extension.freight,returns:extension.returns,preProduction:extension.preProduction,after(e,prev){adapter.after(e,prev);extension.after(e,prev);}}:adapter;const e=advanceEconomy(previous,combined);if(e.life.revision%60===0){e.finance.history.push(metrics(e));if(e.finance.history.length>2160)e.finance.history.shift();}return validate(e);}
+export function advanceIndustry(previous,extension=null){validate(previous);if(previous.city&&!extension)throw Error('H03_CITY_ADAPTER_REQUIRED');const combined=extension?{...adapter,active:(e,id)=>adapter.active(e,id)&&extension.power(e,id),before(e){adapter.before(e);extension.before(e);},wage(e,q,p,s){return extension.commute(e,q,p,s)?adapter.wage(e,q,p,s):0;},access:extension.access,move:extension.move,freight:extension.freight,returns:extension.returns,yieldFactor:extension.yieldFactor,preProduction:extension.preProduction,after(e,prev){adapter.after(e,prev);extension.after(e,prev);}}:adapter;const e=advanceEconomy(previous,combined);if(e.life.revision%(e.life.historyStride??60)===0){e.finance.history.push(metrics(e));if(e.finance.history.length>2160)e.finance.history.shift();}return validate(e);}
 export function metrics(e){
  const f=e.finance,b=f.bank,p=economyMetrics(e),alive=new Set(e.life.cognition.people.filter(x=>x.alive).map(x=>x.id)),wealth=e.life.people.filter(x=>alive.has(x.id)).map(x=>e.wallets[x.id]+b.deposits[x.id]).sort((a,b)=>a-b),n=wealth.length,total=sum(wealth);
  const working=e.life.people.filter(x=>alive.has(x.id)&&x.ageDays>=6570).length,employed=Object.values(f.jobs).filter(x=>x.active).length;

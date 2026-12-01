@@ -4,7 +4,7 @@ const assert=(v,c)=>{if(!v)throw Error('H02_'+c);},nn=x=>typeof x==='number'&&Nu
 const sum=(a,k)=>a.reduce((n,p)=>n+p[k],0),kinds=['grain','animal'],ratio={N:.05,P:.005};
 const counters=()=>({workMinutes:0,wagePaid:0,orders:0,trades:0,rejectedStock:0,rejectedBudget:0,fees:0,sown:0,harvests:0,harvestKgC:0,reseedKgC:0,animalKgC:0,transportKgC:0,blockedTransport:0,returnedKgC:0,returnedM3:0,toolMadeKg:0,producedConsumedKgC:0});
 const carbonFields=['soil','seed','crop','grainWarehouse','animalWarehouse','feed','animal'];
-const stocks=e=>sum(e.life.sites,'foodKgC')+sum(e.life.people,'foodKgC')+e.life.consumed.foodKgC+carbonFields.reduce((a,k)=>a+e[k],0);
+const stocks=e=>sum(e.life.sites,'foodKgC')+sum(e.life.people,'foodKgC')+e.life.consumed.foodKgC+carbonFields.reduce((a,k)=>a+e[k],0)+(e.civil?.pollutionKgC??0);
 function physical(e){const c=stocks(e),w=sum(e.life.sites,'waterM3')+sum(e.life.people,'waterM3')+e.life.consumed.waterM3;return {C:c,N:c*ratio.N,P:c*ratio.P,water:w,material:e.rawKg+e.toolKg+e.scrapKg,energy:e.energyJ+e.dissipatedJ,currency:e.treasury+Object.values(e.wallets).reduce((a,b)=>a+b,0)};}
 export function metrics(e){const now=physical(e),residual=Object.fromEntries(Object.keys(now).map(k=>[k,now[k]-e.initial[k]]));return {minute:e.life.revision,population:lifeMetrics(e.life).population,soil:e.soil,seed:e.seed,crop:e.crop,grainWarehouse:e.grainWarehouse,animalWarehouse:e.animalWarehouse,foodMarket:sum(e.life.sites,'foodKgC'),prices:e.markets.map(m=>({...m.price})),stock:e.markets.map(m=>({...m.stock})),labor:[...e.labor],treasury:e.treasury,energyJ:e.energyJ,toolKg:e.toolKg,residual,...e.counts};}
 export function validate(e){
@@ -13,7 +13,7 @@ export function validate(e){
  assert(carbonFields.every(k=>nn(e[k]))&&['rawKg','toolKg','scrapKg','energyJ','dissipatedJ'].every(k=>nn(e[k]))&&integer(e.treasury),'STOCK');
  assert(e.markets?.length===2&&e.labor?.length===2&&e.labor.every(integer)&&e.markets.every((m,i)=>m.id===e.life.sites[i].id&&kinds.every(k=>nn(m.stock[k])&&integer(m.price[k])&&m.price[k]>=1&&m.price[k]<=30)&&close(sum(kinds.map(k=>({v:m.stock[k]})),'v'),e.life.sites[i].foodKgC)),'MARKETS');
  const ids=e.life.people.map(p=>p.id);assert(Object.keys(e.wallets).length===ids.length&&ids.every(id=>integer(e.wallets[id])),'WALLETS');
- assert(Object.keys(counters()).every(k=>nn(e.counts[k]))&&Array.isArray(e.history)&&e.history.length<=2160&&Array.isArray(e.lastTrades)&&e.lastTrades.length<=256&&integer(e.plantedMinute)&&e.plantedMinute<=e.life.revision,'LEDGER');
+ assert(Object.keys(counters()).every(k=>nn(e.counts[k]))&&Array.isArray(e.history)&&e.history.length<=2160&&Array.isArray(e.lastTrades)&&e.lastTrades.length<=2048&&integer(e.plantedMinute)&&e.plantedMinute<=e.life.revision,'LEDGER');
  const now=physical(e);for(const k of Object.keys(now))assert(nn(e.initial[k])&&(k==='currency'?now[k]===e.initial[k]:close(now[k],e.initial[k])),'BALANCE_'+k);
  return e;
 }
@@ -37,7 +37,7 @@ function production(e,adapter=null){
  if(e.crop>0 ? e.life.revision-e.plantedMinute<60 : e.life.revision%60!==0)return;
  // Harvest when the actual planting clock reaches 60 minutes; no extra hourly rounding.
  if((!adapter||adapter.active(e,'A'))&&e.crop>0&&e.life.revision-e.plantedMinute>=60&&e.labor[0]>0&&e.toolKg>0&&e.energyJ>=1000){
-  const labor=e.labor[0],q=Math.min(e.soil, e.mode==='failure'?0:.002*labor,.16);
+  const labor=e.labor[0],factor=adapter?.yieldFactor?adapter.yieldFactor(e):1,q=Math.min(e.soil, e.mode==='failure'?0:.002*labor*factor,.16*factor);
   if(energy(e,1000)){e.soil-=q;e.crop+=q;const harvest=e.crop;e.crop=0;const seed=harvest*.2,feed=harvest*.1,grain=harvest-seed-feed;e.seed+=seed;e.feed+=feed;e.grainWarehouse+=grain;e.counts.harvests++;e.counts.harvestKgC+=harvest;e.counts.reseedKgC+=seed;
    const wear=Math.min(e.toolKg,.01);e.toolKg-=wear;e.scrapKg+=wear;e.labor[0]=Math.max(0,labor-1);}
  }
@@ -67,7 +67,7 @@ function work(e,q,p,site,adapter=null){
 export function advanceEconomy(previous,adapter=null){
  validate(previous);const e=structuredClone(previous);e.lastTrades=[];if(e.finance&&!adapter)throw Error('H02_FINANCE_ADAPTER_REQUIRED');if(adapter)adapter.before(e);
  quote(e);
- const next=advanceLife(e.life,{buy:(q,p,a)=>marketBuy(e,q,p,a,adapter),work:(q,p,a)=>work(e,q,p,a,adapter),access:(q,p,a)=>!adapter?.access||adapter.access(e,q,p,a)});
+ const next=advanceLife(e.life,{buy:(q,p,a)=>marketBuy(e,q,p,a,adapter),work:(q,p,a)=>work(e,q,p,a,adapter),access:(q,p,a)=>!adapter?.access||adapter.access(e,q,p,a),move:(q,p,a)=>!adapter?.move||adapter.move(e,q,p,a)});
  for(const p of next.people)if(!Object.hasOwn(e.wallets,p.id))e.wallets[p.id]=0;
  e.life=next;
  // Market starts with zero edible stock. Every consumed lot was delivered from production.
@@ -80,7 +80,7 @@ export function advanceEconomy(previous,adapter=null){
  if(adapter?.preProduction)adapter.preProduction(e,previous);
  if(e.life.revision===1)sow(e,adapter);
  production(e,adapter);if(adapter)adapter.after(e,previous);
- if(e.life.revision%60===0)e.history.push(metrics(e));if(e.history.length>2160)e.history.shift();
+ if(e.life.revision%(e.life.historyStride??60)===0)e.history.push(metrics(e));if(e.history.length>2160)e.history.shift();
  return validate(e);
 }
 export function save(e){return JSON.stringify(validate(e));}

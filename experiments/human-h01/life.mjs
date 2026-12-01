@@ -15,7 +15,7 @@ function make(seed,{scarce=false,risk=false,blocked=false}={}){
  return validate(t);
 }
 export function createLife(n,options={}){
- check([10,100].includes(n),'COUNT');
+ check([10,100,1000].includes(n),'COUNT');
  const people=Array.from({length:n},(_,i)=>({id:'H'+(i+1),cellId:'synthetic',alive:true,hunger:(i%5)*40,thirst:(i%7)*20,waterM3:0,foodKgC:0}));
  return make({schema:SCHEMA,worldId:'h01-'+n+'-'+(options.scarce?'scarce':'normal')+(options.risk?'-risk':'')+(options.blocked?'-blocked':''),tick:'0',people},options);
 }
@@ -27,13 +27,14 @@ export function metrics(t){
 }
 export function validate(t){
  check(t?.schema===VERSION&&t.cognition?.schema===SCHEMA&&ident(t.cognition.worldId)&&typeof t.cognition.tick==='string'&&/^\d+$/.test(t.cognition.tick)&&typeof t.startTick==='string'&&/^\d+$/.test(t.startTick)&&BigInt(t.cognition.tick)===BigInt(t.startTick)+BigInt(t.revision)*STEP&&integer(t.revision),'CLOCK');
- check(Array.isArray(t.people)&&t.people.length>=1&&t.people.length<=256&&Array.isArray(t.cognition.people)&&t.cognition.people.length===t.people.length&&t.sites?.length===2&&t.sites[0].id==='A'&&t.sites[1].id==='B'&&typeof t.blocked==='boolean','SHAPE');
+ check(Array.isArray(t.people)&&t.people.length>=1&&t.people.length<=2048&&Array.isArray(t.cognition.people)&&t.cognition.people.length===t.people.length&&t.sites?.length===2&&t.sites[0].id==='A'&&t.sites[1].id==='B'&&typeof t.blocked==='boolean','SHAPE');
  const ids=new Set(t.people.map(p=>p.id)),cids=new Set(t.cognition.people.map(p=>p.id));
  check(ids.size===t.people.length&&cids.size===ids.size&&[...ids].every(x=>cids.has(x)),'IDS');
  for(const p of t.people)check(ident(p.id)&&ident(p.household)&&['A','B'].includes(p.cellId)&&integer(p.ageDays)&&['M','F'].includes(p.sex)&&nn(p.waterM3)&&nn(p.foodKgC)&&integer(p.educationMinutes)&&(p.pregnancyDays===null||(p.sex==='F'&&integer(p.pregnancyDays)&&p.pregnancyDays<280)),'PERSON');
  for(const p of t.cognition.people)check(typeof p.alive==='boolean'&&['hunger','thirst','fatigue','health','skill'].every(k=>nn(p[k])&&p[k]<=1)&&Array.isArray(p.memory)&&p.memory.length<=16&&p.memory.every(m=>typeof m.tick==='string'&&/^\d+$/.test(m.tick)&&BigInt(m.tick)<BigInt(t.cognition.tick)&&typeof m.accepted==='boolean'&&['drink','eat','rest','work','seekWater','seekFood','shelter','observe','move','study'].includes(m.kind)),'COGNITION');
  for(const s of t.sites)check(nn(s.waterM3)&&nn(s.foodKgC)&&nn(s.risk)&&s.risk<=1&&typeof s.school==='boolean','SITE');
- check(integer(t.initial?.population)&&nn(t.initial?.waterM3)&&nn(t.initial?.foodKgC)&&nn(t.consumed?.waterM3)&&nn(t.consumed?.foodKgC)&&Object.keys(counts()).every(k=>integer(t.counts?.[k]))&&integer(t.birthSerial)&&Array.isArray(t.history)&&t.history.length<=2160&&Array.isArray(t.last)&&t.last.length<=256&&Array.isArray(t.events)&&t.events.length<=256,'LEDGER');
+ check(integer(t.initial?.population)&&nn(t.initial?.waterM3)&&nn(t.initial?.foodKgC)&&nn(t.consumed?.waterM3)&&nn(t.consumed?.foodKgC)&&Object.keys(counts()).every(k=>integer(t.counts?.[k]))&&integer(t.birthSerial)&&Array.isArray(t.history)&&t.history.length<=2160&&Array.isArray(t.last)&&t.last.length<=2048&&Array.isArray(t.events)&&t.events.length<=256,'LEDGER');
+ if(t.historyStride!==undefined)check([60,1440].includes(t.historyStride),'HISTORY_STRIDE');
  if(t.marketBoundary!==undefined)check(nn(t.marketBoundary.inKgC)&&nn(t.marketBoundary.outKgC),'MARKET_BOUNDARY');
  const m=metrics(t);check(m.residual.population===0&&Object.values(m.regional).reduce((a,b)=>a+b,0)===m.population&&close(m.residual.water,0)&&close(m.residual.food,0),'BALANCE');return t;
 }
@@ -50,7 +51,7 @@ export function advanceLife(previous,market=null){
   }else if(q.kind==='drink'||q.kind==='eat'){
    const k=q.kind==='drink'?'waterM3':'foodKgC';accepted=p[k]>=q.amount;if(accepted){p[k]-=q.amount;t.consumed[k]+=q.amount;}
   }else if(q.kind==='move'){
-   accepted=!t.blocked&&sites.has(q.destination)&&q.destination!==p.cellId;
+   accepted=!t.blocked&&sites.has(q.destination)&&q.destination!==p.cellId&&(!market?.move||market.move(q,p,a));
    if(accepted){const from=p.cellId;p.cellId=q.destination;t.counts.moves++;event.push({kind:'move',id:p.id,from,to:p.cellId});}
    else {reason='route_blocked';t.counts.blocked++;}
   }else if(q.kind==='study'){accepted=a.school&&p.ageDays>=2190&&p.ageDays<6570;if(accepted&&market?.access&&!market.access(q,p,a)){accepted=false;reason='service_capacity';}if(accepted){p.educationMinutes++;t.counts.studies++;}}
@@ -67,7 +68,7 @@ export function advanceLife(previous,market=null){
    p.ageDays++;
    if(p.pregnancyDays!==null){
     p.pregnancyDays++;
-    if(p.pregnancyDays>=280&&t.people.length<256){
+    if(p.pregnancyDays>=280&&t.people.length<2048){
      const id='BORN-'+(++t.birthSerial);check(!byId.has(id),'BIRTH_ID');
      t.people.push({id,cellId:p.cellId,household:p.household,ageDays:0,sex:t.birthSerial%2?'F':'M',waterM3:0,foodKgC:0,educationMinutes:0,pregnancyDays:null,legacyCellId:null});
      t.cognition.people.push({id,alive:true,hunger:.1,thirst:.1,fatigue:0,health:1,skill:0,memory:[]});t.counts.births++;p.pregnancyDays=null;event.push({kind:'birth',id,parent:p.id,household:p.household});
@@ -76,7 +77,7 @@ export function advanceLife(previous,market=null){
   }
  }
  t.last=receipts;t.events=[...t.events,...event.map(e=>({...e,tick:t.cognition.tick}))].slice(-256);
- if(t.revision%60===0)t.history=[...t.history,metrics(t)].slice(-2160);
+ if(t.revision%(t.historyStride??60)===0)t.history=[...t.history,metrics(t)].slice(-2160);
  return validate(t);
 }
 export function serialize(t){return JSON.stringify(validate(t));}

@@ -19,7 +19,7 @@ export function migrateVillageObservation(snapshot){
  return {schema:SCHEMA,worldId:snapshot.worldId,revision:snapshot.revision,tick:snapshot.tick,people,source:'read-only legacy U05 observation; original state unchanged'};
 }
 export function createCognition(legacy){
- check(legacy?.schema===SCHEMA&&id(legacy.worldId)&&tick(legacy.tick)&&Array.isArray(legacy.people)&&legacy.people.length>=1&&legacy.people.length<=100,'SEED');
+ check(legacy?.schema===SCHEMA&&id(legacy.worldId)&&tick(legacy.tick)&&Array.isArray(legacy.people)&&legacy.people.length>=1&&legacy.people.length<=2048,'SEED');
  const people=legacy.people.map(p=>{
   check(id(p.id)&&id(p.cellId)&&typeof p.alive==='boolean'&&finite(p.hunger)&&finite(p.thirst),'PERSON');
   return {id:p.id,alive:p.alive,hunger:clamp(p.hunger/180),thirst:clamp(p.thirst/120),fatigue:0,health:1,skill:0,memory:[]};
@@ -28,7 +28,7 @@ export function createCognition(legacy){
  return {schema:SCHEMA,worldId:legacy.worldId,tick:legacy.tick,people,provenance:'illustrative dimensionless needs; no calibrated physiological meaning'};
 }
 function validate(s){
- check(s?.schema===SCHEMA&&id(s.worldId)&&tick(s.tick)&&Array.isArray(s.people)&&s.people.length>0&&s.people.length<=256,'STATE');
+ check(s?.schema===SCHEMA&&id(s.worldId)&&tick(s.tick)&&Array.isArray(s.people)&&s.people.length>0&&s.people.length<=2048,'STATE');
  check(new Set(s.people.map(p=>p.id)).size===s.people.length,'IDS');
  for(const p of s.people)check(id(p.id)&&typeof p.alive==='boolean'&&['hunger','thirst','fatigue','health','skill'].every(k=>finite(p[k])&&p[k]<=1)&&Array.isArray(p.memory)&&p.memory.length<=16&&p.memory.every(m=>actions.includes(m.kind)&&typeof m.accepted==='boolean'&&tick(m.tick)),'STATE_PERSON');
 }
