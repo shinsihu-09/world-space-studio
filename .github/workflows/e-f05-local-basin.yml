@@ -1,0 +1,80 @@
+name: E F05 local observed basin geometry and forcing (isolated no deploy)
+on:
+  push:
+    branches: [phase5-f05-local-basin]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  terrain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: E ownership and pinned evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 4d139bb0115e63e6e4d6174a7b09aa8dee0a4a4d
+          python - <<'PY'
+          import subprocess
+          files=subprocess.check_output(['git','diff','--name-only','4d139bb0115e63e6e4d6174a7b09aa8dee0a4a4d','HEAD'],text=True).splitlines()
+          assert set(files)<=set([".github/workflows/e-f05-catchment.yml",".github/workflows/e-f05-combined.yml",".github/workflows/e-f05-groundwater.yml",".github/workflows/f05-basin.yml","experiments/unified/e-f05-catchment-browser.py","experiments/unified/e-f05-catchment-profile.mjs","experiments/unified/e-f05-catchment-test.mjs","experiments/unified/e-f05-catchment.js","experiments/unified/e-f05-combined-test.mjs","experiments/unified/e-f05-observations.py","experiments/unified/f05-basin-browser.py","experiments/unified/f05-basin-test.mjs","experiments/unified/f05-groundwater-browser.py","experiments/unified/f05-groundwater-profile.mjs","experiments/unified/f05-groundwater-test.mjs","experiments/unified/f05-groundwater.js","experiments/unified/f05-profile.mjs","experiments/unified/f05-soil-browser.py","experiments/unified/f05-soil-profile.mjs","experiments/unified/f05-soil-test.mjs","experiments/unified/f05-soil.js","experiments/unified/f05-watershed.js","experiments/unified/e-f05-local-terrain.py","experiments/unified/e-f05-local-climate.py",".github/workflows/e-f05-local-basin.yml"]),files
+          PY
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15454037060/zip -o basin.zip
+          echo "3a1a07f7af521737d85598c87d068a48d811cd77abc36073adc383b074cb8fe7  basin.zip" | sha256sum -c -
+          unzip -q basin.zip -d pinned-basin
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15452097714/zip -o observation.zip
+          echo "e59526ef626032dda36321ee010877d1d9969d8bafb9fd35ff31436974218916  observation.zip" | sha256sum -c -
+          unzip -q observation.zip -d pinned-observation
+      - run: python -m pip install numpy==1.26.4 landlab==2.9.2 rasterio==1.4.3 shapely==2.0.7 pyproj==3.7.1 matplotlib==3.10.1
+      - run: python -m pip freeze
+      - run: python experiments/unified/e-f05-local-terrain.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f05-local-terrain
+          path: e-f05-local-terrain/
+          if-no-files-found: ignore
+  climate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: E ownership and pinned evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 4d139bb0115e63e6e4d6174a7b09aa8dee0a4a4d
+          python - <<'PY'
+          import subprocess
+          files=subprocess.check_output(['git','diff','--name-only','4d139bb0115e63e6e4d6174a7b09aa8dee0a4a4d','HEAD'],text=True).splitlines()
+          assert set(files)<=set([".github/workflows/e-f05-catchment.yml",".github/workflows/e-f05-combined.yml",".github/workflows/e-f05-groundwater.yml",".github/workflows/f05-basin.yml","experiments/unified/e-f05-catchment-browser.py","experiments/unified/e-f05-catchment-profile.mjs","experiments/unified/e-f05-catchment-test.mjs","experiments/unified/e-f05-catchment.js","experiments/unified/e-f05-combined-test.mjs","experiments/unified/e-f05-observations.py","experiments/unified/f05-basin-browser.py","experiments/unified/f05-basin-test.mjs","experiments/unified/f05-groundwater-browser.py","experiments/unified/f05-groundwater-profile.mjs","experiments/unified/f05-groundwater-test.mjs","experiments/unified/f05-groundwater.js","experiments/unified/f05-profile.mjs","experiments/unified/f05-soil-browser.py","experiments/unified/f05-soil-profile.mjs","experiments/unified/f05-soil-test.mjs","experiments/unified/f05-soil.js","experiments/unified/f05-watershed.js","experiments/unified/e-f05-local-terrain.py","experiments/unified/e-f05-local-climate.py",".github/workflows/e-f05-local-basin.yml"]),files
+          PY
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15454037060/zip -o basin.zip
+          echo "3a1a07f7af521737d85598c87d068a48d811cd77abc36073adc383b074cb8fe7  basin.zip" | sha256sum -c -
+          unzip -q basin.zip -d pinned-basin
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15452097714/zip -o observation.zip
+          echo "e59526ef626032dda36321ee010877d1d9969d8bafb9fd35ff31436974218916  observation.zip" | sha256sum -c -
+          unzip -q observation.zip -d pinned-observation
+      - run: python -m pip install numpy==1.26.4 xarray==2025.1.2 netCDF4==1.7.2 shapely==2.0.7
+      - run: python -m pip freeze
+      - run: python experiments/unified/e-f05-local-climate.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f05-local-climate
+          path: e-f05-local-climate/
+          if-no-files-found: ignore
