@@ -35,13 +35,13 @@ jobs:
           unzip -q observation.zip -d pinned-observation
       - run: python -m pip install numpy==1.26.4 landlab==2.9.2 rasterio==1.4.3 shapely==2.0.7 pyproj==3.7.1 matplotlib==3.10.1
       - run: python -m pip freeze
-      - name: Reuse verified first DEM tile
+      - name: Reuse verified two DEM tiles
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15460392819/zip -o dem.zip
-          echo "297cc371120dce6b9cdbf9891c5d14a46d7ada8851e7d455d496d86474ddb5d7  dem.zip" | sha256sum -c -
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15460697558/zip -o dem.zip
+          echo "f04b4707f208077ad7108316666da4e60a482c5baac1ec92859dcfe3a30429a7  dem.zip" | sha256sum -c -
           unzip -q dem.zip -d e-f05-local-terrain
       - run: python experiments/unified/e-f05-local-terrain.py
       - uses: actions/upload-artifact@v4

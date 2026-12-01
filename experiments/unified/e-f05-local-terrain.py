@@ -36,10 +36,11 @@ sha='523aaa5c743f6d1458cc3b4e446fa7d9c7a757dd'
 license=(out/'Landlab-LICENSE.md').read_bytes()
 assert hashlib.sha1(f'blob {len(license)}\0'.encode()+license).hexdigest()=='c9cdc1232bdb24df5da75ebd53a07fbb571bf9f7'
 assert version('landlab')=='2.9.2'
-acquire('USGS_1_n36w080.tif','https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/current/n36w080/USGS_1_n36w080.tif',128*1024*1024)
+assert set(meta)=={'Landlab-LICENSE.md','USGS_1_n37w080.tif','USGS_1_n36w080.tif'}
 with rasterio.open(out/'USGS_1_n37w080.tif') as a,rasterio.open(out/'USGS_1_n36w080.tif') as b:
-    assert a.crs==b.crs and a.res==b.res and a.nodata==b.nodata
-    mosaic,aff=merge([a,b],nodata=a.nodata)
+    # Source pixel metadata differ by 1.58e-17 degrees in y; this is not a physical conservation tolerance.
+    assert a.crs==b.crs and a.nodata==b.nodata and np.allclose(a.res,b.res,rtol=0,atol=1e-12)
+    mosaic,aff=merge([a,b],res=a.res,nodata=a.nodata)
     src_crs=a.crs;src_nodata=a.nodata
     info={'crs':str(a.crs),'resolution':a.res,'shape':mosaic.shape,'nodata':a.nodata,'tiles':[a.name,b.name],'tags':[a.tags(),b.tags()]}
 def graph_accumulate(receiver,weight):
