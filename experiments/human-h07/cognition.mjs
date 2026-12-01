@@ -27,7 +27,7 @@ export function rankH07(p,o,mode){const h=p.h07,energy=clamp(h.energy.deficit/(2
  const localLots=Math.min(15,Math.floor((o.localFoodKgC??0)/.0002+1e-10)),cashLots=o.cash===undefined?15:Math.floor(Math.max(0,o.cash-(o.fee??1))/Math.max(1,o.foodLotPrice??1)),availableLots=adaptive&&o.marketQuotes!==undefined?affordableLots(o):Math.min(localLots,cashLots),buyLots=o.mealDemandLimited?Math.min(availableLots,Math.max(0,Math.ceil((h.energy.deficit+60*1.25*h.scale)/2)-foodLots)):availableLots;
  if(buyLots>0&&foodLots<15)options.push(option('seekFood',2.15*energy+.15*(1-foodLots/15)-.12,buyLots*.0002,'kg_C'));
  const waterLots=Math.min(3,Math.floor((o.localWaterM3??0)/.0001+1e-10));if(waterLots>0&&drinkLots<3)options.push(option('seekWater',2.65*water-.08,waterLots*.0001,'m3'));
- if(o.ageDays>=6570)options.push(option('work',.38+.12*p.skill+(o.cash===undefined?0:.85*clamp((60-o.cash)/60))-.5*risk));
+ if(o.ageDays>=6570&&(!o.jobOffer||o.jobOffer.open))options.push(option('work',.38+.12*p.skill+(o.cash===undefined?0:.85*clamp((60-o.cash)/60))-.5*risk+(o.jobOffer?(o.jobOffer.wage-2)*.06:0)));
  if(o.school&&o.ageDays>=2190&&o.ageDays<6570)options.push(option('study',.35+.15*(1-p.skill)));
  if(o.neighbor&&risk>o.neighbor.risk+.2)options.push(option('move',3*(risk-o.neighbor.risk),1,'edge',{destination:o.neighbor.cellId}));
  return options.map(x=>{const b=h.belief[x.kind],prob=b.success/(b.success+b.failure),recent=h.memory.slice(-5).filter(m=>m.kind===x.kind&&m.site===o.cellId&&!m.accepted).length;

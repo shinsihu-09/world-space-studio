@@ -1,3 +1,4 @@
+import {quoteMarkets,recordOrder,recordWork,jobOffer,marketClosed} from '../human-h09/contracts.mjs';
 import {createLife,advanceLife,validate as validateLife,metrics as lifeMetrics} from '../human-h01/life.mjs';
 export const VERSION='ws-h02-economy-v1',LOT=.0002;
 const assert=(v,c)=>{if(!v)throw Error('H02_'+c);},nn=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0,integer=x=>Number.isSafeInteger(x)&&x>=0,close=(a,b)=>Math.abs(a-b)<=1e-9;
@@ -29,6 +30,7 @@ export function addBoundary(t,key,amount){assert(['inKgC','outKgC'].includes(key
 // The owner of this isolated economy moves stocks. H01 keeps its own audited boundary.
 function delivery(e,i,kind,q){if(q<=0)return;const k=kind+'Warehouse';assert(e[k]>=q,'WAREHOUSE');e[k]-=q;e.markets[i].stock[kind]+=q;e.life.sites[i].foodKgC+=q;addBoundary(e.life,'inKgC',q);e.counts.transportKgC+=q;}
 function quote(e){
+ if(e.h09){quoteMarkets(e);return;}
  const cs=new Map(e.life.cognition.people.map(p=>[p.id,p]));
  for(let i=0;i<2;i++){const m=e.markets[i],hungry=e.life.people.filter(p=>p.cellId===m.id&&cs.get(p.id)?.alive&&cs.get(p.id).hunger>.25).length;
   const lots=(m.stock.grain+m.stock.animal)/LOT;const base=Math.min(29,Math.max(1,1+Math.floor(hungry/(1+lots)*4)));
@@ -54,7 +56,7 @@ function production(e,adapter=null){
  sow(e,adapter);e.labor=[0,0];
 }
 function marketBuy(e,q,p,site,adapter=null){
- const m=e.markets.find(x=>x.id===site.id);e.counts.orders++;if(adapter?.access&&!adapter.access(e,q,p,site))return {accepted:false,reason:'service_capacity'};
+ const m=e.markets.find(x=>x.id===site.id);e.counts.orders++;if(e.h09&&marketClosed(e))return {accepted:false,reason:'market_closed'};if(adapter?.access&&!adapter.access(e,q,p,site))return {accepted:false,reason:'service_capacity'};
  const available=kinds.filter(k=>m.stock[k]>=q.amount).sort((a,b)=>m.price[a]-m.price[b]||(a<b?-1:1));
  if(!available.length||site.foodKgC<q.amount){e.counts.rejectedStock++;return {accepted:false,reason:'market_stock'};}
  const lots=e.life.cognition.h07?Math.round(q.amount/LOT):1;assert(lots>=1&&Math.abs(q.amount-lots*LOT)<=1e-12,'TRADE_LOT');
@@ -70,7 +72,7 @@ function work(e,q,p,site,adapter=null){
 export function advanceEconomy(previous,adapter=null){
  validate(previous);const e=structuredClone(previous);e.lastTrades=[];if(e.finance&&!adapter)throw Error('H02_FINANCE_ADAPTER_REQUIRED');if(adapter)adapter.before(e);
  quote(e);
- const next=advanceLife(e.life,{buy:(q,p,a)=>marketBuy(e,q,p,a,adapter),work:(q,p,a)=>work(e,q,p,a,adapter),access:(q,p,a)=>!adapter?.access||adapter.access(e,q,p,a),move:(q,p,a)=>!adapter?.move||adapter.move(e,q,p,a),observe:(p,a)=>{const m=e.markets.find(m=>m.id===a.id);return {cash:e.wallets[p.id],foodLotPrice:Math.min(...Object.values(m.price)),fee:1,...(['household','cooperative'].includes(e.h08?.accessPolicy)?{mealDemandLimited:true}:{}),...(e.life.cognition.h07?.mode==='adaptive'?{marketQuotes:kinds.map(kind=>({kind,stockKgC:m.stock[kind],price:m.price[kind]}))}:{})};}});
+ const next=advanceLife(e.life,{buy:(q,p,a)=>{const r=marketBuy(e,q,p,a,adapter);if(e.h09)recordOrder(e,q,a,r);return r;},work:(q,p,a)=>{const r=work(e,q,p,a,adapter);if(e.h09)recordWork(e,a,r);return r;},access:(q,p,a)=>!adapter?.access||adapter.access(e,q,p,a),move:(q,p,a)=>!adapter?.move||adapter.move(e,q,p,a),observe:(p,a)=>{const m=e.markets.find(m=>m.id===a.id);return {cash:e.wallets[p.id],foodLotPrice:Math.min(...Object.values(m.price)),fee:1,...(e.h09?{jobOffer:jobOffer(e,a.id)}:{}),...(['household','cooperative'].includes(e.h08?.accessPolicy)?{mealDemandLimited:true}:{}),...(e.life.cognition.h07?.mode==='adaptive'?{marketQuotes:kinds.map(kind=>({kind,stockKgC:m.stock[kind],price:m.price[kind]}))}:{})};}});
  for(const p of next.people)if(!Object.hasOwn(e.wallets,p.id))e.wallets[p.id]=0;
  e.life=next;
  // Market starts with zero edible stock. Every consumed lot was delivered from production.

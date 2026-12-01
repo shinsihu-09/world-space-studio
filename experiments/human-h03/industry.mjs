@@ -1,3 +1,4 @@
+import {creditAllowed,creditRequest,wageQuote,recordCredit} from '../human-h09/contracts.mjs';
 import {createEconomy,advanceEconomy,validate as checkEconomy,metrics as economyMetrics} from '../human-h02/economy.mjs';
 export const SCHEMA='ws-h03-industry-v1';
 const check=(v,c)=>{if(!v)throw Error('H03_'+c);},int=x=>Number.isSafeInteger(x)&&x>=0,ids=['A','B'],sum=a=>a.reduce((x,y)=>x+y,0);
@@ -24,7 +25,7 @@ export function createIndustry(n=100,mode='normal'){
 }
 function deposit(e,id,amount){const b=e.finance.bank;if(!int(amount)||amount===0||e.wallets[id]<amount)return false;e.wallets[id]-=amount;e.treasury+=amount;b.reserve+=amount;b.deposits[id]+=amount;b.depositIn+=amount;return true;}
 function withdraw(e,id,amount){const b=e.finance.bank;if(!int(amount)||amount===0||b.deposits[id]<amount||b.reserve<amount)return false;b.deposits[id]-=amount;b.reserve-=amount;e.treasury-=amount;e.wallets[id]+=amount;b.depositOut+=amount;return true;}
-function lend(e,id,amount){const f=e.finance,q=f.firms[id],b=f.bank;if(!int(amount)||amount===0||q.status!=='active'||q.loan!==0||b.reserve<amount+sum(Object.values(b.deposits))){b.denied++;return false;}b.reserve-=amount;b.loans[id]+=amount;b.issued+=amount;q.cash+=amount;q.loan+=amount;q.originated+=amount;event(e,'loan',{firm:id,amount});return true;}
+function lend(e,id,amount){const f=e.finance,q=f.firms[id],b=f.bank;if(e.h09&&!creditAllowed(e,id,amount)){b.denied++;recordCredit(e,false,amount);return false;}if(!int(amount)||amount===0||q.status!=='active'||q.loan!==0||b.reserve<amount+sum(Object.values(b.deposits))){b.denied++;if(e.h09)recordCredit(e,false,amount);return false;}b.reserve-=amount;b.loans[id]+=amount;b.issued+=amount;q.cash+=amount;q.loan+=amount;q.originated+=amount;event(e,'loan',{firm:id,amount});if(e.h09)recordCredit(e,true,amount);return true;}
 function terminate(e,id){const j=e.finance.jobs[id];if(j?.active){j.active=false;e.finance.firms[j.firm].terminated++;}}
 function serviceLoan(e,id){
  const f=e.finance,q=f.firms[id],b=f.bank;if(!q.loan||q.status!=='active')return;
@@ -39,10 +40,11 @@ const adapter={
  before(e){const f=e.finance,b=f.bank,m=e.life.revision,alive=new Set(e.life.cognition.people.filter(p=>p.alive).map(p=>p.id));for(const [id,j] of Object.entries(f.jobs))if(j.active&&(!alive.has(id)||m-j.lastPaid>=60||f.firms[j.firm].status!=='active'))terminate(e,id);
   if(m===0){for(const id of Object.keys(e.wallets))deposit(e,id,50);for(const id of ids)lend(e,id,f.mode==='default'&&id==='A'?5000:10000);}
   if(m>0&&m%120===0)for(const id of ids)serviceLoan(e,id);
+  if(e.h09&&m>0&&m%60===0)for(const id of ids){const amount=creditRequest(e,id);if(amount>0)lend(e,id,amount);}
   if(m>0&&m%60===0)for(const id of alive){if(e.wallets[id]<20)withdraw(e,id,Math.min(20,b.deposits[id]));else if(e.wallets[id]>300)deposit(e,id,20);}
   f.minuteJobs={A:0,B:0};
  },
- wage(e,q,p,site){const f=e.finance,id=site.id,firm=f.firms[id],wage=2;firm.requests++;
+ wage(e,q,p,site){const f=e.finance,id=site.id,firm=f.firms[id],wage=e.h09?wageQuote(e,id):2;firm.requests++;
   if(firm.status!=='active'||firm.cash<wage||f.minuteJobs[id]>=8){firm.rejected++;return 0;}
   const j=f.jobs[p.id];if(j?.active&&j.firm!==id)terminate(e,p.id);
   if(!f.jobs[p.id]?.active){firm.hired++;f.jobs[p.id]={firm:id,active:true,lastPaid:e.life.revision};}
