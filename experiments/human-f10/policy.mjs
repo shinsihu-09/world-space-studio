@@ -6,7 +6,7 @@ const tick=(x)=>typeof x==='string'&&/^(0|[1-9][0-9]*)$/.test(x)&&x.length<=20&&
 const id=(x)=>typeof x==='string'&&x.length>0&&x.length<=128;
 const clamp=x=>Math.max(0,Math.min(1,x));
 const compare=(a,b)=>a<b?-1:a>b?1:0;
-const actions=['drink','eat','rest','work','seekWater','seekFood','shelter','observe'];
+const actions=['drink','eat','rest','work','seekWater','seekFood','shelter','observe','move','study'];
 export function migrateVillageObservation(snapshot){
  const v=snapshot?.economy;
  check(id(snapshot?.worldId)&&Number.isSafeInteger(snapshot.revision)&&snapshot.revision>=0&&tick(snapshot.tick)&&v?.schema==='u05-village-candidate-v1'&&v.tick===snapshot.tick&&Array.isArray(v.people)&&v.people.length===10,'LEGACY');
@@ -28,7 +28,7 @@ export function createCognition(legacy){
  return {schema:SCHEMA,worldId:legacy.worldId,tick:legacy.tick,people,provenance:'illustrative dimensionless needs; no calibrated physiological meaning'};
 }
 function validate(s){
- check(s?.schema===SCHEMA&&id(s.worldId)&&tick(s.tick)&&Array.isArray(s.people)&&s.people.length>0&&s.people.length<=100,'STATE');
+ check(s?.schema===SCHEMA&&id(s.worldId)&&tick(s.tick)&&Array.isArray(s.people)&&s.people.length>0&&s.people.length<=256,'STATE');
  check(new Set(s.people.map(p=>p.id)).size===s.people.length,'IDS');
  for(const p of s.people)check(id(p.id)&&typeof p.alive==='boolean'&&['hunger','thirst','fatigue','health','skill'].every(k=>finite(p[k])&&p[k]<=1)&&Array.isArray(p.memory)&&p.memory.length<=16&&p.memory.every(m=>actions.includes(m.kind)&&typeof m.accepted==='boolean'&&tick(m.tick)),'STATE_PERSON');
 }
@@ -49,11 +49,16 @@ export function propose(s,observation){
   if(o.localWaterM3!==null&&o.localWaterM3>=.0001)offer('seekWater',1.5*p.thirst-.08,.0001,'m3');
   if(o.localFoodKgC!==null&&o.localFoodKgC>=.0002)offer('seekFood',1.5*p.hunger-.08,.0002,'kg_C');
   offer('rest',1.6*p.fatigue+.4*(1-p.health));
-  if(o.risk!==null){offer('shelter',2.4*o.risk);offer('work',.18+.2*p.skill-.8*o.risk);}
+  if(o.risk!==null){offer('shelter',2.4*o.risk);if(observation.mode!=='h01'||o.ageDays>=6570)offer('work',.18+.2*p.skill-.8*o.risk);}
+  if(observation.mode==='h01'){
+   check(Number.isSafeInteger(o.ageDays)&&o.ageDays>=0&&typeof o.school==='boolean'&&(o.neighbor===null||(id(o.neighbor?.cellId)&&finite(o.neighbor.risk)&&o.neighbor.risk<=1)),'H01_OBS');
+   if(o.school&&o.ageDays>=2190&&o.ageDays<6570)offer('study',.32+.15*(1-p.skill));
+   if(o.neighbor&&o.risk!==null&&o.risk>o.neighbor.risk+.2)options.push({kind:'move',score:3*(o.risk-o.neighbor.risk)-recentFailure('move'),amount:1,unit:'edge',destination:o.neighbor.cellId});
+  }
   offer('observe',o.risk===null||o.localWaterM3===null||o.localFoodKgC===null?.35:.03);
   options.sort((a,b)=>b.score-a.score||compare(a.kind,b.kind));
-  const {kind,amount,unit}=options[0];
-  intents.push({id:p.id+':'+s.tick,agentId:p.id,worldId:s.worldId,expectedRevision:observation.revision,tick:s.tick,cellId:o.cellId,kind,amount,unit,alternatives:options});
+  const {kind,amount,unit,destination}=options[0];
+  intents.push({id:p.id+':'+s.tick,agentId:p.id,worldId:s.worldId,expectedRevision:observation.revision,tick:s.tick,cellId:o.cellId,kind,amount,unit,...(destination?{destination}:{}),alternatives:options});
  }
  return intents;
 }
@@ -65,10 +70,10 @@ export function applyReceipts(s,observation,receipts){
  const people=new Map(result.people.map(p=>[p.id,p]));
  for(const q of expected){
   const r=byId.get(q.id);
-  check(r&&r.agentId===q.agentId&&r.kind===q.kind&&r.worldId===q.worldId&&r.expectedRevision===q.expectedRevision&&r.tick===q.tick&&typeof r.accepted==='boolean'&&finite(r.amount)&&r.unit===q.unit&&(r.accepted?r.amount===q.amount:r.amount===0)&&id(r.reason),'RECEIPT');
+  check(r&&r.agentId===q.agentId&&r.kind===q.kind&&r.worldId===q.worldId&&r.expectedRevision===q.expectedRevision&&r.tick===q.tick&&typeof r.accepted==='boolean'&&finite(r.amount)&&r.unit===q.unit&&(r.accepted?r.amount===q.amount:r.amount===0)&&id(r.reason)&&(q.kind!=='move'||r.destination===q.destination),'RECEIPT');
   const p=people.get(q.agentId);
   p.hunger=clamp(p.hunger+.006);p.thirst=clamp(p.thirst+.01);p.fatigue=clamp(p.fatigue+.005);
-  if(r.accepted){if(q.kind==='drink')p.thirst=clamp(p.thirst-.5);if(q.kind==='eat')p.hunger=clamp(p.hunger-.4);if(q.kind==='rest'||q.kind==='shelter')p.fatigue=clamp(p.fatigue-.2);if(q.kind==='work'){p.skill=clamp(p.skill+.01);p.fatigue=clamp(p.fatigue+.03);}}
+  if(r.accepted){if(q.kind==='drink')p.thirst=clamp(p.thirst-.5);if(q.kind==='eat')p.hunger=clamp(p.hunger-.4);if(q.kind==='rest'||q.kind==='shelter')p.fatigue=clamp(p.fatigue-.2);if(q.kind==='work'){p.skill=clamp(p.skill+.01);p.fatigue=clamp(p.fatigue+.03);}if(q.kind==='study'){p.skill=clamp(p.skill+.005);p.fatigue=clamp(p.fatigue+.015);}if(q.kind==='move')p.fatigue=clamp(p.fatigue+.02);}
   p.health=clamp(p.health-((p.hunger>.9||p.thirst>.9)?.01:0));if(p.health===0)p.alive=false;
   p.memory=[...p.memory,{tick:s.tick,kind:q.kind,accepted:r.accepted}].slice(-16);
  }
