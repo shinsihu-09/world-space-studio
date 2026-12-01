@@ -1,0 +1,69 @@
+name: E F05 ET budget and independent Noah reference (isolated)
+on:
+  push:
+    branches: [phase5-f05-et-budget]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  budget:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: E ownership and pinned CAMELS evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 110ef11f43411a65a5c39c427f267a2d7854e33c
+          python - <<'PY'
+          import subprocess
+          p=set(subprocess.check_output(['git','diff','--name-only','110ef11f43411a65a5c39c427f267a2d7854e33c','HEAD'],text=True).splitlines())
+          assert p=={'.github/workflows/e-f05-et-budget.yml','experiments/unified/e-f05-et-budget.py','experiments/unified/e-f05-nldas-subset.py'},p
+          PY
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15469743506/zip -o pinned.zip
+          echo "422ce16e88f0cff369e9f1e89adf6d690240fa8f362fe38f6855dfb026c428cc  pinned.zip" | sha256sum -c -
+          unzip -q pinned.zip -d pinned-camels
+      - run: python -m pip install numpy==1.26.4 matplotlib==3.10.1
+      - run: python experiments/unified/e-f05-et-budget.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f05-et-budget
+          path: e-f05-et-budget/
+          if-no-files-found: ignore
+  nldas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [Evap, SoilM_0_10cm]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify pinned metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15469164537/zip -o meta.zip
+          echo "1f4fff893f8f1266ac0279ff91b50bb620d2d380e36546fd4ef2f11723a4214b  meta.zip" | sha256sum -c -
+          unzip -q meta.zip -d pinned-diagnostics
+      - run: python experiments/unified/e-f05-nldas-subset.py "${{ matrix.kind }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f05-nldas-${{ matrix.kind }}
+          path: e-f05-nldas/
+          if-no-files-found: ignore
