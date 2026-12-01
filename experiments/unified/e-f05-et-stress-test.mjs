@@ -3,7 +3,7 @@ import {allocateStressET} from './e-f05-et-stress.js';
 import {mkdir,writeFile} from 'node:fs/promises';
 const t=(surface,layers,caps,demand,cover)=>allocateStressET({surface,layers,caps,demand,cover});
 let a=t(0,[0,0,0],[10,10,10],10,1);assert.equal(a.tr,0);assert.equal(a.unmet,10);
-a=t(0,[10,10,10],[10,10,10],4,1);assert.equal(a.tr,4);assert.equal(a.unmet,0);
+a=t(0,[10,10,10],[10,10,10],4,1);assert.deepEqual(a.transpirationByLayer,[4*.6,4*.3,4*.1]);assert.ok(Math.abs(a.tr-4)<=1e-8+1e-12*4);assert.ok(a.unmet<=1e-8+1e-12*4);
 a=t(0,[1,1,1],[10,10,10],4,1);assert.ok(a.tr<4&&a.unmet>0);
 a=t(2,[0,0,0],[0,0,0],4,0);assert.equal(a.evap,2);assert.equal(a.unmet,2);
 for(const args of [[-1,[1,1,1],[2,2,2],1,0],[0,[1,1,1],[2,2,2],NaN,1],[0,[3,1,1],[2,2,2],1,1]])assert.throws(()=>t(...args),/E_ET_INPUT/);
