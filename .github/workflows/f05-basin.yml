@@ -1,4 +1,4 @@
-name: F05 native watershed diagnostics (no deploy)
+name: E F05 native watershed diagnostics (isolated, no deploy)
 on:
   push:
     branches: [phase5-f05-watershed]
@@ -13,6 +13,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: E ownership gate before any generated overlay
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 4d139bb0115e63e6e4d6174a7b09aa8dee0a4a4d
+          python - <<'PY'
+          import subprocess
+          paths=subprocess.check_output(['git','diff','--name-only','4d139bb0115e63e6e4d6174a7b09aa8dee0a4a4d','HEAD'],text=True).splitlines()
+          allowed={'.github/workflows/f05-basin.yml','experiments/unified/f05-profile.mjs','experiments/unified/f05-watershed.js','experiments/unified/f05-basin-test.mjs','experiments/unified/f05-basin-browser.py'}
+          assert set(paths)<=allowed,paths
+          print('E_OWNERSHIP_PASS',paths)
+          PY
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -60,7 +71,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: f05-basin-candidate
+          name: e-f05-basin-candidate
           path: |
             public-build/
             standalone/assets-manifest.json

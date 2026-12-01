@@ -5,10 +5,10 @@ const accept=async(kind,extra={})=>{const r=await m.dispatch({kind,requestId:++i
 let r=await accept('initialize',{source:'public'});const cellId=r.frame.ids.find((x,i)=>r.frame.terrain[i]>0);assert.ok(cellId);
 const initial=(await accept('basinObserve',{cellId})).basinObserve;assert.equal(initial.interval,null);assert.equal(initial.groundwater.amountM3,null);
 r=await accept('step');const before=await inspectCheckpoint(await m.exportCheckpoint()),status=m.status();
-const result=(await accept('basinObserve',{cellId})).basinObserve;
+const started=performance.now();const result=(await accept('basinObserve',{cellId})).basinObserve;const observationMs=performance.now()-started;
 assert.ok(result.interval&&Math.abs(result.interval.residualM3)<=result.interval.toleranceM3);assert.ok(result.cellCount>0&&result.areaM2>0);assert.equal(result.tick,'60000000');assert.equal(result.path[0],cellId);assert.deepEqual(m.status(),status);
 assert.equal((await inspectCheckpoint(await m.exportCheckpoint())).fingerprint,before.fingerprint);
 const saved=await m.exportCheckpoint(),rest=await restoreCheckpoint(saved),s=rest.manager.status();
 const again=(await rest.manager.dispatch({kind:'basinObserve',requestId:rest.nextRequestId,worldId:s.worldId,expectedRevision:s.revision,cellId})).basinObserve;assert.deepEqual(again,result);
 await assert.rejects(accept('basinObserve',{cellId:'bad'}),/F05_CELL/);assert.deepEqual(m.status(),status);
-console.log('F05_BASIN_PASS',JSON.stringify({cellId,result,readOnly:true,restartEqual:true}));
+console.log('F05_BASIN_PASS',JSON.stringify({cellId,result,readOnly:true,restartEqual:true,observationMs,sampledRssBytes:process.memoryUsage().rss}));
