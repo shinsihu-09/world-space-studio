@@ -20,7 +20,8 @@ tree=ast.parse((out/'RothC_Py.py').read_text())
 names={'RMF_Tmp','RMF_Moist','RMF_PC','decomp','RothC'}
 funcs=[x for x in tree.body if isinstance(x,ast.FunctionDef) and x.name in names]
 assert {x.name for x in funcs}==names
-env={'np':np};exec(compile(ast.Module(body=funcs,type_ignores=[]),'pinned-RothC-functions','exec'),env)
+# Upstream example initializes the inert pool radiocarbon age globally.
+env={'np':np,'IOM_Rage':[50000.0]};exec(compile(ast.Module(body=funcs,type_ignores=[]),'pinned-RothC-functions','exec'),env)
 cases=[]
 for label,clay,temps,rain,evap,cover in [('wet',23.4,[18]*12,100,55,1),('dry',23.4,[25]*12,5,100,1),('seasonal',23.4,[2,4,8,13,17,21,24,23,19,13,7,3],55,65,1),('bare',10,[18]*12,100,55,0)]:
     # t C/ha: 1 t C/ha = .1 kg C/m². Initial four active pools and inert pool explicit.

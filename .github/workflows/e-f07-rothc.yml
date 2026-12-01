@@ -1,0 +1,37 @@
+name: E F07 RothC independent retry (no deploy)
+on:
+  push:
+    branches: [phase5-f07-rothc]
+permissions:
+  contents: read
+jobs:
+  rothc-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: E ownership check
+        run: |
+          git fetch --no-tags --depth=1 origin 4d139bb0115e63e6e4d6174a7b09aa8dee0a4a4d
+          python - <<'PY'
+          import subprocess
+          paths=subprocess.check_output(['git','diff','--name-only','4d139bb0115e63e6e4d6174a7b09aa8dee0a4a4d','HEAD'],text=True).splitlines()
+          assert set(paths)<=set([".github/workflows/e-f05-catchment.yml",".github/workflows/e-f05-combined.yml",".github/workflows/e-f05-groundwater.yml",".github/workflows/e-f06-coast.yml",".github/workflows/e-f06-ocean.yml",".github/workflows/e-f07-bgc.yml",".github/workflows/f05-basin.yml","experiments/unified/e-f05-boundary-retry.py","experiments/unified/e-f05-catchment-browser.py","experiments/unified/e-f05-catchment-profile.mjs","experiments/unified/e-f05-catchment-test.mjs","experiments/unified/e-f05-catchment.js","experiments/unified/e-f05-combined-test.mjs","experiments/unified/e-f05-observations.py","experiments/unified/e-f06-coast-browser.py","experiments/unified/e-f06-coast-profile.mjs","experiments/unified/e-f06-coast-test.mjs","experiments/unified/e-f06-coast.js","experiments/unified/e-f06-ocean-browser.py","experiments/unified/e-f06-ocean-profile.mjs","experiments/unified/e-f06-ocean-test.mjs","experiments/unified/e-f06-ocean.js","experiments/unified/e-f07-bgc-browser.py","experiments/unified/e-f07-bgc-profile.mjs","experiments/unified/e-f07-bgc-test.mjs","experiments/unified/e-f07-bgc.js","experiments/unified/e-f07-rothc-compare.mjs","experiments/unified/e-f07-rothc-reference.py","experiments/unified/f05-basin-browser.py","experiments/unified/f05-basin-test.mjs","experiments/unified/f05-groundwater-browser.py","experiments/unified/f05-groundwater-profile.mjs","experiments/unified/f05-groundwater-test.mjs","experiments/unified/f05-groundwater.js","experiments/unified/f05-profile.mjs","experiments/unified/f05-soil-browser.py","experiments/unified/f05-soil-profile.mjs","experiments/unified/f05-soil-test.mjs","experiments/unified/f05-soil.js","experiments/unified/f05-watershed.js",".github/workflows/e-f07-rothc.yml"]),paths
+          PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: python -m pip install numpy==2.2.6
+      - run: python experiments/unified/e-f07-rothc-reference.py
+      - run: node experiments/unified/e-f07-rothc-compare.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f07-rothc-evidence
+          path: e-f07-rothc-evidence/
+          if-no-files-found: ignore
