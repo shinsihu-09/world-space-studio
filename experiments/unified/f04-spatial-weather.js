@@ -14,12 +14,13 @@ export function createWeather(grid,id,preset,day){
  const cells=[i,j].map(k=>{const {lat,lon}=directionToLatLon(Array.from(grid.centers.subarray(3*k,3*k+3)));return {id:grid.cellIds[k],lat,lon,areaM2:grid.areas[k],column:initial(...presets[preset])};});
  return {schema:'f04-two-cell-autonomous-v1',preset,day,seconds:0,distanceM:grid.centerDistances[e],edgeLengthM:grid.edgeLengths[e],cells,initialWaterKg:total(cells,water),initialEnergyJ:total(cells,energy),solarJ:0,outgoingJ:0,vapourExchangeKg:0,last:null};
 }
-export function advanceWeather(old){
+export function advanceWeather(old,{onInterval=null}={}){
  check(old?.schema==='f04-two-cell-autonomous-v1'&&old.seconds<7*86400,'LIMIT');
  let s=structuredClone(old);
  for(let k=0;k<60;k++){
   const previous=s.cells,day=(s.day-1+Math.floor(s.seconds/86400))%365+1;
-  const next=previous.map(c=>{const r=step(c.column,c.lat,c.lon,day);s.solarJ+=r.ledger.incomingJm2*c.areaM2;s.outgoingJ+=r.ledger.outgoingJm2*c.areaM2;return {...c,column:r.state};});
+  const interval=[];
+  const next=previous.map(c=>{const r=step(c.column,c.lat,c.lon,day);interval.push({id:c.id,...r.ledger});s.solarJ+=r.ledger.incomingJm2*c.areaM2;s.outgoingJ+=r.ledger.outgoingJm2*c.areaM2;return {...c,column:r.state};});
   // Pressure-gradient-driven, bounded vapor transfer. Dry-air and momentum
   // are not prognostic fields; diagnostic wind is not an actual wind forecast.
   const [a,b]=next,pa=pressure(a.column.vapour),pb=pressure(b.column.vapour);
@@ -34,6 +35,7 @@ export function advanceWeather(old){
   const w=total(next,water)-s.initialWaterKg,j=total(next,energy)-(s.initialEnergyJ+s.solarJ-s.outgoingJ);
   check(close(total(next,water),s.initialWaterKg)&&close(total(next,energy),s.initialEnergyJ+s.solarJ-s.outgoingJ),'BALANCE');
   s.last={windDiagnosticMs:wind,exchangeKg:q,waterResidualKg:w,energyResidualJ:j,transferResidualKg:dw};
+  if(onInterval)onInterval({seconds:s.seconds,cells:interval});
  }
  return s;
 }
