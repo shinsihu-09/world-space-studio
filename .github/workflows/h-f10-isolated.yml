@@ -1,4 +1,4 @@
-name: H06 isolated civilization (no deploy)
+name: H07 isolated cognition (no deploy)
 on:
   push:
     branches: [parallel/human-f10-001]
@@ -15,24 +15,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: H06 and legacy regression
+      - name: H07 and legacy regression
         shell: bash
         run: |
           set -euo pipefail
-          node --test experiments/human-h06/test.mjs experiments/human-h05/test.mjs experiments/human-h04/test.mjs experiments/human-h03/test.mjs experiments/human-h02/test.mjs experiments/human-h01/test.mjs experiments/human-f10/test.mjs tests/u05-unified.test.mjs | tee h06-test.log
+          node --test experiments/human-h07/test.mjs experiments/human-h06/test.mjs experiments/human-h05/test.mjs experiments/human-h04/test.mjs experiments/human-h03/test.mjs experiments/human-h02/test.mjs experiments/human-h01/test.mjs experiments/human-f10/test.mjs tests/u05-unified.test.mjs | tee h07-test.log
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m pip install playwright==1.57.0
       - run: python -m playwright install --with-deps chromium
-      - name: H06 and prior browsers
+      - name: H07 and prior browsers
         shell: bash
         run: |
           set -euo pipefail
-          python -m http.server 8003 > h06-server.log 2>&1 &
+          python -m http.server 8003 > h07-server.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
-          for i in {1..20}; do curl -fsS http://127.0.0.1:8003/experiments/human-h06/ >/dev/null && break; sleep 1; done
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8003/experiments/human-h07/ >/dev/null && break; sleep 1; done
+          python experiments/human-h07/browser.py
           python experiments/human-h06/browser.py
           python experiments/human-h05/browser.py
           python experiments/human-h04/browser.py
@@ -43,8 +44,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: h06-isolated-evidence
+          name: h07-isolated-evidence
           path: |
+            h07-*.png
+            h07-*.log
             h06-*.png
             h06-*.log
             h05-*.png
@@ -56,6 +59,7 @@ jobs:
             h02-*.png
             h01-*.png
             h-f10-*.png
+            experiments/human-h07/
             experiments/human-h06/
             experiments/human-h05/
             experiments/human-h04/

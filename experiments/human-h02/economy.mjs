@@ -55,8 +55,9 @@ function marketBuy(e,q,p,site,adapter=null){
  const m=e.markets.find(x=>x.id===site.id);e.counts.orders++;if(adapter?.access&&!adapter.access(e,q,p,site))return {accepted:false,reason:'service_capacity'};
  const available=kinds.filter(k=>m.stock[k]>=q.amount).sort((a,b)=>m.price[a]-m.price[b]||(a<b?-1:1));
  if(!available.length||site.foodKgC<q.amount){e.counts.rejectedStock++;return {accepted:false,reason:'market_stock'};}
- const affordable=available.filter(k=>e.wallets[p.id]>=m.price[k]+1);
- const kind=adapter&&affordable.length?adapter.choose(e,p,m,affordable):available[0];assert(available.includes(kind),'CHOICE');const price=m.price[kind],fee=1,total=price+fee;
+ const lots=e.life.cognition.h07?Math.round(q.amount/LOT):1;assert(lots>=1&&Math.abs(q.amount-lots*LOT)<=1e-12,'TRADE_LOT');
+ const affordable=available.filter(k=>e.wallets[p.id]>=m.price[k]*lots+1);
+ const kind=adapter&&affordable.length?adapter.choose(e,p,m,affordable):available[0];assert(available.includes(kind),'CHOICE');const price=m.price[kind]*lots,fee=1,total=price+fee;
  if(e.wallets[p.id]<total){e.counts.rejectedBudget++;return {accepted:false,reason:'market_budget'};}
  e.wallets[p.id]-=total;e.treasury+=total;if(adapter)adapter.sale(e,kind,price,fee);m.stock[kind]-=q.amount;e.counts.trades++;e.counts.fees+=fee;e.lastTrades.push({tick:q.tick,agentId:p.id,market:site.id,kind,kgC:q.amount,price,fee});return {accepted:true,reason:'market_purchase'};
 }
@@ -67,7 +68,7 @@ function work(e,q,p,site,adapter=null){
 export function advanceEconomy(previous,adapter=null){
  validate(previous);const e=structuredClone(previous);e.lastTrades=[];if(e.finance&&!adapter)throw Error('H02_FINANCE_ADAPTER_REQUIRED');if(adapter)adapter.before(e);
  quote(e);
- const next=advanceLife(e.life,{buy:(q,p,a)=>marketBuy(e,q,p,a,adapter),work:(q,p,a)=>work(e,q,p,a,adapter),access:(q,p,a)=>!adapter?.access||adapter.access(e,q,p,a),move:(q,p,a)=>!adapter?.move||adapter.move(e,q,p,a)});
+ const next=advanceLife(e.life,{buy:(q,p,a)=>marketBuy(e,q,p,a,adapter),work:(q,p,a)=>work(e,q,p,a,adapter),access:(q,p,a)=>!adapter?.access||adapter.access(e,q,p,a),move:(q,p,a)=>!adapter?.move||adapter.move(e,q,p,a),observe:(p,a)=>({cash:e.wallets[p.id],foodLotPrice:Math.min(...Object.values(e.markets.find(m=>m.id===a.id).price)),fee:1})});
  for(const p of next.people)if(!Object.hasOwn(e.wallets,p.id))e.wallets[p.id]=0;
  e.life=next;
  // Market starts with zero edible stock. Every consumed lot was delivered from production.

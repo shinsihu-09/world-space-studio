@@ -1,0 +1,8 @@
+import {createCivilization,advanceCivilization,validate as validateCivil,metrics as civilMetrics,save as saveCivil,load as loadCivil} from '../human-h06/civilization.mjs';
+import {attach,validateH07,KINDS} from './cognition.mjs';
+export function createHuman(n=100,scenario='normal',mode='learned'){return migrateHuman(createCivilization(n,scenario),mode);}
+export function migrateHuman(previous,mode='learned'){validateCivil(previous);const e=structuredClone(previous);attach(e.life,mode);return validate(e);}
+export function validate(e){validateCivil(e);validateH07(e.life.cognition);return e;}
+export function advanceHuman(e){validate(e);return validate(advanceCivilization(e));}
+export function metrics(e){const m=civilMetrics(e),ps=e.life.cognition.people,live=ps.filter(p=>p.alive),hs=ps.map(p=>p.h07),avg=k=>live.length?live.reduce((s,p)=>s+p.h07[k].deficit,0)/live.length:null;const counts=Object.fromEntries(KINDS.map(k=>[k,hs.reduce((s,h)=>s+h.belief[k].success+h.belief[k].failure-2,0)]));const causes=Object.fromEntries(['energy','water','rest','combined'].map(k=>[k,hs.filter(h=>h.deathCause===k).length]));return {...m,mode:e.life.cognition.h07.mode,energyDeficitKcal:avg('energy'),waterDeficitL:avg('water'),restDebtMin:avg('rest'),deathsByCause:causes,actions:counts,diversity:Object.values(counts).filter(x=>x>0).length,denials:hs.reduce((s,h)=>s+h.denials,0),reward:hs.reduce((s,h)=>s+h.reward,0),learnedValues:hs.reduce((s,h)=>s+Object.values(h.belief).filter(b=>b.value!==0).length,0),opportunity:hs.reduce((s,h)=>s+(h.decision?.opportunity??0),0)};}
+export function save(e){return saveCivil(validate(e));}export function load(raw){return validate(loadCivil(raw));}

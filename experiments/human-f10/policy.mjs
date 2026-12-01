@@ -1,3 +1,4 @@
+import {rankH07,updateH07,validateH07} from '../human-h07/cognition.mjs';
 // F10 isolated cognitive policy; not calibrated physiology or approved shared API.
 export const STEP=60000000n, SCHEMA='ws-h-f10-policy-v1';
 const check=(v,c)=>{if(!v)throw Error('H_F10_'+c);};
@@ -30,6 +31,7 @@ export function createCognition(legacy){
 function validate(s){
  check(s?.schema===SCHEMA&&id(s.worldId)&&tick(s.tick)&&Array.isArray(s.people)&&s.people.length>0&&s.people.length<=2048,'STATE');
  check(new Set(s.people.map(p=>p.id)).size===s.people.length,'IDS');
+ if(s.h07)validateH07(s);
  for(const p of s.people)check(id(p.id)&&typeof p.alive==='boolean'&&['hunger','thirst','fatigue','health','skill'].every(k=>finite(p[k])&&p[k]<=1)&&Array.isArray(p.memory)&&p.memory.length<=16&&p.memory.every(m=>actions.includes(m.kind)&&typeof m.accepted==='boolean'&&tick(m.tick)),'STATE_PERSON');
 }
 export function propose(s,observation){
@@ -42,7 +44,7 @@ export function propose(s,observation){
   const o=byId.get(p.id);check(o&&id(o.cellId)&&[o.waterM3,o.foodKgC,o.localWaterM3,o.localFoodKgC,o.risk].every(x=>x===null||finite(x))&&(o.risk===null||o.risk<=1),'OBS_PERSON');
   if(!p.alive)continue;
   const recentFailure=k=>p.memory.slice(-4).filter(m=>m.kind===k&&!m.accepted).length*.15;
-  const options=[];
+  let options=[];
   const offer=(kind,score,amount=0,unit=null)=>options.push({kind,score:score-recentFailure(kind),amount,unit});
   if(o.waterM3!==null&&o.waterM3>=.0001)offer('drink',2*p.thirst,.0001,'m3');
   if(o.foodKgC!==null&&o.foodKgC>=.0002)offer('eat',2*p.hunger,.0002,'kg_C');
@@ -56,6 +58,7 @@ export function propose(s,observation){
    if(o.neighbor&&o.risk!==null&&o.risk>o.neighbor.risk+.2)options.push({kind:'move',score:3*(o.risk-o.neighbor.risk)-recentFailure('move'),amount:1,unit:'edge',destination:o.neighbor.cellId});
   }
   offer('observe',o.risk===null||o.localWaterM3===null||o.localFoodKgC===null?.35:.03);
+  if(s.h07)options=rankH07(p,o,s.h07.mode);
   options.sort((a,b)=>b.score-a.score||compare(a.kind,b.kind));
   const {kind,amount,unit,destination}=options[0];
   intents.push({id:p.id+':'+s.tick,agentId:p.id,worldId:s.worldId,expectedRevision:observation.revision,tick:s.tick,cellId:o.cellId,kind,amount,unit,...(destination?{destination}:{}),alternatives:options});
@@ -72,6 +75,7 @@ export function applyReceipts(s,observation,receipts){
   const r=byId.get(q.id);
   check(r&&r.agentId===q.agentId&&r.kind===q.kind&&r.worldId===q.worldId&&r.expectedRevision===q.expectedRevision&&r.tick===q.tick&&typeof r.accepted==='boolean'&&finite(r.amount)&&r.unit===q.unit&&(r.accepted?r.amount===q.amount:r.amount===0)&&id(r.reason)&&(q.kind!=='move'||r.destination===q.destination),'RECEIPT');
   const p=people.get(q.agentId);
+  if(s.h07){updateH07(p,observation.people.find(o=>o.id===q.agentId),q,r,s.h07.mode,s.tick);p.memory=[...p.memory,{tick:s.tick,kind:q.kind,accepted:r.accepted}].slice(-16);continue;}
   p.hunger=clamp(p.hunger+.006);p.thirst=clamp(p.thirst+.01);p.fatigue=clamp(p.fatigue+.005);
   if(r.accepted){if(q.kind==='drink')p.thirst=clamp(p.thirst-.5);if(q.kind==='eat')p.hunger=clamp(p.hunger-.4);if(q.kind==='rest'||q.kind==='shelter')p.fatigue=clamp(p.fatigue-.2);if(q.kind==='work'){p.skill=clamp(p.skill+.01);p.fatigue=clamp(p.fatigue+.03);}if(q.kind==='study'){p.skill=clamp(p.skill+.005);p.fatigue=clamp(p.fatigue+.015);}if(q.kind==='move')p.fatigue=clamp(p.fatigue+.02);}
   p.health=clamp(p.health-((p.hunger>.9||p.thirst>.9)?.01:0));if(p.health===0)p.alive=false;
