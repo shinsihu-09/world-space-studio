@@ -5,6 +5,7 @@ import pathlib,json,hashlib,urllib.request,datetime,time,math,collections
 import numpy as np
 import rasterio
 from rasterio.warp import reproject,Resampling
+from rasterio.merge import merge
 from rasterio.transform import from_origin
 from shapely.geometry import shape
 from shapely.ops import transform
@@ -21,7 +22,9 @@ obs=json.loads(pathlib.Path('pinned-observation/observations.json').read_text())
 assert obs['site']=='02085000' and obs['drainageAreaMi2']==66
 proj=Transformer.from_crs(4326,32617,always_xy=True);p=transform(proj.transform,polygon)
 gx,gy=proj.transform(obs['longitude'],obs['latitude'])
-meta={}
+meta=json.loads((out/'source-metadata.json').read_text())
+for name,x in meta.items():
+    assert hashlib.sha256((out/name).read_bytes()).hexdigest()==x['sha256'],name
 def acquire(name,url,limit):
     req=urllib.request.Request(url,headers={'User-Agent':'WorldSpaceStudio-research/1.0'})
     with urllib.request.urlopen(req,timeout=120) as r:
@@ -30,10 +33,15 @@ def acquire(name,url,limit):
     (out/name).write_bytes(raw);(out/'source-metadata.json').write_text(json.dumps(meta,indent=2))
     return raw
 sha='523aaa5c743f6d1458cc3b4e446fa7d9c7a757dd'
-license=acquire('Landlab-LICENSE.md',f'https://raw.githubusercontent.com/landlab/landlab/{sha}/LICENSE.md',8192)
+license=(out/'Landlab-LICENSE.md').read_bytes()
 assert hashlib.sha1(f'blob {len(license)}\0'.encode()+license).hexdigest()=='c9cdc1232bdb24df5da75ebd53a07fbb571bf9f7'
 assert version('landlab')=='2.9.2'
-acquire('USGS_1_n37w080.tif','https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/current/n37w080/USGS_1_n37w080.tif',128*1024*1024)
+acquire('USGS_1_n36w080.tif','https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/current/n36w080/USGS_1_n36w080.tif',128*1024*1024)
+with rasterio.open(out/'USGS_1_n37w080.tif') as a,rasterio.open(out/'USGS_1_n36w080.tif') as b:
+    assert a.crs==b.crs and a.res==b.res and a.nodata==b.nodata
+    mosaic,aff=merge([a,b],nodata=a.nodata)
+    src_crs=a.crs;src_nodata=a.nodata
+    info={'crs':str(a.crs),'resolution':a.res,'shape':mosaic.shape,'nodata':a.nodata,'tiles':[a.name,b.name],'tags':[a.tags(),b.tags()]}
 def graph_accumulate(receiver,weight):
     n=len(receiver);assert receiver.shape==(n,) and np.all((receiver>=0)&(receiver<n))
     donors=np.zeros(n,np.int32);ix=np.arange(n);active=receiver!=ix
@@ -56,10 +64,7 @@ for dx in [200,100]:
     e=math.ceil((max(e,gx)+3000)/dx)*dx;n=math.ceil((max(n,gy)+3000)/dx)*dx
     nx=round((e-w)/dx);ny=round((n-s)/dx);assert nx*ny<200000
     z=np.full((ny,nx),np.nan,dtype=np.float64)
-    with rasterio.open(out/'USGS_1_n37w080.tif') as src:
-        assert src.crs is not None
-        info={'crs':str(src.crs),'resolution':src.res,'shape':src.shape,'nodata':src.nodata,'tags':src.tags()}
-        reproject(source=rasterio.band(src,1),destination=z,src_transform=src.transform,src_crs=src.crs,src_nodata=src.nodata,dst_transform=from_origin(w,n,dx,dx),dst_crs='EPSG:32617',dst_nodata=np.nan,resampling=Resampling.average)
+    reproject(source=mosaic[0],destination=z,src_transform=aff,src_crs=src_crs,src_nodata=src_nodata,dst_transform=from_origin(w,n,dx,dx),dst_crs='EPSG:32617',dst_nodata=np.nan,resampling=Resampling.average)
     assert np.isfinite(z).all(),'DEM coverage missing'
     mg=RasterModelGrid((ny,nx),xy_spacing=dx,xy_of_lower_left=(w+dx/2,s+dx/2))
     elev=z[::-1].ravel().copy();mg.add_field('topographic__elevation',elev,at='node')

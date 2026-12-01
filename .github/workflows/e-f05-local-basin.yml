@@ -35,6 +35,14 @@ jobs:
           unzip -q observation.zip -d pinned-observation
       - run: python -m pip install numpy==1.26.4 landlab==2.9.2 rasterio==1.4.3 shapely==2.0.7 pyproj==3.7.1 matplotlib==3.10.1
       - run: python -m pip freeze
+      - name: Reuse verified first DEM tile
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15460392819/zip -o dem.zip
+          echo "297cc371120dce6b9cdbf9891c5d14a46d7ada8851e7d455d496d86474ddb5d7  dem.zip" | sha256sum -c -
+          unzip -q dem.zip -d e-f05-local-terrain
       - run: python experiments/unified/e-f05-local-terrain.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -71,10 +79,10 @@ jobs:
           unzip -q observation.zip -d pinned-observation
       - run: python -m pip install numpy==1.26.4 xarray==2025.1.2 netCDF4==1.7.2 shapely==2.0.7
       - run: python -m pip freeze
-      - run: python experiments/unified/e-f05-local-climate.py
+      - run: python experiments/unified/e-f05-local-climate-point.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: e-f05-local-climate
-          path: e-f05-local-climate/
+          name: e-f05-local-climate-point
+          path: e-f05-local-climate-point/
           if-no-files-found: ignore
