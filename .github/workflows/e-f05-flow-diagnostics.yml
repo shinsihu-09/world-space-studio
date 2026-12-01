@@ -1,0 +1,44 @@
+name: E F05 frozen flow diagnostics and managed boundary (isolated)
+on:
+  push:
+    branches: [phase5-f05-flow-diagnostics]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  forensic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: E ownership and immutable evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 47a8b1cd8c5778e437cbb1ce21766d0a3f255bf7
+          python - <<'PY'
+          import subprocess
+          p=set(subprocess.check_output(['git','diff','--name-only','47a8b1cd8c5778e437cbb1ce21766d0a3f255bf7','HEAD'],text=True).splitlines())
+          assert p=={'.github/workflows/e-f05-flow-diagnostics.yml','experiments/unified/e-f05-flow-diagnostics.py'},p
+          PY
+          for spec in '15469151625 pinned-run 036582a5749552a12b04430dd0278041f1a1f30700f298d784e414dd096d6ff3' '15452097714 pinned-observation e59526ef626032dda36321ee010877d1d9969d8bafb9fd35ff31436974218916' '15454037060 pinned-basin 3a1a07f7af521737d85598c87d068a48d811cd77abc36073adc383b074cb8fe7'; do
+            read -r id folder sha <<< "$spec"
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/$id/zip -o "$folder.zip"
+            echo "$sha  $folder.zip" | sha256sum -c -
+            unzip -q "$folder.zip" -d "$folder"
+          done
+      - run: python -m pip install numpy==1.26.4 shapely==2.0.7 pyproj==3.7.1 matplotlib==3.10.1
+      - run: python -m pip freeze
+      - run: python experiments/unified/e-f05-flow-diagnostics.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f05-flow-diagnostics
+          path: e-f05-flow-diagnostics/
+          if-no-files-found: ignore
