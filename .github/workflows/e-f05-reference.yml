@@ -1,0 +1,66 @@
+name: E F05 observation reference evaluation (isolated no deploy)
+on:
+  push:
+    branches: [phase5-f05-reference]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  point-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: E ownership check
+        run: |
+          git fetch --no-tags --depth=1 origin 4d139bb0115e63e6e4d6174a7b09aa8dee0a4a4d
+          python - <<'PY'
+          import subprocess
+          paths=subprocess.check_output(['git','diff','--name-only','4d139bb0115e63e6e4d6174a7b09aa8dee0a4a4d','HEAD'],text=True).splitlines()
+          assert set(paths)<=set([".github/workflows/e-f05-catchment.yml",".github/workflows/e-f05-combined.yml",".github/workflows/e-f05-groundwater.yml",".github/workflows/f05-basin.yml","experiments/unified/e-f05-catchment-browser.py","experiments/unified/e-f05-catchment-profile.mjs","experiments/unified/e-f05-catchment-test.mjs","experiments/unified/e-f05-catchment.js","experiments/unified/e-f05-combined-test.mjs","experiments/unified/e-f05-observations.py","experiments/unified/f05-basin-browser.py","experiments/unified/f05-basin-test.mjs","experiments/unified/f05-groundwater-browser.py","experiments/unified/f05-groundwater-profile.mjs","experiments/unified/f05-groundwater-test.mjs","experiments/unified/f05-groundwater.js","experiments/unified/f05-profile.mjs","experiments/unified/f05-soil-browser.py","experiments/unified/f05-soil-profile.mjs","experiments/unified/f05-soil-test.mjs","experiments/unified/f05-soil.js","experiments/unified/f05-watershed.js","experiments/unified/e-f05-reference-soil.py","experiments/unified/e-f05-reference-basin.py",".github/workflows/e-f05-reference.yml"]),paths
+          print('E_OWNERSHIP_PASS',paths)
+          PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Reproduce pinned observed-depth comparison
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p e-f05-point-evidence
+          curl --fail --silent --show-error --location -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15452097714/zip" -o source.zip
+          python experiments/unified/e-f05-reference-soil.py source.zip e-f05-point-evidence/point-reference.json
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: e-f05-point-reference
+          path: e-f05-point-evidence/
+  basin-boundary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: E ownership check
+        run: |
+          git fetch --no-tags --depth=1 origin 4d139bb0115e63e6e4d6174a7b09aa8dee0a4a4d
+          python - <<'PY'
+          import subprocess
+          paths=subprocess.check_output(['git','diff','--name-only','4d139bb0115e63e6e4d6174a7b09aa8dee0a4a4d','HEAD'],text=True).splitlines()
+          assert set(paths)<=set([".github/workflows/e-f05-catchment.yml",".github/workflows/e-f05-combined.yml",".github/workflows/e-f05-groundwater.yml",".github/workflows/f05-basin.yml","experiments/unified/e-f05-catchment-browser.py","experiments/unified/e-f05-catchment-profile.mjs","experiments/unified/e-f05-catchment-test.mjs","experiments/unified/e-f05-catchment.js","experiments/unified/e-f05-combined-test.mjs","experiments/unified/e-f05-observations.py","experiments/unified/f05-basin-browser.py","experiments/unified/f05-basin-test.mjs","experiments/unified/f05-groundwater-browser.py","experiments/unified/f05-groundwater-profile.mjs","experiments/unified/f05-groundwater-test.mjs","experiments/unified/f05-groundwater.js","experiments/unified/f05-profile.mjs","experiments/unified/f05-soil-browser.py","experiments/unified/f05-soil-profile.mjs","experiments/unified/f05-soil-test.mjs","experiments/unified/f05-soil.js","experiments/unified/f05-watershed.js","experiments/unified/e-f05-reference-soil.py","experiments/unified/e-f05-reference-basin.py",".github/workflows/e-f05-reference.yml"]),paths
+          print('E_OWNERSHIP_PASS',paths)
+          PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python experiments/unified/e-f05-reference-basin.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f05-basin-boundary
+          path: e-f05-basin-boundary/
+          if-no-files-found: ignore
