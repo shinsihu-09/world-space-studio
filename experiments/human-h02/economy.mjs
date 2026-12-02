@@ -1,3 +1,4 @@
+import {procureFeed} from '../human-h09/supply.mjs';
 import {activityPaid,activityUsed,activityBoundary,activityDiscard,harvestPlan} from '../human-h09/activity.mjs';
 import {quoteMarkets,recordOrder,recordWork,jobOffer,marketClosed} from '../human-h09/contracts.mjs';
 import {createLife,advanceLife,validate as validateLife,metrics as lifeMetrics} from '../human-h01/life.mjs';
@@ -48,7 +49,7 @@ function production(e,adapter=null){
   if(energy(e,1000)){if(h){const w=q*cfg.irrigationM3PerKgC;e.life.sites[0].waterM3-=w;e.life.consumed.waterM3+=w;h.irrigationM3+=w;h.growthKgC+=q;h.growthCycles+=q>0?1:0;}e.soil-=q;e.crop+=q;const harvest=e.crop;e.crop=0;const seed=harvest*.2,feed=harvest*.1,grain=harvest-seed-feed;e.seed+=seed;e.feed+=feed;e.grainWarehouse+=grain;e.counts.harvests++;e.counts.harvestKgC+=harvest;e.counts.reseedKgC+=seed;
    const wear=Math.min(e.toolKg,.01);e.toolKg-=wear;e.scrapKg+=wear;e.labor[0]=Math.max(0,labor-used);activityUsed(e,'A','harvest',used,{growthKgC:q,harvestKgC:harvest,grainKgC:grain,feedProducedKgC:feed,waterM3:h?q*cfg.irrigationM3PerKgC:0,wearKg:wear,energyJ:1000,growthLaborAvailable:labor});}
  }
- if((!adapter||adapter.active(e,'B'))&&e.feed>0&&e.labor[1]>0&&energy(e,200)){const q=Math.min(e.feed,e.h08?.config.feedCapKgC??.02);e.feed-=q;e.animal+=q*.5;e.soil+=q*.5;const sale=Math.min(e.animal,e.h08?.config.animalSaleCapKgC??.015);e.animal-=sale;e.animalWarehouse+=sale;e.counts.animalKgC+=sale;e.labor[1]--;activityUsed(e,'B','livestock',1,{feedKgC:q,animalKgC:sale,energyJ:200});}
+ if((!adapter||adapter.active(e,'B'))&&e.feed>0&&e.labor[1]>0){const q=Math.min(e.feed,e.h08?.config.feedCapKgC??.02);if((!e.h09?.supply||procureFeed(e,q,adapter))&&energy(e,200)){e.feed-=q;e.animal+=q*.5;e.soil+=q*.5;const sale=Math.min(e.animal,e.h08?.config.animalSaleCapKgC??.015);e.animal-=sale;e.animalWarehouse+=sale;e.counts.animalKgC+=sale;e.labor[1]--;activityUsed(e,'B','livestock',1,{feedKgC:q,animalKgC:sale,energyJ:200});}}
  if((!adapter||adapter.active(e,'A'))&&e.toolKg<.99&&e.rawKg>=.02&&e.labor[0]>0&&e.energyJ>=100&&(!adapter||adapter.invest(e,20))&&energy(e,100)){e.rawKg-=.02;e.toolKg+=.02;e.counts.toolMadeKg+=.02;e.labor[0]--;activityUsed(e,'A','tool',1,{rawKg:.02,toolKg:.02,energyJ:100});}
  // First supply A locally; remaining grain is transported to B. B produces animal goods.
  for(const [kind,local,remote] of [['grain',0,1],['animal',1,0]]){

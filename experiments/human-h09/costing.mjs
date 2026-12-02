@@ -1,9 +1,10 @@
+import {intermediateCost} from './supply.mjs';
 // Isolated managerial cost scenario: no mutation of physical quantities or cash.
 const kinds=['grain','animal'],owner={grain:'A',animal:'B'},SCALE=1000,EPS=1e-8,LOT=.0002;
 const check=(v,c)=>{if(!v)throw Error('H09_COST_'+c);},int=x=>Number.isSafeInteger(x)&&x>=0;
 const quantity=(e,k)=>e[k+'Warehouse']+e.markets.reduce((s,m)=>s+m.stock[k],0);
 const sold=(e,k)=>Object.values(e.h09.regions).reduce((s,r)=>s+r[k+'Lots'],0);
-const costs=(e,k)=>{const f=e.finance.firms[owner[k]];return (f.wages+f.depreciation)*SCALE;};
+const costs=(e,k)=>{const f=e.finance.firms[owner[k]];return (f.wages+f.depreciation+intermediateCost(e,f.id))*SCALE;};
 const row=()=>({inventory:0,allocated:0,salesCost:0,distributionCost:0,periodExpense:0});
 export function initCosting(e){check(e.life.revision===0&&kinds.every(k=>quantity(e,k)===0&&costs(e,k)===0),'OPENING_UNKNOWN');e.h09.costing={method:'output-minute-weighted',rows:Object.fromEntries(kinds.map(k=>[k,row()]))};}
 export function releaseCost(value,stock,removed){check(int(value)&&Number.isFinite(stock)&&stock>=0&&Number.isFinite(removed)&&removed>=0&&removed<=stock+EPS,'OUTFLOW');if(removed===0)return 0;if(stock-removed<=EPS)return value;return Math.min(value,Math.round(value*removed/stock));}
@@ -12,4 +13,4 @@ export function updateCosting(e,previous){const c=e.h09.costing;if(!c)return;let
  const available=Math.max(0,start-sales)+produced,delta=available-end;check(delta>=-EPS,'PHYSICAL');const distributed=Math.max(0,delta);cooperativeKg+=distributed;const gift=releaseCost(r.inventory,available,distributed);r.inventory-=gift;r.distributionCost+=gift;
  }const coop=((e.h08.cooperative?.lots??0)-(previous.h08.cooperative?.lots??0))*LOT;check(Math.abs(cooperativeKg-coop)<=EPS,'COOPERATIVE');}
 export function validateCosting(e){const c=e.h09.costing;if(c===undefined)return e;check(c?.method==='output-minute-weighted'&&c.rows&&Object.keys(c.rows).length===2&&e.h09.attachedMinute===0,'MODE');for(const k of kinds){const r=c.rows[k];check(r&&Object.keys(r).length===5&&Object.keys(row()).every(x=>int(r[x]))&&r.allocated===r.inventory+r.salesCost+r.distributionCost&&costs(e,k)===r.allocated+r.periodExpense&&(quantity(e,k)>EPS||r.inventory===0),'LEDGER');}return e;}
-export function costingMetrics(e){const c=e.h09.costing;if(!c)return null;return kinds.map(k=>{const r=c.rows[k],f=e.finance.firms[owner[k]],stock=quantity(e,k),inventory=r.inventory/SCALE;return {id:owner[k],commodity:k,stockKgC:stock,inventoryValue:inventory,unitCost:stock>EPS?inventory/stock:null,allocatedCost:r.allocated/SCALE,costOfSales:r.salesCost/SCALE,distributionCost:r.distributionCost/SCALE,periodExpense:r.periodExpense/SCALE,adjustedProfit:f.revenue-f.wages-f.depreciation-f.interest+inventory,residualMilli:costs(e,k)-r.inventory-r.salesCost-r.distributionCost-r.periodExpense};});}
+export function costingMetrics(e){const c=e.h09.costing;if(!c)return null;return kinds.map(k=>{const r=c.rows[k],f=e.finance.firms[owner[k]],stock=quantity(e,k),inventory=r.inventory/SCALE;return {id:owner[k],commodity:k,stockKgC:stock,inventoryValue:inventory,unitCost:stock>EPS?inventory/stock:null,allocatedCost:r.allocated/SCALE,costOfSales:r.salesCost/SCALE,distributionCost:r.distributionCost/SCALE,periodExpense:r.periodExpense/SCALE,adjustedProfit:f.revenue-f.wages-f.depreciation-f.interest-intermediateCost(e,f.id)+inventory,residualMilli:costs(e,k)-r.inventory-r.salesCost-r.distributionCost-r.periodExpense};});}

@@ -126,7 +126,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [trace, contract]
+        mode: [trace, contract, supply]
     steps:
       - uses: actions/checkout@v4
         with:
