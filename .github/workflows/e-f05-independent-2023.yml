@@ -1,0 +1,66 @@
+name: E F05 frozen independent 2023 soil evaluation
+on:
+  push:
+    branches: [phase5-f05-independent-2023]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: E ownership
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 480ee3283aeaae76f351ceabd864a4ccd2d32830
+          python - <<'PY'
+          import subprocess
+          p=set(subprocess.check_output(['git','diff','--name-only','480ee3283aeaae76f351ceabd864a4ccd2d32830','HEAD'],text=True).splitlines())
+          assert p==set(["experiments/unified/e-f05-independent-2023-data.py","experiments/unified/e-f05-independent-2023.mjs","experiments/unified/e-f05-site-soil-source.py",".github/workflows/e-f05-independent-2023.yml"]),p
+          PY
+      - run: node experiments/unified/e-f05-capillary-test.mjs
+      - name: pinned profile and documentation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15452097714/zip -o obs.zip
+          echo "e59526ef626032dda36321ee010877d1d9969d8bafb9fd35ff31436974218916  obs.zip" | sha256sum -c -
+          unzip -q obs.zip -d pinned-observation
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15496646645/zip -o prior.zip
+          echo "5652ed9374459c06f4227e3919af1b64a89862b5fb2cd993c90178ae623d4330  prior.zip" | sha256sum -c -
+          unzip -q prior.zip 'e-f05-retention-data/profile.json' 'e-f05-retention-data/sources.json' 'e-f05-retention-data/ssurgo.json' 'e-f05-retention-data/query.sql'
+      - run: python experiments/unified/e-f05-independent-2023-data.py
+      - run: node experiments/unified/e-f05-independent-2023.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f05-independent-2023
+          path: |
+            e-f05-retention-data/
+            e-f05-independent-2023/
+          if-no-files-found: ignore
+  point-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python experiments/unified/e-f05-site-soil-source.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f05-site-soil-source
+          path: e-f05-site-soil-source/
+          if-no-files-found: ignore
