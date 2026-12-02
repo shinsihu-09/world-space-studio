@@ -7,6 +7,7 @@ with sync_playwright() as p:
         expect(page.locator('#status')).to_contain_text('준비 완료')
         page.locator('#n').select_option('10')
         page.locator('#scenario').select_option('bridge')
+        page.locator('#policy').select_option('crossReserve')
         page.locator('#reset').click()
         for _ in range(2):
             page.locator('#step').click()
@@ -19,6 +20,9 @@ with sync_playwright() as p:
         page.locator('#restore').click()
         expect(page.locator('#status')).to_contain_text('복원 완료')
         expect(page.locator('#scenario')).to_have_value('bridge')
+        expect(page.locator('#policy')).to_have_value('crossReserve')
+        expect(page.locator('#trips')).to_contain_text('통근 배분 거절')
+        expect(page.locator('#city')).to_contain_text('사료 거래 승인')
         expect(page.locator('#city')).to_contain_text('120')
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         assert page.evaluate("Object.keys(localStorage).every(k=>k==='ws:parallel-h:h10-v1')")
