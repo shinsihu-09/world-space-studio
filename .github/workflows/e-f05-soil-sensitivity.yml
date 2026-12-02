@@ -1,0 +1,46 @@
+name: E F05 mapped soil and groundwater storage sensitivity
+on:
+  push:
+    branches: [phase5-f05-soil-sensitivity]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: E ownership
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 3ed4e83d3040bc60b1ed4f5777c948681c44725d
+          python - <<'PY'
+          import subprocess
+          p=set(subprocess.check_output(['git','diff','--name-only','3ed4e83d3040bc60b1ed4f5777c948681c44725d','HEAD'],text=True).splitlines())
+          assert p==set(["experiments/unified/e-f05-soil-sensitivity.mjs",".github/workflows/e-f05-soil-sensitivity.yml"]),p
+          PY
+      - run: node experiments/unified/e-f05-capillary-test.mjs
+      - name: pinned diagnostic and mapped soil audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15499357361/zip -o prior.zip
+          echo "2bc333eefd4ffb14003cd4d20a5e093881fb09bb83d2077463133464e605efbf  prior.zip" | sha256sum -c -
+          unzip -q prior.zip 'e-f05-capillary-diagnostic/report.json' 'e-f05-capillary-diagnostic/hourly.csv'
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15563242787/zip -o soil.zip
+          echo "a819ccff80adc3973a786330a9fd9808de5bef988720c81964c8554f182913af  soil.zip" | sha256sum -c -
+          unzip -q soil.zip soil-audit.json -d soil-input
+      - run: node experiments/unified/e-f05-soil-sensitivity.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f05-soil-sensitivity
+          path: e-f05-soil-sensitivity-evidence/
+          if-no-files-found: ignore
