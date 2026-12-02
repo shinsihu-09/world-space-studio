@@ -1,0 +1,43 @@
+name: E F05 original soil core workbook extraction
+on:
+  push:
+    branches: [phase5-f05-site-soil-extract]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  extract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: E ownership
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 84fa48b5d65bc2d71dab8c9fdb7f807b0d2431d6
+          python - <<'PY'
+          import subprocess
+          p=set(subprocess.check_output(['git','diff','--name-only','84fa48b5d65bc2d71dab8c9fdb7f807b0d2431d6','HEAD'],text=True).splitlines())
+          assert p==set(["experiments/unified/e-f05-site-soil-extract.py",".github/workflows/e-f05-site-soil-extract.yml"]),p
+          PY
+      - name: pinned raw workbook
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15569309418/zip -o source.zip
+          echo "7f1e265fce8fe70964a88d442db395399a484b7e8b06385a418483d6158edcc6  source.zip" | sha256sum -c -
+          unzip -q source.zip source-0.xls -d soil-input
+          python -m pip install --disable-pip-version-check --no-deps xlrd==2.0.2
+      - run: python experiments/unified/e-f05-site-soil-extract.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f05-site-soil-extract
+          path: e-f05-site-soil-extract/
+          if-no-files-found: ignore
