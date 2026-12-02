@@ -1,0 +1,49 @@
+name: E F05 frozen site-core hybrid independent 2024 test
+on:
+  push:
+    branches: [phase5-f05-independent-2024]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: E ownership
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin e9d099d14bffafff82faa0e26a438d7d4ed4431f
+          python - <<'PY'
+          import subprocess
+          p=set(subprocess.check_output(['git','diff','--name-only','e9d099d14bffafff82faa0e26a438d7d4ed4431f','HEAD'],text=True).splitlines())
+          assert p==set(["experiments/unified/e-f05-independent-2024-data.py","experiments/unified/e-f05-independent-2024.mjs",".github/workflows/e-f05-independent-2024.yml"]),p
+          PY
+      - run: node experiments/unified/e-f05-capillary-test.mjs
+      - name: pinned profile and documentation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15452097714/zip -o obs.zip
+          echo "e59526ef626032dda36321ee010877d1d9969d8bafb9fd35ff31436974218916  obs.zip" | sha256sum -c -
+          unzip -q obs.zip -d pinned-observation
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15496646645/zip -o prior.zip
+          echo "5652ed9374459c06f4227e3919af1b64a89862b5fb2cd993c90178ae623d4330  prior.zip" | sha256sum -c -
+          unzip -q prior.zip 'e-f05-retention-data/profile.json' 'e-f05-retention-data/sources.json'
+      - run: python experiments/unified/e-f05-independent-2024-data.py
+      - run: node experiments/unified/e-f05-independent-2024.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f05-independent-2024
+          path: |
+            e-f05-retention-data/
+            e-f05-independent-2024/
+          if-no-files-found: ignore
