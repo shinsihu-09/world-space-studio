@@ -1,0 +1,51 @@
+name: E F06 directed ocean transport (isolated)
+on:
+  push:
+    branches: [phase5-f06-advection]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  transport:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: E ownership
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin a18dccf506f4da4ef51543793b5b1e7c28dc2c53
+          python - <<'PY'
+          import subprocess
+          p=set(subprocess.check_output(['git','diff','--name-only','a18dccf506f4da4ef51543793b5b1e7c28dc2c53','HEAD'],text=True).splitlines())
+          assert p==set(["experiments/unified/e-f06-advection.js","experiments/unified/e-f06-advection-test.mjs",".github/workflows/e-f06-advection.yml"]),p
+          PY
+      - name: pinned verified coast build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15454489856/zip -o coast.zip
+          echo "4dfabc7cfcbb7bb72e3c1110d20e00aa628149dca2d53182ee25bfdd7e4a7e75  coast.zip" | sha256sum -c -
+          unzip -q coast.zip -d baseline
+          cp -r baseline/public-build public-build
+          python - <<'PY'
+          import pathlib,json,hashlib
+          p=pathlib.Path('public-build')
+          m=json.loads(pathlib.Path('baseline/standalone/assets-manifest.json').read_text())
+          assert len(m)==136
+          for n,d in m.items(): assert hashlib.sha256((p/n).read_bytes()).hexdigest()==d,n
+          PY
+          cp experiments/unified/e-f06-advection.js public-build/engine/
+      - run: node experiments/unified/e-f06-advection-test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f06-advection
+          path: e-f06-advection-evidence/
+          if-no-files-found: ignore
