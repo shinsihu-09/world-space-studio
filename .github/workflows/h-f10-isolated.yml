@@ -19,7 +19,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node --test experiments/human-h09/test.mjs experiments/human-h08/test.mjs experiments/human-h07/test.mjs experiments/human-h06/test.mjs experiments/human-h05/test.mjs experiments/human-h04/test.mjs experiments/human-h03/test.mjs experiments/human-h02/test.mjs experiments/human-h01/test.mjs experiments/human-f10/test.mjs tests/u05-unified.test.mjs | tee h07-test.log
+          node --test experiments/human-h10/test.mjs experiments/human-h09/test.mjs experiments/human-h08/test.mjs experiments/human-h07/test.mjs experiments/human-h06/test.mjs experiments/human-h05/test.mjs experiments/human-h04/test.mjs experiments/human-h03/test.mjs experiments/human-h02/test.mjs experiments/human-h01/test.mjs experiments/human-f10/test.mjs tests/u05-unified.test.mjs | tee h07-test.log
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -33,6 +33,7 @@ jobs:
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:8003/experiments/human-h07/ >/dev/null && break; sleep 1; done
+          python experiments/human-h10/browser.py
           python experiments/human-h09/browser.py
           python experiments/human-h08/browser.py
           python experiments/human-h07/browser.py
@@ -48,6 +49,7 @@ jobs:
         with:
           name: h09-isolated-evidence
           path: |
+            h10-*.png
             h09-*.png
             h08-*.png
             h07-*.png
@@ -63,6 +65,7 @@ jobs:
             h02-*.png
             h01-*.png
             h-f10-*.png
+            experiments/human-h10/
             experiments/human-h09/
             experiments/human-h08/
             experiments/human-h07/
