@@ -35,7 +35,7 @@ for(const {name,p} of profiles)for(const initialGround of [0,50])for(const allow
  record(0);
  for(let h=0;h<72;h++){for(let k=0;k<60;k++){const r=h===48?20/60:0,d=.1/60;s=groundStep(s,p,{rainMm:r,demandMm:d,cover:.65,dtHours:1/60},{depthMm:500,allowReturn});add(a,s,r,d);maxResidual=Math.max(maxResidual,Math.abs(s.residual));if(firstUp===null&&s.vertical.at(-1)<0)firstUp=h+k/60;}if(h===47)upBeforeRain=a.groundUp;record(h+1);}
  assert.ok(close(a.rain,20)&&close(a.demand,7.2));if(!allowReturn)assert.equal(a.groundUp,0);if(initialGround===0)assert.equal(upBeforeRain,0);if(initialGround===50&&allowReturn)assert.ok(upBeforeRain>0&&firstUp!==null);
- synthetic.push({name,initialGround,allowReturn,initialStock:initial,finalStock:stock(s),finalGround:s.ground,finalVwc:s.layers.map((v,i)=>v/p[i].thicknessMm),steps:4320,firstUp,upBeforeRain,acc,maxResidual,maxCumulative});
+ synthetic.push({name,initialGround,allowReturn,initialStock:initial,finalStock:stock(s),finalGround:s.ground,finalVwc:s.layers.map((v,i)=>v/p[i].thicknessMm),steps:4320,firstUp,upBeforeRain,acc:a,maxResidual,maxCumulative});
 }
 const report={scope:'mapped component sensitivity on exposed 2022 only; separate synthetic groundwater test not observed; no fitting, no soil selection, no 2023 access',source:audit.source,coveragePercent:98,unrepresentedPercent:2,profiles,screen:screen.map(({rows,...s})=>s),commonHours:sample.length,observation,synthetic};
 await writeFile(OUT+'/report.json',JSON.stringify(report,null,2));await writeFile(OUT+'/synthetic-hourly.csv',trace.join('\n')+'\n');
