@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>세계 제작실 · 육상 생태계 관측</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;color:#edf5ef;background:#121c18}
+*{box-sizing:border-box}body{margin:0}main{max-width:1280px;margin:auto;padding:clamp(14px,3vw,36px)}
+h1{font-size:clamp(26px,5vw,42px);margin:4px 0 8px}h2{font-size:19px;margin:0 0 12px}p{line-height:1.6;margin:8px 0}.muted{color:#b1c5b9}.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,340px);gap:16px;margin-top:16px}.panel{min-width:0;border:1px solid #344b3f;border-radius:12px;background:#1a2921;padding:16px}.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:16px}label{display:grid;gap:5px}button,select{font:inherit;color:inherit;background:#253a2d;border:1px solid #597260;border-radius:8px;min-height:44px;padding:7px 12px}button:disabled{opacity:.5}button:not(:disabled){cursor:pointer}button:focus-visible,select:focus-visible{outline:2px solid #dcf087;outline-offset:3px}#run{background:#c6e7a0;color:#152712;font-weight:700}#status{font-weight:700}.warning{color:#ffd69a}.error{color:#ffb8ac}.legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.legend span{border-inline-start:4px solid var(--color);padding-inline-start:5px}canvas{display:block;width:100%;height:230px;margin-top:12px}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:7px 0;border-bottom:1px solid #344b3f}td{text-align:right}details{margin-top:14px}summary{cursor:pointer}.stack{display:grid;gap:16px;align-content:start}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}@media(max-width:440px){button,select{padding-inline:8px}.panel{padding:12px}canvas{height:190px}}
+</style>
+</head>
+<body><main>
+<header>
+<p class="muted">세계 제작실 / 자연환경</p>
+<h1>육상 생태계 관측</h1>
+<p class="muted">두 육상 구획 · 합성 기상 입력 <span id="source"></span> · 1회 계산 = 1일</p>
+</header>
+<section class="panel controls" aria-label="실행 제어">
+<label>시나리오<select id="scenario"><option value="control">기준</option><option value="drought">가뭄</option><option value="lowInitialPlants">초기 식생 감소</option></select></label>
+<label>관측 구획<select id="patch"><option value="">전체</option></select></label>
+<button id="run" type="button" disabled>실행</button><button id="step" type="button" disabled>하루 계산</button>
+<button id="reset" type="button" disabled>초기화</button><button id="save" type="button" disabled>저장</button>
+<button id="load" type="button" disabled>불러오기</button><input id="file" type="file" accept=".json,application/json" hidden>
+</section>
+<p id="status" role="status">준비 중</p>
+<p id="error" class="error" role="alert"></p>
+<div class="grid">
+<div class="stack">
+<section class="panel"><h2>생물량 추세</h2><p class="muted">단위 kgC · 로그 눈금 · 생물량 0은 표와 경고에 표시</p>
+<div class="legend" id="legend" aria-hidden="true"></div><canvas id="trend" role="img" aria-label="생물량의 시간 변화"></canvas>
+<p id="warning" class="warning" aria-live="polite"></p></section>
+<section class="panel"><h2>현재 재고</h2><table aria-label="현재 재고"><tbody id="stocks"></tbody></table></section>
+</div>
+<div class="stack">
+<section class="panel"><h2>하루 물질 흐름</h2><table aria-label="하루 물질 흐름"><tbody id="flows"></tbody></table></section>
+<section class="panel"><h2>수지 잔차</h2><p class="muted">선택 구획의 하루 / 누적 잔차</p><table aria-label="수지 잔차"><tbody id="balance"></tbody></table></section>
+</div>
+</div>
+<p class="muted">생물량은 연속 값입니다. 한 개체 환산량 미만은 개체군 유지에 대한 경고이며, 생물량 0과 구분합니다.</p>
+</main><script type="module" src="./monitor.mjs"></script></body></html>
