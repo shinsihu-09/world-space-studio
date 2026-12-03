@@ -12,7 +12,10 @@ export function createWorld(scenario='normal'){
 }
 const near=(a,b)=>Math.abs(a-b)<=1e-8+1e-10*Math.max(1,Math.abs(a),Math.abs(b));
 export const comparisonModels = Object.freeze(['baseline', 'encounter', 'oxygen', 'combined']);
+export const producerModels = Object.freeze(['grazing', 'dispersal', 'producer-recovery']);
 const searchAreaM2PerPredatorDay = 5;
+const searchAreaM2PerHerbivoreDay = 5;
+const producerDispersalFractionPerDay = .01;
 const saturationKgPerM3 = 0.008;
 
 function encounterKillFraction(patch, preyKgC, temperatureFactor) {
@@ -25,9 +28,12 @@ function encounterKillFraction(patch, preyKgC, temperatureFactor) {
 }
 
 export function stepWorld(old,forcing,model='baseline',diagnostics){
- check(comparisonModels.includes(model),'MODEL');
- const encounterLimited = model === 'encounter' || model === 'combined';
- const splitOxygenExchange = model === 'oxygen' || model === 'combined';
+ const producerExperiment = producerModels.includes(model);
+ check(comparisonModels.includes(model) || producerExperiment,'MODEL');
+ const encounterLimited = model === 'encounter' || model === 'combined' || producerExperiment;
+ const splitOxygenExchange = model === 'oxygen' || model === 'combined' || producerExperiment;
+ const limitGrazing = model === 'grazing' || model === 'producer-recovery';
+ const disperseProducers = model === 'dispersal' || model === 'producer-recovery';
  const observations = [];
  check(old&&Array.isArray(old.patches)&&old.patches.length===6&&old.humanCount===0&&Number.isInteger(old.day)&&old.day>=0&&old.day<365,'STATE');
  check(Array.isArray(forcing)&&forcing.length===6,'FORCING');
@@ -57,7 +63,14 @@ export function stepWorld(old,forcing,model='baseline',diagnostics){
   for(const k of Object.keys(CNP))p.inorganic[k]-=g*CNP[k];p.producer+=g;l.production+=g;l.lightInMJ+=g*MJ;if(aquatic){p.oxygen+=g*O2;l.aquaticProduction+=g;}
   const oxygenAfterProduction = p.oxygen;
   const senescence=p.producer*.01;p.producer-=senescence;p.detritus+=senescence;
-  const eat=Math.min(p.producer,p.herb.n*TYPES.herb.body*TYPES.herb.feed*f.tempFactor);p.producer-=eat;p.herb.reserve+=eat*TYPES.herb.assim;p.detritus+=eat*(1-TYPES.herb.assim);l.graze+=eat;
+  const potentialIntake = TYPES.herb.body * TYPES.herb.feed;
+  let eat = Math.min(p.producer, p.herb.n * TYPES.herb.body * TYPES.herb.feed * f.tempFactor);
+  if (limitGrazing && p.producer > 0) {
+   const encounter = searchAreaM2PerHerbivoreDay * p.producer / p.areaM2;
+   const intake = encounter / (1 + encounter / potentialIntake);
+   eat = -p.producer * Math.expm1(-p.herb.n * intake * f.tempFactor / p.producer);
+  }
+  p.producer-=eat;p.herb.reserve+=eat*TYPES.herb.assim;p.detritus+=eat*(1-TYPES.herb.assim);l.graze+=eat;
   // Predation removes a proportional share of prey count AND reserve.
   const prey=p.herb.n*TYPES.herb.body+p.herb.reserve;
   let killed = 0;
@@ -119,6 +132,21 @@ export function stepWorld(old,forcing,model='baseline',diagnostics){
    observations.push(observation);
   }
   check([p.producer,p.detritus,p.microbe,...keys.flatMap(k=>[p[k].n,p[k].reserve])].every(nn),'NEGATIVE');
+ }
+ // Dispersing biomass stays within the shared organic C:N:P pool.
+ if (disperseProducers) {
+  for (let i = 0; i < s.patches.length; i += 2) {
+   const first = s.patches[i];
+   const second = s.patches[i + 1];
+   check(first.habitat === second.habitat && first.areaM2 === second.areaM2, 'PRODUCER_PAIR');
+   const transfer = (first.producer - second.producer) * producerDispersalFractionPerDay;
+   first.producer -= transfer;
+   second.producer += transfer;
+   if (diagnostics) {
+    Object.assign(observations[i].producer, { dispersalNetKgC: -transfer, endKgC: first.producer });
+    Object.assign(observations[i + 1].producer, { dispersalNetKgC: transfer, endKgC: second.producer });
+   }
+  }
  }
  // Same-habitat movement: snapshot proportional reserve and count, no births on migration.
  for(let i=0;i<6;i+=2)for(const k of keys){
