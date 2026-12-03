@@ -1,0 +1,72 @@
+// E-F08 isolated illustrative daily cohort food web, not species-calibrated.
+const CNP={C:1,N:.05,P:.005},MJ=40,O2=32/12;
+const TYPES={herb:{body:.1,feed:.35,assim:.6,maint:.045,birth:.12,death:.004},pred:{body:.3,feed:.22,assim:.75,maint:.035,birth:.06,death:.003}};
+const keys=['herb','pred'],check=(x,s)=>{if(!x)throw Error('E_F08_'+s)},nn=x=>Number.isFinite(x)&&x>=0;
+const sum=a=>a.reduce((s,x)=>s+x,0),organic=p=>p.producer+p.detritus+p.microbe+sum(keys.map(k=>p[k].n*TYPES[k].body+p[k].reserve));
+const ledger=()=>({production:0,respiration:0,graze:0,predation:0,decomposition:0,gasO2:0,aquaticProduction:0,aquaticRespiration:0,lightInMJ:0,heatOutMJ:0,birth:{herb:0,pred:0},death:{herb:0,pred:0},predated:0,moved:{herb:0,pred:0}});
+export function totals(s){const org=sum(s.patches.map(organic));return {C:org+sum(s.patches.map(p=>p.inorganic.C)),N:org*CNP.N+sum(s.patches.map(p=>p.inorganic.N)),P:org*CNP.P+sum(s.patches.map(p=>p.inorganic.P)),energyMJ:org*MJ,O2:sum(s.patches.map(p=>p.oxygen??0)),herb:sum(s.patches.map(p=>p.herb.n)),pred:sum(s.patches.map(p=>p.pred.n))};}
+export function createWorld(scenario='normal'){
+ check(['normal','shade','hypoxia','starvation'].includes(scenario),'SCENARIO');
+ const patches=['land','freshwater','coastal'].flatMap((habitat,i)=>[0,1].map(j=>({id:habitat+'-'+j,habitat,areaM2:100,volumeM3:i?100:0,producer:scenario==='starvation'?0:(j?18:30),detritus:5,microbe:1,inorganic:{C:100,N:3,P:.3},oxygen:i?(scenario==='hypoxia'?.01:.8):null,herb:{n:40,reserve:scenario==='starvation'?0:1},pred:{n:8,reserve:scenario==='starvation'?0:.6}})));
+ const s={scenario,day:0,patches,ledger:ledger(),humanCount:0};s.initial=totals(s);return s;
+}
+const near=(a,b)=>Math.abs(a-b)<=1e-8+1e-10*Math.max(1,Math.abs(a),Math.abs(b));
+export function stepWorld(old,forcing){
+ check(old&&Array.isArray(old.patches)&&old.patches.length===6&&old.humanCount===0&&Number.isInteger(old.day)&&old.day>=0&&old.day<365,'STATE');
+ check(Array.isArray(forcing)&&forcing.length===6,'FORCING');
+ for(const f of forcing)check(f&&nn(f.lightMJ)&&nn(f.gasRate)&&f.gasRate<=1&&nn(f.tempFactor)&&f.tempFactor<=2,'FORCING');
+ const s=structuredClone(old),l=s.ledger;
+ for(const [i,p] of s.patches.entries()){
+  const f=forcing[i],aquatic=p.oxygen!==null;
+  const mineralize=c=>{for(const k of Object.keys(CNP))p.inorganic[k]+=c*CNP[k];if(aquatic){p.oxygen-=c*O2;l.aquaticRespiration+=c;}l.respiration+=c;l.heatOutMJ+=c*MJ;};
+  const aerobic=c=>Math.min(c,aquatic?p.oxygen/O2:Infinity);
+  // Signed external gas exchange; no implicit oxygen replenishment.
+  if(aquatic){const gas=(.8-p.oxygen)*f.gasRate;p.oxygen+=gas;l.gasO2+=gas;}
+  const g=Math.min(f.lightMJ/MJ,p.producer*.08*f.tempFactor,p.inorganic.C,p.inorganic.N/CNP.N,p.inorganic.P/CNP.P);
+  for(const k of Object.keys(CNP))p.inorganic[k]-=g*CNP[k];p.producer+=g;l.production+=g;l.lightInMJ+=g*MJ;if(aquatic){p.oxygen+=g*O2;l.aquaticProduction+=g;}
+  const senescence=p.producer*.01;p.producer-=senescence;p.detritus+=senescence;
+  const eat=Math.min(p.producer,p.herb.n*TYPES.herb.body*TYPES.herb.feed*f.tempFactor);p.producer-=eat;p.herb.reserve+=eat*TYPES.herb.assim;p.detritus+=eat*(1-TYPES.herb.assim);l.graze+=eat;
+  // Predation removes a proportional share of prey count AND reserve.
+  const prey=p.herb.n*TYPES.herb.body+p.herb.reserve;
+  const killed=prey>0?Math.min(1,p.pred.n*TYPES.pred.body*TYPES.pred.feed*f.tempFactor/prey):0;
+  const consumed=prey*killed,dead=p.herb.n*killed;p.herb.n-=dead;p.herb.reserve*=1-killed;p.pred.reserve+=consumed*TYPES.pred.assim;p.detritus+=consumed*(1-TYPES.pred.assim);l.predation+=consumed;l.predated+=dead;
+  for(const k of keys){
+   const a=p[k],t=TYPES[k],need=a.n*t.body*t.maint*f.tempFactor,paid=aerobic(Math.min(need,a.reserve));
+   a.reserve-=paid;mineralize(paid);
+   // Unpaid maintenance produces proportional starvation mortality; no unpaid energy credited.
+   const starving=need>0?Math.max(0,Math.min(1,1-paid/need)):0;
+   const loss=1-(1-starving)*(1-t.death),d=a.n*loss,deadC=d*t.body+a.reserve*loss;
+   a.n-=d;a.reserve*=1-loss;p.detritus+=deadC;l.death[k]+=d;
+   const births=Math.min(a.n*t.birth,Math.max(0,a.reserve-a.n*t.body*.1)/t.body);
+   a.n+=births;a.reserve-=births*t.body;l.birth[k]+=births;
+   if(a.n<1e-10){p.detritus+=a.n*t.body+a.reserve;l.death[k]+=a.n;a.n=0;a.reserve=0;}
+  }
+  // Microbial biomass grows from detritus, respired share oxygen constrained.
+  const dec=Math.min(p.detritus,p.microbe*.15*f.tempFactor,aerobic(Infinity)/.7);
+  p.detritus-=dec;p.microbe+=dec*.3;mineralize(dec*.7);l.decomposition+=dec;
+  const mr=aerobic(p.microbe*.025*f.tempFactor);p.microbe-=mr;mineralize(mr);
+  const mt=p.microbe*.015;p.microbe-=mt;p.detritus+=mt;
+  // Tiny negative roundoff is rejected beyond 1e-12, otherwise normalize to zero.
+  for(const k of Object.keys(CNP)){check(p.inorganic[k]>=-1e-12,'MINERAL');p.inorganic[k]=Math.max(0,p.inorganic[k]);}
+  if(aquatic){check(p.oxygen>=-1e-12,'OXYGEN');p.oxygen=Math.max(0,p.oxygen);}
+  check([p.producer,p.detritus,p.microbe,...keys.flatMap(k=>[p[k].n,p[k].reserve])].every(nn),'NEGATIVE');
+ }
+ // Same-habitat movement: snapshot proportional reserve and count, no births on migration.
+ for(let i=0;i<6;i+=2)for(const k of keys){
+  const a=s.patches[i],b=s.patches[i+1],food=p=>k==='herb'?p.producer:p.herb.n*TYPES.herb.body+p.herb.reserve;
+  const fa=food(a),fb=food(b),donor=fa<fb?a:b,receiver=fa<fb?b:a;
+  const frac=(fa+fb)>0?.05*Math.abs(fa-fb)/(fa+fb):0,n=donor[k].n*frac,r=donor[k].reserve*frac;
+  donor[k].n-=n;donor[k].reserve-=r;receiver[k].n+=n;receiver[k].reserve+=r;l.moved[k]+=n;
+ }
+ s.day++;
+ const t=totals(s),z=s.initial;
+ check(['C','N','P'].every(k=>near(t[k],z[k])),'CNP');
+ check(near(t.energyMJ,z.energyMJ+l.lightInMJ-l.heatOutMJ),'ENERGY');
+ check(near(t.O2,z.O2+l.gasO2+O2*(l.aquaticProduction-l.aquaticRespiration)),'OXYGEN_BALANCE');
+ check(near(t.herb,z.herb+l.birth.herb-l.death.herb-l.predated)&&near(t.pred,z.pred+l.birth.pred-l.death.pred),'POPULATION');
+ return s;
+}
+export function forcingFor(s){
+ return s.patches.map(p=>({lightMJ:s.scenario==='starvation'?0:s.scenario==='shade'&&s.day>=20?0:s.scenario==='hypoxia'&&p.habitat!=='land'?.15:24,gasRate:s.scenario==='hypoxia'?0:.15,tempFactor:1}));
+}
+export const contract={schema:'e-f08-cohort-v1',stepDays:1,organicCNP:CNP,chemicalMJPerKgC:MJ,oxygenKgPerKgC:O2,scope:'six synthetic patches; expected fractional counts; shared fixed organic ratios; no species calibration, no global/native stock coupling; energy is chemical proxy only'};

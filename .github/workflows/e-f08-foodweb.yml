@@ -1,0 +1,33 @@
+name: E F08 independent cohort food web
+on:
+  push:
+    branches: [phase5-f08-foodweb]
+permissions:
+  contents: read
+jobs:
+  cohort:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: E ownership
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 642dc156a4e7323a5fe9d875f05bad56a3235760
+          python - <<'PY'
+          import subprocess
+          p=set(subprocess.check_output(['git','diff','--name-only','642dc156a4e7323a5fe9d875f05bad56a3235760','HEAD'],text=True).splitlines())
+          assert p==set(["experiments/unified/e-f08-foodweb.js","experiments/unified/e-f08-foodweb-test.mjs",".github/workflows/e-f08-foodweb.yml"]),p
+          PY
+      - run: node experiments/unified/e-f08-foodweb-test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f08-foodweb
+          path: e-f08-foodweb-evidence/
+          if-no-files-found: ignore
