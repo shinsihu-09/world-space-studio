@@ -1,0 +1,39 @@
+name: E F07 pinned MODIS granule provenance
+on:
+  push:
+    branches: [phase5-f07-gpp-provenance]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  provenance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: E ownership
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 1c390b2fbef46dc20ba527ba87ba50be7c5570a2
+          python - <<'PY'
+          import subprocess
+          p=set(subprocess.check_output(['git','diff','--name-only','1c390b2fbef46dc20ba527ba87ba50be7c5570a2','HEAD'],text=True).splitlines())
+          assert p==set(["experiments/unified/e-f07-gpp-provenance.py",".github/workflows/e-f07-gpp-provenance.yml"]),p
+          PY
+      - name: restore pinned result
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15680226556/zip -o prior.zip
+          echo "64a390a345e7a7a16e2854bd2ac43983f891c89cf6a6cde15e277d2c4f21deb9  prior.zip" | sha256sum -c -
+          unzip -q prior.zip -d pinned-gpp
+      - run: python experiments/unified/e-f07-gpp-provenance.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f07-gpp-provenance
+          path: e-f07-gpp-provenance/
+          if-no-files-found: ignore
