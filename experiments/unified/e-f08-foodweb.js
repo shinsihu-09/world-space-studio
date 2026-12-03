@@ -1,6 +1,7 @@
 // E-F08 isolated illustrative daily cohort food web, not species-calibrated.
 const CNP={C:1,N:.05,P:.005},MJ=40,O2=32/12;
 const TYPES={herb:{body:.1,feed:.35,assim:.6,maint:.045,birth:.12,death:.004},pred:{body:.3,feed:.22,assim:.75,maint:.035,birth:.06,death:.003}};
+export const cohortBodyKgC = Object.freeze(Object.fromEntries(Object.entries(TYPES).map(([name, type]) => [name, type.body])));
 const keys=['herb','pred'],check=(x,s)=>{if(!x)throw Error('E_F08_'+s)},nn=x=>Number.isFinite(x)&&x>=0;
 const sum=a=>a.reduce((s,x)=>s+x,0),organic=p=>p.producer+p.detritus+p.microbe+sum(keys.map(k=>p[k].n*TYPES[k].body+p[k].reserve));
 const ledger=()=>({production:0,respiration:0,graze:0,predation:0,decomposition:0,gasO2:0,aquaticProduction:0,aquaticRespiration:0,lightInMJ:0,heatOutMJ:0,birth:{herb:0,pred:0},death:{herb:0,pred:0},predated:0,moved:{herb:0,pred:0}});
@@ -13,6 +14,8 @@ export function createWorld(scenario='normal'){
 const near=(a,b)=>Math.abs(a-b)<=1e-8+1e-10*Math.max(1,Math.abs(a),Math.abs(b));
 export const comparisonModels = Object.freeze(['baseline', 'encounter', 'oxygen', 'combined']);
 export const producerModels = Object.freeze(['grazing', 'dispersal', 'producer-recovery']);
+export const oxygenModels = Object.freeze(['shared-oxygen', 'oxygen-exposure']);
+const hypoxiaMortalityHazardPerDay = 1;
 const searchAreaM2PerPredatorDay = 5;
 const searchAreaM2PerHerbivoreDay = 5;
 const producerDispersalFractionPerDay = .01;
@@ -28,12 +31,13 @@ function encounterKillFraction(patch, preyKgC, temperatureFactor) {
 }
 
 export function stepWorld(old,forcing,model='baseline',diagnostics){
- const producerExperiment = producerModels.includes(model);
+ const sharedOxygen = oxygenModels.includes(model);
+ const producerExperiment = producerModels.includes(model) || sharedOxygen;
  check(comparisonModels.includes(model) || producerExperiment,'MODEL');
  const encounterLimited = model === 'encounter' || model === 'combined' || producerExperiment;
  const splitOxygenExchange = model === 'oxygen' || model === 'combined' || producerExperiment;
- const limitGrazing = model === 'grazing' || model === 'producer-recovery';
- const disperseProducers = model === 'dispersal' || model === 'producer-recovery';
+ const limitGrazing = model === 'grazing' || model === 'producer-recovery' || sharedOxygen;
+ const disperseProducers = model === 'dispersal' || model === 'producer-recovery' || sharedOxygen;
  const observations = [];
  check(old&&Array.isArray(old.patches)&&old.patches.length===6&&old.humanCount===0&&Number.isInteger(old.day)&&old.day>=0&&old.day<365,'STATE');
  check(Array.isArray(forcing)&&forcing.length===6,'FORCING');
@@ -86,10 +90,17 @@ export function stepWorld(old,forcing,model='baseline',diagnostics){
    oxygen: { startKg: oxygenAtStart, afterFirstExchangeKg: oxygenAfterFirstExchange, afterProductionKg: oxygenAfterProduction }
   };
   const consumed=prey*killed,dead=p.herb.n*killed;p.herb.n-=dead;p.herb.reserve*=1-killed;p.pred.reserve+=consumed*TYPES.pred.assim;p.detritus+=consumed*(1-TYPES.pred.assim);l.predation+=consumed;l.predated+=dead;
+  // The shared-oxygen candidates allocate the day's available oxygen once,
+  // from simultaneous animal maintenance demands before mineralization.
+  let oxygenShare = 1;
+  if (aquatic && sharedOxygen) {
+   const totalFuel = sum(keys.map(k => Math.min(p[k].n * TYPES[k].body * TYPES[k].maint * f.tempFactor, p[k].reserve)));
+   if (totalFuel > 0) oxygenShare = Math.min(1, p.oxygen / (O2 * totalFuel));
+  }
   for(const k of keys){
    const a=p[k],t=TYPES[k],need=a.n*t.body*t.maint*f.tempFactor;
    const fuelLimited = Math.min(need, a.reserve);
-   const paid = aerobic(fuelLimited);
+   const paid = aerobic(fuelLimited * oxygenShare);
    if (observation) observation.maintenance[k] = {
     startCount: old.patches[i][k].n,
     reserveBeforeMaintenanceKgC: a.reserve,
@@ -101,7 +112,12 @@ export function stepWorld(old,forcing,model='baseline',diagnostics){
    };
    a.reserve-=paid;mineralize(paid);
    // Unpaid maintenance produces proportional starvation mortality; no unpaid energy credited.
-   const starving=need>0?Math.max(0,Math.min(1,1-paid/need)):0;
+   let starving=need>0?Math.max(0,Math.min(1,1-paid/need)):0;
+   if (model === 'oxygen-exposure' && aquatic && need > 0) {
+    const unmetOxygenFraction = (fuelLimited - paid) / need;
+    const oxygenSurvival = Math.exp(-hypoxiaMortalityHazardPerDay * unmetOxygenFraction);
+    starving = 1 - (fuelLimited / need) * oxygenSurvival;
+   }
    const loss=1-(1-starving)*(1-t.death),d=a.n*loss,deadC=d*t.body+a.reserve*loss;
    a.n-=d;a.reserve*=1-loss;p.detritus+=deadC;l.death[k]+=d;
    const births=Math.min(a.n*t.birth,Math.max(0,a.reserve-a.n*t.body*.1)/t.body);
