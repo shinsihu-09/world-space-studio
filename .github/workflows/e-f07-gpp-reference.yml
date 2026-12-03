@@ -1,0 +1,59 @@
+name: E F07 observed weather and MODIS reference
+on:
+  push:
+    branches: [phase5-f07-gpp-reference]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: E ownership
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin bc482cf90f8ae100c7d0480d268e9f0747980d4f
+          python - <<'PY'
+          import subprocess
+          p=set(subprocess.check_output(['git','diff','--name-only','bc482cf90f8ae100c7d0480d268e9f0747980d4f','HEAD'],text=True).splitlines())
+          assert p==set(["experiments/unified/e-f07-gpp-acquire.py","experiments/unified/e-f07-gpp-reference.mjs",".github/workflows/e-f07-gpp-reference.yml"]),p
+          PY
+      - name: pinned prior runtime and observed weather
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15459717223/zip -o bgc.zip
+          echo "bb1d8220c92a340f313b86f30942b0278dbe872d065c5c117d6da968f893f92e  bgc.zip" | sha256sum -c -
+          unzip -q bgc.zip -d baseline
+          cp -r baseline/public-build public-build
+          python - <<'PY'
+          import pathlib,json,hashlib
+          p=pathlib.Path('public-build')
+          m=json.loads(pathlib.Path('baseline/standalone/assets-manifest.json').read_text())
+          assert len(m)==137
+          for n,d in m.items(): assert hashlib.sha256((p/n).read_bytes()).hexdigest()==d,n
+          x=p/'engine/e-f07-bgc.js';s=x.read_text()
+          for a in ['function init(capacity,preset,nutrientScale){','function step(s,{rain,light,temp,demand}){']:
+           assert s.count(a)==1
+           s=s.replace(a,'export '+a)
+          x.write_text(s)
+          PY
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/15573488361/zip -o weather.zip
+          echo "9ed4b9ba6f7ae1d5a46f4ed1aac07ca7441cdf160fdaf535fa733c3876a25ba6  weather.zip" | sha256sum -c -
+          unzip -q weather.zip 'e-f05-retention-data/crn-hourly-2024.txt'
+      - run: python experiments/unified/e-f07-gpp-acquire.py
+      - run: node experiments/unified/e-f07-gpp-reference.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f07-gpp-reference
+          path: e-f07-gpp-evidence/
+          if-no-files-found: ignore
