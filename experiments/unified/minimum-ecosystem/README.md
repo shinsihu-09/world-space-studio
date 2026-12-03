@@ -37,3 +37,12 @@ nitrogenKg, phosphorusKg를 모두 명시합니다. 목록 순서대로 처리�
 유기 잔여물로 나뉘고, 죽은 생물량은 낙엽 저장소로 돌아갑니다. 계수는 이
 합성 시험용이며 개별 번식·공간 이동과 현장 보정은 별도 단계입니다.
 `node --test experiments/unified/minimum-ecosystem/*.test.mjs`로 검증합니다.
+
+## 4단계 장기·교란 시험
+`node experiments/unified/minimum-ecosystem/food-web-trial.mjs OUTPUT_DIRECTORY`를
+실행하면 두 구획 합계의 일별 CSV와 시나리오별 JSON을 만듭니다. 기준은
+365일, 가뭄·20일차 식물 일부의 낙엽 전환·초기 식물 저하·포식자 제거
+대조는 90일입니다. 가뭄은 고정 설정을 사용합니다. 나머지 교란은 해당
+실험에만 적용합니다. 기준 기온·일사는 90일, 강수는 4일 주기로 반복합니다.
+개체 환산량은 설정의 kgCPerIndividual을 사용한 진단이며 모형은 연속 생물량을
+적분합니다. 한 개체 환산량 미만과 모형 내 생물량 0은 구분합니다.
