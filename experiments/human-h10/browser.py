@@ -8,6 +8,7 @@ with sync_playwright() as p:
         page.locator('#n').select_option('10')
         page.locator('#scenario').select_option('bridge')
         page.locator('#policy').select_option('crossReserve')
+        page.locator('#housing').select_option('zoned')
         page.locator('#reset').click()
         for _ in range(2):
             page.locator('#step').click()
@@ -21,6 +22,9 @@ with sync_playwright() as p:
         expect(page.locator('#status')).to_contain_text('복원 완료')
         expect(page.locator('#scenario')).to_have_value('bridge')
         expect(page.locator('#policy')).to_have_value('crossReserve')
+        expect(page.locator('#housing')).to_have_value('zoned')
+        expect(page.locator('#parcels')).to_contain_text('지역 A')
+        expect(page.locator('#housingRows')).to_contain_text('토지 거절')
         expect(page.locator('#trips')).to_contain_text('통근 배분 거절')
         expect(page.locator('#city')).to_contain_text('사료 거래 승인')
         expect(page.locator('#city')).to_contain_text('120')
