@@ -11,7 +11,24 @@ export function createWorld(scenario='normal'){
  const s={scenario,day:0,patches,ledger:ledger(),humanCount:0};s.initial=totals(s);return s;
 }
 const near=(a,b)=>Math.abs(a-b)<=1e-8+1e-10*Math.max(1,Math.abs(a),Math.abs(b));
-export function stepWorld(old,forcing){
+export const comparisonModels = Object.freeze(['baseline', 'encounter', 'oxygen', 'combined']);
+const searchAreaM2PerPredatorDay = 5;
+const saturationKgPerM3 = 0.008;
+
+function encounterKillFraction(patch, preyKgC, temperatureFactor) {
+ const encounterKgCPerPredatorDay = searchAreaM2PerPredatorDay * preyKgC / patch.areaM2;
+ const maxIntakeKgCPerPredatorDay = TYPES.pred.body * TYPES.pred.feed;
+ const intakeKgCPerPredatorDay = encounterKgCPerPredatorDay /
+  (1 + encounterKgCPerPredatorDay / maxIntakeKgCPerPredatorDay);
+ // Convert daily consumption pressure into a bounded depletion fraction.
+ return -Math.expm1(-patch.pred.n * temperatureFactor * intakeKgCPerPredatorDay / preyKgC);
+}
+
+export function stepWorld(old,forcing,model='baseline',diagnostics){
+ check(comparisonModels.includes(model),'MODEL');
+ const encounterLimited = model === 'encounter' || model === 'combined';
+ const splitOxygenExchange = model === 'oxygen' || model === 'combined';
+ const observations = [];
  check(old&&Array.isArray(old.patches)&&old.patches.length===6&&old.humanCount===0&&Number.isInteger(old.day)&&old.day>=0&&old.day<365,'STATE');
  check(Array.isArray(forcing)&&forcing.length===6,'FORCING');
  for(const f of forcing)check(f&&nn(f.lightMJ)&&nn(f.gasRate)&&f.gasRate<=1&&nn(f.tempFactor)&&f.tempFactor<=2,'FORCING');
@@ -20,18 +37,41 @@ export function stepWorld(old,forcing){
   const f=forcing[i],aquatic=p.oxygen!==null;
   const mineralize=c=>{for(const k of Object.keys(CNP))p.inorganic[k]+=c*CNP[k];if(aquatic){p.oxygen-=c*O2;l.aquaticRespiration+=c;}l.respiration+=c;l.heatOutMJ+=c*MJ;};
   const aerobic=c=>Math.min(c,aquatic?p.oxygen/O2:Infinity);
-  // Signed external gas exchange; no implicit oxygen replenishment.
-  if(aquatic){const gas=(.8-p.oxygen)*f.gasRate;p.oxygen+=gas;l.gasO2+=gas;}
+  if (encounterLimited) check(Number.isFinite(p.areaM2) && p.areaM2 > 0, 'AREA');
+  if (aquatic && splitOxygenExchange) check(Number.isFinite(p.volumeM3) && p.volumeM3 > 0, 'VOLUME');
+  const gasFraction = splitOxygenExchange
+   ? -Math.expm1(Math.log1p(-f.gasRate) / 2)
+   : f.gasRate;
+  const saturation = splitOxygenExchange ? saturationKgPerM3 * p.volumeM3 : .8;
+  const exchange = () => {
+   const gas = (saturation - p.oxygen) * gasFraction;
+   p.oxygen += gas;
+   l.gasO2 += gas;
+  };
+  // Two half exchanges reproduce the original daily relaxation without biological flux.
+  if (aquatic) exchange();
   const g=Math.min(f.lightMJ/MJ,p.producer*.08*f.tempFactor,p.inorganic.C,p.inorganic.N/CNP.N,p.inorganic.P/CNP.P);
   for(const k of Object.keys(CNP))p.inorganic[k]-=g*CNP[k];p.producer+=g;l.production+=g;l.lightInMJ+=g*MJ;if(aquatic){p.oxygen+=g*O2;l.aquaticProduction+=g;}
   const senescence=p.producer*.01;p.producer-=senescence;p.detritus+=senescence;
   const eat=Math.min(p.producer,p.herb.n*TYPES.herb.body*TYPES.herb.feed*f.tempFactor);p.producer-=eat;p.herb.reserve+=eat*TYPES.herb.assim;p.detritus+=eat*(1-TYPES.herb.assim);l.graze+=eat;
   // Predation removes a proportional share of prey count AND reserve.
   const prey=p.herb.n*TYPES.herb.body+p.herb.reserve;
-  const killed=prey>0?Math.min(1,p.pred.n*TYPES.pred.body*TYPES.pred.feed*f.tempFactor/prey):0;
+  let killed = 0;
+  if (prey > 0) {
+   killed = encounterLimited
+    ? encounterKillFraction(p, prey, f.tempFactor)
+    : Math.min(1, p.pred.n * TYPES.pred.body * TYPES.pred.feed * f.tempFactor / prey);
+  }
+  const observation = diagnostics && {patch: p.id, preyKgC: prey, predatedFraction: killed, maintenance: {}};
   const consumed=prey*killed,dead=p.herb.n*killed;p.herb.n-=dead;p.herb.reserve*=1-killed;p.pred.reserve+=consumed*TYPES.pred.assim;p.detritus+=consumed*(1-TYPES.pred.assim);l.predation+=consumed;l.predated+=dead;
   for(const k of keys){
-   const a=p[k],t=TYPES[k],need=a.n*t.body*t.maint*f.tempFactor,paid=aerobic(Math.min(need,a.reserve));
+   const a=p[k],t=TYPES[k],need=a.n*t.body*t.maint*f.tempFactor;
+   const fuelLimited = Math.min(need, a.reserve);
+   const paid = aerobic(fuelLimited);
+   if (observation) observation.maintenance[k] = {
+    fuelShortfallKgC: need - fuelLimited,
+    oxygenShortfallKgC: fuelLimited - paid
+   };
    a.reserve-=paid;mineralize(paid);
    // Unpaid maintenance produces proportional starvation mortality; no unpaid energy credited.
    const starving=need>0?Math.max(0,Math.min(1,1-paid/need)):0;
@@ -49,6 +89,8 @@ export function stepWorld(old,forcing){
   // Tiny negative roundoff is rejected beyond 1e-12, otherwise normalize to zero.
   for(const k of Object.keys(CNP)){check(p.inorganic[k]>=-1e-12,'MINERAL');p.inorganic[k]=Math.max(0,p.inorganic[k]);}
   if(aquatic){check(p.oxygen>=-1e-12,'OXYGEN');p.oxygen=Math.max(0,p.oxygen);}
+  if (aquatic && splitOxygenExchange) exchange();
+  if (observation) observations.push(observation);
   check([p.producer,p.detritus,p.microbe,...keys.flatMap(k=>[p[k].n,p[k].reserve])].every(nn),'NEGATIVE');
  }
  // Same-habitat movement: snapshot proportional reserve and count, no births on migration.
@@ -64,6 +106,7 @@ export function stepWorld(old,forcing){
  check(near(t.energyMJ,z.energyMJ+l.lightInMJ-l.heatOutMJ),'ENERGY');
  check(near(t.O2,z.O2+l.gasO2+O2*(l.aquaticProduction-l.aquaticRespiration)),'OXYGEN_BALANCE');
  check(near(t.herb,z.herb+l.birth.herb-l.death.herb-l.predated)&&near(t.pred,z.pred+l.birth.pred-l.death.pred),'POPULATION');
+ if (diagnostics) diagnostics.push(...observations);
  return s;
 }
 export function forcingFor(s){
