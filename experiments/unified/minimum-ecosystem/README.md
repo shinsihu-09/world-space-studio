@@ -1,0 +1,32 @@
+# 최소 육상 생태계 물질 이동 장부
+
+연구 단계 1. 0단계에서 고정한 합성 두 구획 설정(trial-config.json)을 사용합니다.
+`node --test experiments/unified/minimum-ecosystem/ledger.test.mjs`로 재실행합니다.
+
+`openLedger(config, scenario)`로 초기 재고를 열고 `postDay(ledger, records)`로
+하루 이동을 반영합니다. 각 레코드는 day, id, process, source, destination,
+amounts를 받습니다. 구획 내부 끝점은 A/soilWater처럼 적고, 외부 끝점은
+atmosphere 또는 drainage를 씁니다. amounts에는 waterKg, carbonKg,
+nitrogenKg, phosphorusKg를 모두 명시합니다. 목록 순서대로 처리하고 실패한
+날짜는 기존 상태에서 재시도할 수 있습니다.
+
+결과의 dailyBalance와 cumulativeBalance는 저장소별, 구획별, 전체 영역별
+유입·유출·잔차를 반환합니다. 고정 원소비는 하루가 끝날 때 확인하며, 낙엽은
+원소별 양을 따로 누적합니다. 저장본은 시험 설정과 날짜별 이동 기록을 포함합니다.
+복원 시 그 기록을 다시 적용합니다. 이 방식의 장기 실행 비용은 아직 측정하지
+않았습니다.
+
+90일 시험은 정해진 물질 이동을 적용한 장부 시험입니다. 식물 생산·분해·섭식은
+후속 단계에서 계산합니다. 브라우저 조작 화면은 단계 5에서 연결합니다.
+
+## 2단계 식물과 분해자
+`stepPlantCycle(ledger, weatherByPatch)`는 하루 장부와 구획별 진단값을 반환합니다.
+날씨를 생략하면 동결한 합성 일사·기온·강수를 사용합니다. 강수·배수와
+증발산은 kg, 탄소·질소·인은 각각 kgC·kgN·kgP로 계산합니다. 물·열·빛·
+무기 영양분으로 성장 한계를 정하며, 당일 분해가 돌려준 영양분은 다음 날부터
+사용합니다. 합성 속도 상수는 plant-cycle.mjs의 rates에 있습니다. 동물 재고는
+이 단계의 실험에서 움직이지 않습니다.
+
+`node --test experiments/unified/minimum-ecosystem/*.test.mjs`로 장부와
+식물 순환을 함께 검사합니다. 합성 평상시·가뭄·식생 초기 감소를 각각
+90일 계산하고, 보고서에는 30일과 90일 생물량 및 질소·인 환원량이 기록됩니다.

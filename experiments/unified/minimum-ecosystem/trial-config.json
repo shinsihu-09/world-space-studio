@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "scope": "Synthetic terrestrial research candidate",
+  "stepDays": 1,
+  "screenDays": 30,
+  "runDays": 90,
+  "checkpointsDays": [30, 45],
+  "humanCount": 0,
+  "randomness": {"mode": "none", "seed": null},
+  "patchAreaM2": 100,
+  "edges": [["A","B"]],
+  "soilWaterCapacityKgPerPatch": 2500,
+  "initialPoolsPerPatch": {
+    "A": {"soilWaterKg":1200,"plantKgC":12,"herbivoreKgC":0.6,"predatorKgC":0.15,"decomposerKgC":0.5,"litterKgC":2,"mineralKgN":0.4,"mineralKgP":0.08},
+    "B": {"soilWaterKg":900,"plantKgC":9,"herbivoreKgC":0.4,"predatorKgC":0.1,"decomposerKgC":0.4,"litterKgC":2,"mineralKgN":0.4,"mineralKgP":0.08}
+  },
+  "organicMassRatios": {
+    "plant":{"kgNPerKgC":0.03,"kgPPerKgC":0.003},
+    "herbivore":{"kgNPerKgC":0.12,"kgPPerKgC":0.012},
+    "predator":{"kgNPerKgC":0.12,"kgPPerKgC":0.012},
+    "decomposer":{"kgNPerKgC":0.1,"kgPPerKgC":0.01},
+    "litter":{"trackElementsExplicitly":true,"initialKgNPerKgC":0.04,"initialKgPPerKgC":0.004}
+  },
+  "kgCPerIndividual":{"herbivore":0.1,"predator":0.05},
+  "forcing": {
+    "source":"synthetic-v1",
+    "temperatureC":"18 + 4*sin(2*pi*(day-1)/90)",
+    "lightMJPerM2PerDay":"15 + 3*sin(2*pi*(day-1)/90)",
+    "rainKgPerPatchPerDay":"day divisible by 4 ? 400 : 0",
+    "firstDay":1
+  },
+  "scenarios": {
+    "control":{},
+    "drought":{"rainMultiplier":0,"fromDay":21,"throughDay":60},
+    "lowInitialPlants":{"plantMultiplier":0.25,"applyBeforeOpeningLedger":true}
+  },
+  "residualTolerance": {
+    "waterAbsoluteKg": 1e-9,
+    "carbonAbsoluteKg": 1e-10,
+    "nitrogenAbsoluteKg": 1e-10,
+    "phosphorusAbsoluteKg": 1e-10,
+    "relative": 1e-12
+  }
+}
