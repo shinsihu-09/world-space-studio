@@ -1,3 +1,4 @@
+import {regionalReturns,repairAllowed,repairComplete} from '../human-h10/utility.mjs';
 import {housingPlan,completeHousing,assignHousing} from '../human-h10/housing.mjs';
 import {beginRoad,reserveRoad,freightGate} from '../human-h10/roads.mjs';
 import {createIndustry,advanceIndustry,validate as validateIndustry,metrics as industryMetrics} from '../human-h03/industry.mjs';
@@ -35,7 +36,7 @@ const ext={
  commute(e,q,p,s){const z=e.city.zones.find(x=>x.id===s.id);z.road.attempts++;if(z.outage||z.road.used>=z.road.capacity||!reserveRoad(e,'commute',s.id,s.id==='A'?'X':'Y')){z.road.denied++;return false;}z.road.used++;return true;},
  access(e,q,p,s){const z=e.city.zones.find(x=>x.id===s.id);const k={seekWater:'water',study:'education',seekFood:'communication'}[q.kind];return !k||service(z,k);},
  freight(e,local,remote){return freightGate(e,local,remote);},
- returns(e){const c=e.city;let maxC=0,maxW=0;for(const z of c.zones){if(z.outage)continue;maxC+=(z.capacity.waste-z.used.waste)*.0002;maxW+=(z.capacity.sewer-z.used.sewer)*.0001;}
+ returns(e){const local=regionalReturns(e);if(local)return local;const c=e.city;let maxC=0,maxW=0;for(const z of c.zones){if(z.outage)continue;maxC+=(z.capacity.waste-z.used.waste)*.0002;maxW+=(z.capacity.sewer-z.used.sewer)*.0001;}
   const carbon=Math.min(e.life.consumed.foodKgC,maxC),water=Math.min(e.life.consumed.waterM3,maxW);
   // Discrete service load measured in lots; backlog remains in H01 consumed stock.
   for(const [k,value,lot] of [['waste',e.life.consumed.foodKgC,.0002],['sewer',e.life.consumed.waterM3,.0001]]){let pending=Math.max(0,Math.ceil(value/lot-1e-9));for(const z of c.zones){const q=Math.min(pending,z.outage?0:z.capacity[k]-z.used[k]);for(let j=0;j<q;j++)service(z,k);pending-=q;}if(pending){const z=c.zones[1];z.service[k].demand+=pending;z.service[k].denied+=pending;}}
@@ -43,7 +44,7 @@ const ext={
  },
  preProduction(e){const c=e.city,m=e.life.revision;
   if(m%30===0)for(const z of c.zones){if(pop(e,z.id).length<=z.beds)continue;const parcel=housingPlan(e,z);if(parcel!==false&&z.usedM2+10<=z.landM2&&spend(e,z,100,10,10,'construction')){z.beds+=5;z.builds++;z.usedM2+=10;z.builtKg+=10;if(parcel)completeHousing(e,z,parcel);event(e,'construction',{site:z.id,beds:z.beds,...(parcel?{parcel:parcel.id}:{})});}}
-  if(c.mode==='outage'&&!c.repaired&&m>=180&&spend(e,c.zones[0],150,15,10,'repair')){c.zones[0].repairKg+=10;c.zones[1].outage=false;c.crossOpen=true;c.repaired=true;c.repairs++;event(e,'repair',{site:'B'});}
+  if(c.mode==='outage'&&!c.repaired&&m>=180&&repairAllowed(e,c.zones[0])&&spend(e,c.zones[0],150,15,10,'repair')){c.zones[0].repairKg+=10;c.zones[1].outage=false;c.crossOpen=true;c.repaired=true;c.repairs++;repairComplete(e);event(e,'repair',{site:'B'});}
  },
  after(e){const c=e.city,cs=new Map(e.life.cognition.people.map(p=>[p.id,p]));for(const z of c.zones){const people=pop(e,z.id),housed=assignHousing(e,z,people);z.unhousedMinutes+=Math.max(0,people.length-z.beds);for(let i=0;i<people.length;i++){const p=cs.get(people[i].id);if(housed?!housed.has(people[i].id):i>=z.beds)p.health=Math.max(.000001,p.health-.0001);if(p.health<.9&&service(z,'health'))p.health=Math.min(1,p.health+.002);}}}
 };

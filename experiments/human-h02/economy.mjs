@@ -1,6 +1,7 @@
 import {procureFeed} from '../human-h09/supply.mjs';
 import {activityPaid,activityUsed,activityBoundary,activityDiscard,harvestPlan} from '../human-h09/activity.mjs';
 import {quoteMarkets,recordOrder,recordWork,jobOffer,marketClosed} from '../human-h09/contracts.mjs';
+import {recordConsumption,recordIrrigation} from '../human-h10/utility.mjs';
 import {createLife,advanceLife,validate as validateLife,metrics as lifeMetrics} from '../human-h01/life.mjs';
 export const VERSION='ws-h02-economy-v1',LOT=.0002;
 const assert=(v,c)=>{if(!v)throw Error('H02_'+c);},nn=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0,integer=x=>Number.isSafeInteger(x)&&x>=0,close=(a,b)=>Math.abs(a-b)<=1e-9;
@@ -46,7 +47,7 @@ function production(e,adapter=null){
   const labor=e.labor[0],factor=adapter?.yieldFactor?adapter.yieldFactor(e):1,h=e.h08, cfg=h?.config;
   const plan=e.h09?.activity?.method==='fifo-contract-v1'?harvestPlan(labor,(cfg?.laborKgC??.002)*factor,Math.min(e.soil,e.mode==='failure'?0:Infinity,(cfg?.growthCapKgC??.16)*factor,cfg?e.life.sites[0].waterM3/cfg.irrigationM3PerKgC:Infinity)):null;
   const q=plan?plan.growth:Math.min(e.soil,e.mode==='failure'?0:(cfg?.laborKgC??.002)*labor*factor,(cfg?.growthCapKgC??.16)*factor,cfg?e.life.sites[0].waterM3/cfg.irrigationM3PerKgC:Infinity),used=plan?.used??1;
-  if(energy(e,1000)){if(h){const w=q*cfg.irrigationM3PerKgC;e.life.sites[0].waterM3-=w;e.life.consumed.waterM3+=w;h.irrigationM3+=w;h.growthKgC+=q;h.growthCycles+=q>0?1:0;}e.soil-=q;e.crop+=q;const harvest=e.crop;e.crop=0;const seed=harvest*.2,feed=harvest*.1,grain=harvest-seed-feed;e.seed+=seed;e.feed+=feed;e.grainWarehouse+=grain;e.counts.harvests++;e.counts.harvestKgC+=harvest;e.counts.reseedKgC+=seed;
+  if(energy(e,1000)){if(h){const w=q*cfg.irrigationM3PerKgC;e.life.sites[0].waterM3-=w;e.life.consumed.waterM3+=w;h.irrigationM3+=w;recordIrrigation(e,w);h.growthKgC+=q;h.growthCycles+=q>0?1:0;}e.soil-=q;e.crop+=q;const harvest=e.crop;e.crop=0;const seed=harvest*.2,feed=harvest*.1,grain=harvest-seed-feed;e.seed+=seed;e.feed+=feed;e.grainWarehouse+=grain;e.counts.harvests++;e.counts.harvestKgC+=harvest;e.counts.reseedKgC+=seed;
    const wear=Math.min(e.toolKg,.01);e.toolKg-=wear;e.scrapKg+=wear;e.labor[0]=Math.max(0,labor-used);activityUsed(e,'A','harvest',used,{growthKgC:q,harvestKgC:harvest,grainKgC:grain,feedProducedKgC:feed,waterM3:h?q*cfg.irrigationM3PerKgC:0,wearKg:wear,energyJ:1000,growthLaborAvailable:labor});}
  }
  if((!adapter||adapter.active(e,'B'))&&e.feed>0&&e.labor[1]>0){const q=Math.min(e.feed,e.h08?.config.feedCapKgC??.02);if((!e.h09?.supply||procureFeed(e,q,adapter))&&energy(e,200)){e.feed-=q;e.animal+=q*.5;e.soil+=q*.5;const sale=Math.min(e.animal,e.h08?.config.animalSaleCapKgC??.015);e.animal-=sale;e.animalWarehouse+=sale;e.counts.animalKgC+=sale;e.labor[1]--;activityUsed(e,'B','livestock',1,{feedKgC:q,animalKgC:sale,energyJ:200});}}
@@ -79,14 +80,14 @@ export function advanceEconomy(previous,adapter=null){
  quote(e);
  const next=advanceLife(e.life,{buy:(q,p,a)=>{const r=marketBuy(e,q,p,a,adapter);if(e.h09)recordOrder(e,q,a,r);return r;},work:(q,p,a)=>{const r=work(e,q,p,a,adapter);if(e.h09)recordWork(e,a,r);return r;},access:(q,p,a)=>!adapter?.access||adapter.access(e,q,p,a),move:(q,p,a)=>!adapter?.move||adapter.move(e,q,p,a),observe:(p,a)=>{const m=e.markets.find(m=>m.id===a.id);return {cash:e.wallets[p.id],foodLotPrice:Math.min(...Object.values(m.price)),fee:1,...(e.h09?{jobOffer:jobOffer(e,a.id)}:{}),...(['household','cooperative'].includes(e.h08?.accessPolicy)?{mealDemandLimited:true}:{}),...(e.life.cognition.h07?.mode==='adaptive'?{marketQuotes:kinds.map(kind=>({kind,stockKgC:m.stock[kind],price:m.price[kind]}))}:{})};}});
  for(const p of next.people)if(!Object.hasOwn(e.wallets,p.id))e.wallets[p.id]=0;
- e.life=next;
+ e.life=next;recordConsumption(e);
  // Market starts with zero edible stock. Every consumed lot was delivered from production.
  const newConsumed=e.life.consumed.foodKgC-previous.life.consumed.foodKgC;
  const returns=adapter?.returns?adapter.returns(e):{c:e.life.consumed.foodKgC,w:e.life.consumed.waterM3};const {c,w}=returns;
  assert(nn(c)&&nn(w)&&c<=e.life.consumed.foodKgC&&w<=e.life.consumed.waterM3,'RETURN_CAPACITY');
  e.soil+=c;e.life.consumed.foodKgC-=c;addBoundary(e.life,'outKgC',c);e.counts.returnedKgC+=c;e.counts.producedConsumedKgC+=newConsumed;
  // Unprocessed stock stays in the audited consumed pool; no new water created.
- e.life.sites[0].waterM3+=w/2;e.life.sites[1].waterM3+=w-w/2;e.life.consumed.waterM3-=w;e.counts.returnedM3+=w;
+ const local=returns.waterByZone;if(local){assert(local.length===2&&local.every(nn)&&Math.abs(local[0]+local[1]-w)<=1e-12,'RETURN_REGION');e.life.sites[0].waterM3+=local[0];e.life.sites[1].waterM3+=local[1];}else{e.life.sites[0].waterM3+=w/2;e.life.sites[1].waterM3+=w-w/2;}e.life.consumed.waterM3-=w;e.counts.returnedM3+=w;
  if(adapter?.preProduction)activityBoundary(e,()=>adapter.preProduction(e,previous));
  if(e.life.revision===1)sow(e,adapter);
  production(e,adapter);if(adapter)activityBoundary(e,()=>adapter.after(e,previous));
