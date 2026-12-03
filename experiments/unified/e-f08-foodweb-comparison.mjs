@@ -97,6 +97,18 @@ for (const gasRate of [0, 1]) {
   assert.ok(bounded.patches.every(patch => patch.oxygen === null || patch.oxygen >= 0));
 }
 
+const noBiologicalFlux = forcing.map(input => ({ ...input, lightMJ: 0, tempFactor: 0 }));
+const oxygenFixture = createWorld();
+oxygenFixture.patches[2].oxygen = 0.2;
+oxygenFixture.initial = totals(oxygenFixture);
+const oxygenStep = stepWorld(oxygenFixture, noBiologicalFlux, 'oxygen');
+assert.ok(Math.abs(oxygenStep.patches[2].oxygen - 0.29) < 1e-12);
+const hypoxia = runs.find(run => run.scenario === 'hypoxia' && run.model === 'combined');
+for (const [patch, abundance] of Object.entries(hypoxia.series.at(-1).abundanceByPatch)) {
+  if (!patch.startsWith('land-')) assert.equal(abundance.pred, 0);
+}
+assert.ok(stepWorld(state, forcing, 'encounter').ledger.predated < stepWorld(state, forcing).ledger.predated);
+
 const summary = runs.map(({ series, ...run }) => run);
 const candidate = summary.find(run => run.scenario === 'normal' && run.model === 'combined');
 await mkdir(output, { recursive: true });
