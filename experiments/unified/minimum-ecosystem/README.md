@@ -30,3 +30,10 @@ nitrogenKg, phosphorusKg를 모두 명시합니다. 목록 순서대로 처리�
 `node --test experiments/unified/minimum-ecosystem/*.test.mjs`로 장부와
 식물 순환을 함께 검사합니다. 합성 평상시·가뭄·식생 초기 감소를 각각
 90일 계산하고, 보고서에는 30일과 90일 생물량 및 질소·인 환원량이 기록됩니다.
+
+## 3단계 육상 먹이망
+`stepFoodWeb(ledger, weatherByPatch)`가 식물·분해자 이후 초식과 포식을 적용합니다.
+먹이 밀도에 따른 섭식량을 가용량으로 제한합니다. 섭취한 물질은 성장, 호흡,
+유기 잔여물로 나뉘고, 죽은 생물량은 낙엽 저장소로 돌아갑니다. 계수는 이
+합성 시험용이며 개별 번식·공간 이동과 현장 보정은 별도 단계입니다.
+`node --test experiments/unified/minimum-ecosystem/*.test.mjs`로 검증합니다.
