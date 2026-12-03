@@ -35,6 +35,8 @@ export function stepWorld(old,forcing,model='baseline',diagnostics){
  const s=structuredClone(old),l=s.ledger;
  for(const [i,p] of s.patches.entries()){
   const f=forcing[i],aquatic=p.oxygen!==null;
+  const oxygenAtStart = p.oxygen;
+  const producerAtStart = p.producer;
   const mineralize=c=>{for(const k of Object.keys(CNP))p.inorganic[k]+=c*CNP[k];if(aquatic){p.oxygen-=c*O2;l.aquaticRespiration+=c;}l.respiration+=c;l.heatOutMJ+=c*MJ;};
   const aerobic=c=>Math.min(c,aquatic?p.oxygen/O2:Infinity);
   if (encounterLimited) check(Number.isFinite(p.areaM2) && p.areaM2 > 0, 'AREA');
@@ -50,8 +52,10 @@ export function stepWorld(old,forcing,model='baseline',diagnostics){
   };
   // Two half exchanges reproduce the original daily relaxation without biological flux.
   if (aquatic) exchange();
+  const oxygenAfterFirstExchange = p.oxygen;
   const g=Math.min(f.lightMJ/MJ,p.producer*.08*f.tempFactor,p.inorganic.C,p.inorganic.N/CNP.N,p.inorganic.P/CNP.P);
   for(const k of Object.keys(CNP))p.inorganic[k]-=g*CNP[k];p.producer+=g;l.production+=g;l.lightInMJ+=g*MJ;if(aquatic){p.oxygen+=g*O2;l.aquaticProduction+=g;}
+  const oxygenAfterProduction = p.oxygen;
   const senescence=p.producer*.01;p.producer-=senescence;p.detritus+=senescence;
   const eat=Math.min(p.producer,p.herb.n*TYPES.herb.body*TYPES.herb.feed*f.tempFactor);p.producer-=eat;p.herb.reserve+=eat*TYPES.herb.assim;p.detritus+=eat*(1-TYPES.herb.assim);l.graze+=eat;
   // Predation removes a proportional share of prey count AND reserve.
@@ -62,13 +66,23 @@ export function stepWorld(old,forcing,model='baseline',diagnostics){
     ? encounterKillFraction(p, prey, f.tempFactor)
     : Math.min(1, p.pred.n * TYPES.pred.body * TYPES.pred.feed * f.tempFactor / prey);
   }
-  const observation = diagnostics && {patch: p.id, preyKgC: prey, predatedFraction: killed, maintenance: {}};
+  const observation = diagnostics && {
+   patch: p.id, preyKgC: prey, predatedFraction: killed, maintenance: {},
+   producer: { startKgC: producerAtStart, productionKgC: g, senescenceKgC: senescence, grazedKgC: eat, endKgC: p.producer },
+   predation: { count: p.herb.n * killed, consumedKgC: prey * killed },
+   oxygen: { startKg: oxygenAtStart, afterFirstExchangeKg: oxygenAfterFirstExchange, afterProductionKg: oxygenAfterProduction }
+  };
   const consumed=prey*killed,dead=p.herb.n*killed;p.herb.n-=dead;p.herb.reserve*=1-killed;p.pred.reserve+=consumed*TYPES.pred.assim;p.detritus+=consumed*(1-TYPES.pred.assim);l.predation+=consumed;l.predated+=dead;
   for(const k of keys){
    const a=p[k],t=TYPES[k],need=a.n*t.body*t.maint*f.tempFactor;
    const fuelLimited = Math.min(need, a.reserve);
    const paid = aerobic(fuelLimited);
    if (observation) observation.maintenance[k] = {
+    startCount: old.patches[i][k].n,
+    reserveBeforeMaintenanceKgC: a.reserve,
+    assimilatedKgC: k === 'herb' ? eat * t.assim : observation.predation.consumedKgC * t.assim,
+    requiredKgC: need,
+    paidKgC: paid,
     fuelShortfallKgC: need - fuelLimited,
     oxygenShortfallKgC: fuelLimited - paid
    };
@@ -79,6 +93,14 @@ export function stepWorld(old,forcing,model='baseline',diagnostics){
    a.n-=d;a.reserve*=1-loss;p.detritus+=deadC;l.death[k]+=d;
    const births=Math.min(a.n*t.birth,Math.max(0,a.reserve-a.n*t.body*.1)/t.body);
    a.n+=births;a.reserve-=births*t.body;l.birth[k]+=births;
+   const culled = a.n < 1e-10 ? a.n : 0;
+   if (observation) Object.assign(observation.maintenance[k], {
+    maintenanceDeaths: loss > 0 ? d * starving / loss : 0,
+    deaths: d + culled,
+    births,
+    birthCostKgC: births * t.body,
+    migration: 0
+   });
    if(a.n<1e-10){p.detritus+=a.n*t.body+a.reserve;l.death[k]+=a.n;a.n=0;a.reserve=0;}
   }
   // Microbial biomass grows from detritus, respired share oxygen constrained.
@@ -89,8 +111,13 @@ export function stepWorld(old,forcing,model='baseline',diagnostics){
   // Tiny negative roundoff is rejected beyond 1e-12, otherwise normalize to zero.
   for(const k of Object.keys(CNP)){check(p.inorganic[k]>=-1e-12,'MINERAL');p.inorganic[k]=Math.max(0,p.inorganic[k]);}
   if(aquatic){check(p.oxygen>=-1e-12,'OXYGEN');p.oxygen=Math.max(0,p.oxygen);}
+  const oxygenBeforeFinalExchange = p.oxygen;
   if (aquatic && splitOxygenExchange) exchange();
-  if (observation) observations.push(observation);
+  if (observation) {
+   observation.oxygen.beforeFinalExchangeKg = oxygenBeforeFinalExchange;
+   observation.oxygen.endKg = p.oxygen;
+   observations.push(observation);
+  }
   check([p.producer,p.detritus,p.microbe,...keys.flatMap(k=>[p[k].n,p[k].reserve])].every(nn),'NEGATIVE');
  }
  // Same-habitat movement: snapshot proportional reserve and count, no births on migration.
@@ -99,6 +126,12 @@ export function stepWorld(old,forcing,model='baseline',diagnostics){
   const fa=food(a),fb=food(b),donor=fa<fb?a:b,receiver=fa<fb?b:a;
   const frac=(fa+fb)>0?.05*Math.abs(fa-fb)/(fa+fb):0,n=donor[k].n*frac,r=donor[k].reserve*frac;
   donor[k].n-=n;donor[k].reserve-=r;receiver[k].n+=n;receiver[k].reserve+=r;l.moved[k]+=n;
+  if (diagnostics) {
+   const donorIndex = fa < fb ? i : i + 1;
+   const receiverIndex = fa < fb ? i + 1 : i;
+   observations[donorIndex].maintenance[k].migration -= n;
+   observations[receiverIndex].maintenance[k].migration += n;
+  }
  }
  s.day++;
  const t=totals(s),z=s.initial;
@@ -106,7 +139,12 @@ export function stepWorld(old,forcing,model='baseline',diagnostics){
  check(near(t.energyMJ,z.energyMJ+l.lightInMJ-l.heatOutMJ),'ENERGY');
  check(near(t.O2,z.O2+l.gasO2+O2*(l.aquaticProduction-l.aquaticRespiration)),'OXYGEN_BALANCE');
  check(near(t.herb,z.herb+l.birth.herb-l.death.herb-l.predated)&&near(t.pred,z.pred+l.birth.pred-l.death.pred),'POPULATION');
- if (diagnostics) diagnostics.push(...observations);
+ if (diagnostics) {
+  for (const [i, observation] of observations.entries()) {
+   for (const k of keys) observation.maintenance[k].endCount = s.patches[i][k].n;
+  }
+  diagnostics.push(...observations);
+ }
  return s;
 }
 export function forcingFor(s){
