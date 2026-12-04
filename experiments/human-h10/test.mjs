@@ -44,3 +44,28 @@ test('H10 actual death with remaining private resources, estate origin, replay a
  assert.equal(load(old).h10.utility.estate,undefined);
  console.log('H10_ESTATE',JSON.stringify({id:p.id,zone:p.cellId,minute:m.minute,estate:a,death:next.life.counts.deaths,residual:m.market.residual}));
 });
+
+import {verifyClaim} from './institutions.mjs';
+test('H10 actual consent-based mediation and peer learning with competing institutions',()=>{
+ const result=[];
+ for(const mode of ['community','council']){
+  const seed=createUrban(100,'normal','crossReserve','open','regional','regional','open',mode),raw=save(seed),e=run(seed,240),m=metrics(e),x=m.institutions;
+  assert.equal(save(seed),raw);assert.equal(x.learningMinute,240);assert.ok(flat(m.market.residual).every(v=>Math.abs(v)<=1e-9));
+  assert.ok(Object.values(x.zones).reduce((a,r)=>a+r.claims,0)>0);
+  assert.ok(Object.values(x.zones).reduce((a,r)=>a+r.learningRequests,0)>0);
+  assert.equal(verifyClaim(e,{minute:240,actor:'fake',owner:'fake2',zone:'A'}),false);
+  assert.deepEqual(advanceUrban(load(save(e))),advanceUrban(e));
+  const bad=JSON.parse(save(e));bad.h10.institutions.zones.A.claims++;assert.throws(()=>load(JSON.stringify(bad)),/H10_INSTITUTION_LEDGER/);
+  result.push(x);console.log('H10_INSTITUTIONS',JSON.stringify({mode,minute:m.minute,population:m.population,zones:x.zones,last:x.cases.at(-1),exchange:m.exchange.zones,residual:m.market.residual}));
+ }
+ const legacy=createUrban(10);assert.equal(load(save(legacy)).h10.institutions,undefined);
+});
+test('H10 peer learning changes authoritative individual skill under a synthetic knowledge gradient',()=>{
+ const seed=createUrban(10,'normal','shared','legacy','legacy','legacy','legacy','community');
+ seed.life.cognition.people[0].skill=.8;
+ const raw=save(seed),e=run(seed,180),m=metrics(e),x=m.institutions;
+ assert.equal(save(seed),raw);assert.ok(Object.values(x.zones).reduce((a,r)=>a+r.learned,0)>0);
+ assert.ok(Object.values(x.zones).reduce((a,r)=>a+r.skillGain,0)>0);
+ assert.ok(flat(m.market.residual).every(v=>Math.abs(v)<=1e-9));assert.deepEqual(advanceUrban(load(save(e))),advanceUrban(e));
+ console.log('H10_PEER',JSON.stringify({zones:x.zones,skills:e.life.cognition.people.map(p=>({id:p.id,skill:p.skill}))}));
+});

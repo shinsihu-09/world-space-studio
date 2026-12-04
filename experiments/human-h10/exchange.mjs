@@ -1,3 +1,4 @@
+import {recordDispute} from './institutions.mjs';
 // Optional local bilateral food exchange. Existing private stocks and wallets are authoritative.
 const LOT=.0002,ids=['A','B'],reasons=['trust','budget','price'],int=x=>Number.isSafeInteger(x)&&x>=0,check=(x,c)=>{if(!x)throw Error('H10_EXCHANGE_'+c);},row=()=>({attempts:0,settled:0,lots:0,paid:0,denied:Object.fromEntries(reasons.map(k=>[k,0]))});
 const hunger=c=>Math.min(1,c.h07.energy.deficit/(2000*c.h07.scale));
@@ -8,7 +9,7 @@ export function exchangeRound(e){const x=e.h10?.exchange;if(!x||e.life.revision=
  const [seller,buyer,sc,bc]=hunger(ca)<hunger(cb)?[a,b,ca,cb]:[b,a,cb,ca];if(seller.foodKgC<2*LOT||buyer.foodKgC>=2*LOT||hunger(bc)<.25||hunger(sc)>=.85||hunger(bc)-hunger(sc)<.15)continue;
  const base=Math.min(...Object.values(e.markets.find(m=>m.id===seller.cellId).price)),{ask,bid,reason,paid}=quoteExchange(base,hunger(sc),hunger(bc),sc.h07.trait.riskAversion,edge.trust,e.wallets[buyer.id],x.mode),r=x.zones[seller.cellId];r.attempts++;used.add(a.id);used.add(b.id);
  let lots=0;if(reason){r.denied[reason]++;}else{lots=1;check(seller.foodKgC>=2*LOT&&e.wallets[buyer.id]>=paid&&paid>=ask&&paid<=bid,'PRECONDITION');seller.foodKgC-=LOT;buyer.foodKgC+=LOT;e.wallets[buyer.id]-=paid;e.wallets[seller.id]+=paid;r.settled++;r.lots++;r.paid+=paid;edge.trust=Math.min(1000,edge.trust+2);}
- x.receipts.push({minute:x.round,zone:seller.cellId,seller:seller.id,buyer:buyer.id,ask,bid,paid,lots,reason});if(x.receipts.length>120)x.receipts.shift();
+ x.receipts.push({minute:x.round,zone:seller.cellId,seller:seller.id,buyer:buyer.id,ask,bid,paid,lots,reason});if(x.receipts.length>120)x.receipts.shift();recordDispute(e,x.receipts.at(-1),edge,bc);
  }
 }
 export function validateExchange(e){const x=e.h10?.exchange;if(!x)return e;check(['open','trusted'].includes(x.mode)&&x.round===Math.floor(e.life.revision/10)*10&&Object.keys(x.zones).sort().join(',')==='A,B'&&Array.isArray(x.receipts)&&x.receipts.length<=120,'STATE');const persons=new Set(e.life.people.map(p=>p.id)),seen=new Set();for(const id of ids){const r=x.zones[id];check(['attempts','settled','lots','paid'].every(k=>int(r[k]))&&r.lots===r.settled&&Object.keys(r.denied).length===3&&reasons.every(k=>int(r.denied[k]))&&r.attempts===r.settled+Object.values(r.denied).reduce((a,b)=>a+b,0)&&r.paid>=r.lots,'LEDGER');const receipts=x.receipts.filter(q=>q.zone===id);check(receipts.length<=r.attempts&&receipts.reduce((a,b)=>a+b.lots,0)<=r.lots&&receipts.reduce((a,b)=>a+b.paid,0)<=r.paid,'RECEIPTS');}

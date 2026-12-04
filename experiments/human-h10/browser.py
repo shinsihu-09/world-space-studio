@@ -12,6 +12,7 @@ with sync_playwright() as p:
         page.locator('#utility').select_option('regional')
         page.locator('#governance').select_option('regional')
         page.locator('#exchange').select_option('open')
+        page.locator('#institutions').select_option('community')
         page.locator('#reset').click()
         for _ in range(2):
             page.locator('#step').click()
@@ -29,6 +30,9 @@ with sync_playwright() as p:
         expect(page.locator('#utility')).to_have_value('regional')
         expect(page.locator('#governance')).to_have_value('regional')
         expect(page.locator('#exchange')).to_have_value('open')
+        expect(page.locator('#institutions')).to_have_value('community')
+        expect(page.locator('#institutionRows')).to_contain_text('학습 성공')
+        expect(page.locator('#institutionRows')).to_contain_text('거절권 확인')
         expect(page.locator('#exchangeRows')).to_contain_text('가격 거절')
         expect(page.locator('#govRows')).to_contain_text('지역 거부 조건 발생')
         expect(page.locator('#govRows')).to_contain_text('관계 추가')
