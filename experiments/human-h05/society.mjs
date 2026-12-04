@@ -1,3 +1,4 @@
+import {chooseProjects,recordProject} from '../human-h11/planner.mjs';
 import {beginBallots,recordBallot,mandate,mandateAllows,completedProject,refreshRelations} from '../human-h10/governance.mjs';
 import {createCity,advanceCity,validate as validateCity,metrics as cityMetrics} from '../human-h04/city.mjs';
 export const SCHEMA='ws-h05-society-v1';
@@ -35,9 +36,9 @@ const ext={
  for(const {p} of living(e)){if(p.ageDays<6570)continue;const tax=e.civil?(m%1440===0?3:e.wallets[p.id]>200?1:0):3;if(tax)collect(e,p.id,tax,'tax');if(s.trust[p.id]>=650&&e.wallets[p.id]>=220)collect(e,p.id,1,'donation');}
  if(s.policy==='welfare'){const ps=living(e).sort((a,b)=>e.wallets[a.p.id]-e.wallets[b.p.id]||(a.p.id<b.p.id?-1:1));for(const {p} of ps){if(e.wallets[p.id]>=250||s.cash<4)break;welfare(e,p.id,4);}}
  },
- projects(e){const s=e.society,m=e.life.revision;if(m%60!==0||s.policy!=='infrastructure')return;
+ projects(e){const s=e.society,m=e.life.revision;if(m%60!==0)return;if(!e.h11&&s.policy!=='infrastructure')return;
  const candidates=e.city.zones.flatMap(z=>keys.filter(k=>k!=='power').map(k=>({zone:z.id,service:k,need:z.service[k].denied}))).filter(x=>x.need>0).sort((a,b)=>b.need-a.need||(a.zone+a.service<b.zone+b.service?-1:1));
- for(const r of candidates.slice(0,2))auditProject(e,{...r,actor:'council',revision:m,serial:s.serial+1});
+ for(const r of chooseProjects(e,candidates)){const ok=auditProject(e,{...r,actor:'council',revision:m,serial:s.serial+1});recordProject(e,r,ok);}
  },
  after(e,prev){const s=e.society;for(const p of e.life.people)if(!Object.hasOwn(s.trust,p.id))s.trust[p.id]=500;
  // Individual feedback from actual accepted/denied access and employment receipts.
@@ -45,7 +46,7 @@ const ext={
  if(e.life.revision%60===0){refreshRelations(e);for(const t of s.edges){const a=s.trust[t.a],b=s.trust[t.b];t.trust=clamp(t.trust+(a>=500&&b>=500?5:-5));}}
  }
 };
-export function advanceSociety(previous,extension=null){validate(previous);if(previous.civil&&!extension)throw Error('H05_CIVIL_ADAPTER_REQUIRED');const combined=extension?{...ext,before(e){ext.before(e);extension.before(e);},move:extension.move,yieldFactor:extension.yieldFactor,workAllowed:extension.workAllowed,projects(e,prev){extension.recycle(e);if(extension.plan(e)!==false)ext.projects(e,prev);},after(e,prev){ext.after(e,prev);extension.after(e,prev);}}:ext;const e=advanceCity(previous,combined);if(e.life.revision%(e.life.historyStride??60)===0){e.society.history.push(metrics(e));if(e.society.history.length>2160)e.society.history.shift();}return validate(e);}
+export function advanceSociety(previous,extension=null){validate(previous);if(previous.civil&&!extension)throw Error('H05_CIVIL_ADAPTER_REQUIRED');const combined=extension?{...ext,before(e){ext.before(e);extension.before(e);},move:extension.move,yieldFactor:extension.yieldFactor,workAllowed:extension.workAllowed,projects(e,prev){extension.recycle(e);const allowed=extension.plan(e)!==false;if(allowed)ext.projects(e,prev);else if(e.h11&&e.life.revision%60===0)chooseProjects(e,[]);},after(e,prev){ext.after(e,prev);extension.after(e,prev);}}:ext;const e=advanceCity(previous,combined);if(e.life.revision%(e.life.historyStride??60)===0){e.society.history.push(metrics(e));if(e.society.history.length>2160)e.society.history.shift();}return validate(e);}
 export function metrics(e){const s=e.society,c=cityMetrics(e),alive=living(e),trust=alive.length?sum(alive.map(x=>s.trust[x.p.id]))/alive.length/1000:null;return {minute:c.minute,population:c.population,organization:s.organization,policy:s.policy,vote:{...s.vote},cash:s.cash,tax:s.tax,donation:s.donation,transfer:s.transfer,projectSpend:s.projectSpend,trust,relations:s.edges.length,meanRelation:s.edges.length?sum(s.edges.map(x=>x.trust))/s.edges.length/1000:null,counts:{...s.counts},healthCapacity:e.city.zones.map(z=>z.capacity.health),healthServed:sum(c.zones.map(z=>z.services.health.served)),healthDemand:sum(c.zones.map(z=>z.services.health.demand)),trade:c.trade,wages:c.wages,unhoused:c.unhoused,governmentResidual:residual(e),financialResidual:c.financialResidual,materialResidual:c.materialResidual,physicalResidual:c.physicalResidual};}
 export function save(e){return JSON.stringify(validate(e));}export function load(raw){check(typeof raw==='string'&&raw.length<50000000,'SAVE');return validate(JSON.parse(raw));}
 export function probeAuthority(e){const c=structuredClone(validate(e)),r={zone:'A',service:'health',actor:'council',revision:c.life.revision,serial:c.society.serial+1};const before=JSON.stringify(c);const unauthorized=project(c,{...r,actor:'private'}),stale=project(c,{...r,revision:r.revision-1}),replay=project(c,{...r,serial:c.society.serial});check(JSON.stringify(c)===before,'REJECT_MUTATION');return {unauthorized,stale,replay};}

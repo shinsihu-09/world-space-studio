@@ -19,7 +19,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node --test experiments/human-h10/test.mjs experiments/human-h09/test.mjs experiments/human-h08/test.mjs experiments/human-h07/test.mjs experiments/human-h06/test.mjs experiments/human-h05/test.mjs experiments/human-h04/test.mjs experiments/human-h03/test.mjs experiments/human-h02/test.mjs experiments/human-h01/test.mjs experiments/human-f10/test.mjs tests/u05-unified.test.mjs | tee h07-test.log
+          node --test experiments/human-h11/test.mjs experiments/human-h10/test.mjs experiments/human-h09/test.mjs experiments/human-h08/test.mjs experiments/human-h07/test.mjs experiments/human-h06/test.mjs experiments/human-h05/test.mjs experiments/human-h04/test.mjs experiments/human-h03/test.mjs experiments/human-h02/test.mjs experiments/human-h01/test.mjs experiments/human-f10/test.mjs tests/u05-unified.test.mjs | tee h07-test.log
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -65,6 +65,7 @@ jobs:
             h02-*.png
             h01-*.png
             h-f10-*.png
+            experiments/human-h11/
             experiments/human-h10/
             experiments/human-h09/
             experiments/human-h08/
@@ -176,3 +177,30 @@ jobs:
           path: |
             h10-${{ matrix.mode }}-long.log
             h10-${{ matrix.mode }}-checkpoint.json
+
+  h11-policy-and-scale:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [fixed, adaptive, scale-day]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: H11 actual minute policy comparison and 1000-agent one-day baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          node experiments/human-h11/long.mjs ${{ matrix.mode }} | tee h11-${{ matrix.mode }}.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h11-${{ matrix.mode }}
+          path: |
+            h11-${{ matrix.mode }}.log
+            h11-${{ matrix.mode }}-checkpoint.json

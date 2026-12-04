@@ -13,6 +13,7 @@ with sync_playwright() as p:
         page.locator('#governance').select_option('regional')
         page.locator('#exchange').select_option('open')
         page.locator('#institutions').select_option('community')
+        page.locator('#planner').select_option('adaptive')
         page.locator('#reset').click()
         for _ in range(2):
             page.locator('#step').click()
@@ -31,6 +32,8 @@ with sync_playwright() as p:
         expect(page.locator('#governance')).to_have_value('regional')
         expect(page.locator('#exchange')).to_have_value('open')
         expect(page.locator('#institutions')).to_have_value('community')
+        expect(page.locator('#planner')).to_have_value('adaptive')
+        expect(page.locator('#plannerRows')).to_contain_text('결과 학습')
         expect(page.locator('#institutionRows')).to_contain_text('학습 성공')
         expect(page.locator('#institutionRows')).to_contain_text('거절권 확인')
         expect(page.locator('#exchangeRows')).to_contain_text('가격 거절')
