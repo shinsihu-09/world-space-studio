@@ -149,3 +149,30 @@ jobs:
           path: |
             h09-${{ matrix.mode }}-long.log
             h09-${{ matrix.mode }}-checkpoint.json
+
+  h10-integrated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [scale, multi]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: H10 full integrated actual minute steps
+        shell: bash
+        run: |
+          set -euo pipefail
+          node experiments/human-h10/long.mjs ${{ matrix.mode }} | tee h10-${{ matrix.mode }}-long.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h10-integrated-${{ matrix.mode }}
+          path: |
+            h10-${{ matrix.mode }}-long.log
+            h10-${{ matrix.mode }}-checkpoint.json

@@ -21,3 +21,26 @@ test('H10 constitutional consent comparison and live relation change',()=>{const
 import {quoteExchange} from './exchange.mjs';
 test('H10 bilateral quote bounds, price disagreement and consent gates',()=>{assert.deepEqual(quoteExchange(2,.35,.51,1.4,500,20,'open'),{ask:7,bid:6,reason:'price',paid:0});assert.equal(quoteExchange(2,.1,.8,.6,500,0,'open').reason,'budget');assert.equal(quoteExchange(2,.1,.8,.6,500,20,'trusted').reason,'trust');const a=quoteExchange(2,.1,.8,.6,650,20,'trusted');assert.equal(a.reason,null);assert.ok(a.ask<=a.paid&&a.paid<=a.bid);});
 test('H10 actual household exchange under two norms, balances and receipt validation',()=>{const results=[];for(const mode of ['open','trusted']){const seed=createUrban(100,'normal','crossReserve','open','regional','majority',mode),raw=save(seed),e=run(seed,240),m=metrics(e),x=m.exchange;assert.equal(save(seed),raw);assert.ok(flat(m.market.residual).every(v=>Math.abs(v)<=1e-9));assert.equal(x.round,240);assert.ok(Object.values(x.zones).some(r=>r.attempts>0));if(mode==='open'){assert.ok(x.receipts.some(r=>r.lots>0));assert.ok(Object.values(x.zones).some(r=>r.denied.budget>0));}else{assert.ok(Object.values(x.zones).some(r=>r.denied.trust>0));}assert.deepEqual(advanceUrban(load(save(e))),advanceUrban(e));const bad=JSON.parse(save(e));bad.h10.exchange.zones.A.paid=-1;assert.throws(()=>load(JSON.stringify(bad)),/H10_EXCHANGE_/);results.push(m);console.log('H10_EXCHANGE',JSON.stringify({mode,minute:m.minute,population:m.population,zones:x.zones,first:x.receipts.find(r=>r.lots>0)??null,consumed:m.market.consumptionKgC,residual:m.market.residual}));}assert.ok(results[0].exchange.zones.A.settled>results[1].exchange.zones.A.settled);});
+
+// Explicit conserved synthetic fixture: move existing water from site to living owner; no new material.
+test('H10 actual death with remaining private resources, estate origin, replay and old saves',()=>{
+ let e=createUrban(10,'normal','crossReserve','open','regional','majority','open');
+ for(let i=0;i<180&&!e.life.people.some(p=>p.foodKgC>0);i++)e=advanceUrban(e);
+ const p=e.life.people.find(p=>p.foodKgC>0);assert.ok(p,'need actual purchased private food');
+ const c=e.life.cognition.people.find(x=>x.id===p.id),site=e.life.sites.find(x=>x.id===p.cellId);
+ assert.ok(c.alive&&site.waterM3>.01);
+ p.waterM3+=.01;site.waterM3-=.01;
+ // Physiological test fixture, not an observed mortality rate: balanced deficit ledger and low health.
+ c.health=.001;c.thirst=1;c.h07.water.initial+=20;c.h07.water.deficit+=20;
+ const old=save(e),next=advanceUrban(e),m=metrics(next);
+ assert.equal(save(e),old);assert.equal(next.life.cognition.people.find(x=>x.id===p.id).alive,false);
+ assert.ok(next.h08.estateFoodKgC>0&&next.h08.estateWaterM3>0);
+ const a=m.utility.estate;assert.ok(a[p.cellId].foodKgC>0&&a[p.cellId].waterM3>0);
+ assert.equal(next.life.people.find(x=>x.id===p.id).foodKgC,0);
+ assert.equal(next.life.people.find(x=>x.id===p.id).waterM3,0);
+ assert.ok(flat(m.market.residual).every(x=>Math.abs(x)<=1e-9));
+ assert.deepEqual(advanceUrban(load(save(next))),advanceUrban(next));
+ const bad=JSON.parse(save(next));bad.h10.utility.estate[p.cellId].foodKgC+=.01;assert.throws(()=>load(JSON.stringify(bad)),/H10_UTILITY_ESTATE/);
+ assert.equal(load(old).h10.utility.estate,undefined);
+ console.log('H10_ESTATE',JSON.stringify({id:p.id,zone:p.cellId,minute:m.minute,estate:a,death:next.life.counts.deaths,residual:m.market.residual}));
+});
