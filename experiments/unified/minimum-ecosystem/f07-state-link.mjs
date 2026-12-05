@@ -1,10 +1,22 @@
 import { rates } from './plant-cycle.mjs';
 import { stepWithF05Probe } from './f05-link.mjs';
 
-export function stepWithF07Opening(ledger, inputs, simulateSoil, probeColumn, diagnostic = 'baseline', { collectLimitations = false, carryTissues = false, previousTissues } = {}) {
-  if (!['baseline','without-gpp-cap','without-plant-respiration','without-senescence','without-grazing'].includes(diagnostic)) {
-    throw new Error('Unknown carbon diagnostic');
+const diagnosticModes = new Set([
+  'without-gpp-cap', 'without-plant-respiration', 'without-senescence', 'without-grazing'
+]);
+
+export function parseCarbonDiagnostic(diagnostic) {
+  if (diagnostic === 'baseline') return new Set();
+  const parts = typeof diagnostic === 'string' ? diagnostic.split('+') : [];
+  const modes = new Set(parts);
+  if (!parts.length || parts.length !== modes.size || parts.some(part => !diagnosticModes.has(part))) {
+    throw new Error('Unknown or repeated carbon diagnostic');
   }
+  return modes;
+}
+
+export function stepWithF07Opening(ledger, inputs, simulateSoil, probeColumn, diagnostic = 'baseline', { collectLimitations = false, carryTissues = false, previousTissues } = {}) {
+  const exclusions = parseCarbonDiagnostic(diagnostic);
   if (typeof probeColumn !== 'function') throw new Error('Missing F07 opening-state solver');
   const area = ledger.config.patchAreaM2;
   if (carryTissues && ledger.day>0 && previousTissues===undefined) throw new Error('Missing tissue checkpoint');
@@ -47,13 +59,13 @@ export function stepWithF07Opening(ledger, inputs, simulateSoil, probeColumn, di
         maxEvaporationKg: result.ledger.evapKgM2 * area,
         maxTranspirationKg: result.ledger.transpirationKgM2 * area,
       } : {}),
-      maxPlantGainKgC: diagnostic === 'without-gpp-cap' ? undefined : gppKgCM2 * area,
-      plantMaintenanceKgC: diagnostic === 'without-plant-respiration' ? undefined : Math.max(0, maintenance) * area
+      maxPlantGainKgC: exclusions.has('without-gpp-cap') ? undefined : gppKgCM2 * area,
+      plantMaintenanceKgC: exclusions.has('without-plant-respiration') ? undefined : Math.max(0, maintenance) * area
     };
   };
   const outcome = stepWithF05Probe(ledger, inputs, simulateSoil, resolve, {
-    suppressSenescence: diagnostic === 'without-senescence',
-    suppressGrazing: diagnostic === 'without-grazing'
+    suppressSenescence: exclusions.has('without-senescence'),
+    suppressGrazing: exclusions.has('without-grazing')
   });
   return { ...outcome, references, ...(carryTissues ? { tissueState: {
     day: outcome.ledger.day,

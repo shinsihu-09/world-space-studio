@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { registerHooks } from 'node:module';
 import { openLedger, restoreLedger, saveLedger } from './ledger.mjs';
-import { stepWithF07Opening } from './f07-state-link.mjs';
+import { parseCarbonDiagnostic, stepWithF07Opening } from './f07-state-link.mjs';
 import { harvestHerbAboveground } from './harvest.mjs';
 
-const [inputPath, outputPath, option, fractionOption, composition, etPath, mesocosmMode, ...extraArgs] = process.argv.slice(2);
-assert.ok(inputPath && outputPath, 'Usage: node innsbruck-rewetting.mjs STATION_GEOJSON OUTPUT_JSON [--start-at-target [HARVEST_FRACTION [--herb-only]] | --peak-recovery PEAK_INPUT_JSON [--carbon-budget | --gpp-limits | --without-grazing | --without-gpp-cap | --without-senescence | --reference-et-f07 ET_JSON | --reference-et-coupled ET_JSON [area | geometry | capacity | maintained]]]');
+const [inputPath, outputPath, option, fractionOption, composition, etPath, mesocosmMode, recoveryContrast, ...extraArgs] = process.argv.slice(2);
+assert.ok(inputPath && outputPath, 'Usage: node innsbruck-rewetting.mjs STATION_GEOJSON OUTPUT_JSON [--start-at-target [HARVEST_FRACTION [--herb-only]] | --peak-recovery PEAK_INPUT_JSON [--carbon-budget | --gpp-limits | --without-grazing | --without-gpp-cap | --without-senescence | --reference-et-f07 ET_JSON | --reference-et-coupled ET_JSON [area | geometry | capacity | maintained [CARBON_EXCLUSIONS]]]]');
 const peakRecovery = option === '--peak-recovery';
 assert.ok(option === undefined || option === '--start-at-target' || peakRecovery, 'Unknown initialization option');
 const harvestFraction = peakRecovery || fractionOption === undefined ? 0 : Number(fractionOption);
@@ -24,9 +24,14 @@ const budgetOptions = new Map([
   ['--without-senescence', 'without-senescence'],
 ]);
 const recordBudget = peakRecovery && budgetOptions.has(composition);
-const diagnostic = recordBudget ? budgetOptions.get(composition) : 'baseline';
+const diagnostic = recoveryContrast ?? (recordBudget ? budgetOptions.get(composition) : 'baseline');
+const exclusions = parseCarbonDiagnostic(diagnostic);
 const useReferenceEt = peakRecovery && ['--reference-et-f07', '--reference-et-coupled'].includes(composition);
 const coupleReferenceEt = composition === '--reference-et-coupled';
+assert.ok(recoveryContrast === undefined ||
+  (useReferenceEt && coupleReferenceEt && ['capacity', 'maintained'].includes(mesocosmMode) &&
+    exclusions.size > 0 && !exclusions.has('without-plant-respiration')),
+'Combined recovery exclusions require capacity or maintained mode with coupled reference ET');
 const traceGppLimits = useReferenceEt || (peakRecovery && composition === '--gpp-limits');
 assert.equal(Boolean(etPath), useReferenceEt, 'Reference ET modes require exactly one ET file');
 assert.equal(extraArgs.length, 0, 'Unexpected extra arguments');
@@ -222,8 +227,8 @@ function plantCarbonBudget(before, after, patch) {
   }
   const residualKgC = closingKgC - openingKgC - carbonNet(flows);
   assert.ok(Math.abs(residualKgC) < 1e-10, 'Daily plant carbon budget mismatch');
-  if (diagnostic === 'without-grazing') assert.equal(flows.grazingKgC, 0);
-  if (diagnostic === 'without-senescence') assert.equal(flows.senescenceKgC, 0);
+  if (exclusions.has('without-grazing')) assert.equal(flows.grazingKgC, 0);
+  if (exclusions.has('without-senescence')) assert.equal(flows.senescenceKgC, 0);
   return { openingKgC, closingKgC, ...flows, residualKgC };
 }
 
@@ -283,7 +288,9 @@ function run(scenario) {
       const { potentialKgCM2, actualKgCM2 } = limitations;
       assert.ok(Math.abs(actualKgCM2 - probeLedger.gppKgCM2) < 1e-12);
       assert.ok(actualKgCM2 <= potentialKgCM2 + 1e-12);
-      assert.ok(byPatch[patch].productionKgC <= actualKgCM2 * area + 1e-10);
+      if (!exclusions.has('without-gpp-cap')) {
+        assert.ok(byPatch[patch].productionKgC <= actualKgCM2 * area + 1e-10);
+      }
       return [patch, {
         ...limitations,
         rootZoneSaturation: next.columns[patch].rootZoneSaturation,
