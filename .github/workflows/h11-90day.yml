@@ -2,7 +2,7 @@ name: H11 1000-agent 90-day chained experiment (no deploy)
 on:
   push:
     branches: [parallel/human-f10-001]
-    paths: ['experiments/human-h11/chain.mjs', 'experiments/human-h11/chain.test.mjs', 'experiments/human-h11/roundoff.test.mjs', 'experiments/human-h11/replay-roundoff.mjs', 'experiments/human-h10/utility.mjs', '.github/workflows/h11-90day.yml']
+    paths: ['experiments/human-h11/chain.mjs', 'experiments/human-h11/chain.test.mjs', 'experiments/human-h11/roundoff.test.mjs', 'experiments/human-h11/water-precision.test.mjs', 'experiments/human-h11/replay-water.mjs', 'experiments/human-h01/life.mjs', '.github/workflows/h11-90day.yml']
 permissions:
   contents: read
 jobs:
@@ -16,9 +16,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - run: node --test experiments/human-h11/chain.test.mjs experiments/human-h11/roundoff.test.mjs
+      - run: node --test experiments/human-h11/chain.test.mjs experiments/human-h11/roundoff.test.mjs experiments/human-h11/water-precision.test.mjs
 
-  reproduce-day5:
+  reproduce-day8:
     needs: smoke
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: e9e6b297855ba26cbc9804275fa1b4d040b06c5a
+          ref: 359abc79b6754f2272a6f37ecd91e421b9a5d412
           path: old-engine
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: h11-90d-segment-1
-          run-id: 47513682647
+          run-id: 47518203102
           github-token: ${{ github.token }}
           path: old-evidence
       - name: Reproduce exact failure and compare corrected actual trajectory
@@ -48,15 +48,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p replay-evidence
-          node experiments/human-h11/replay-roundoff.mjs old-evidence/checkpoint.json old-engine | tee replay-evidence/replay.log
+          node experiments/human-h11/replay-water.mjs old-evidence/checkpoint.json old-engine | tee replay-evidence/replay.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: h11-day5-roundoff-replay
+          name: h11-day8-water-replay
           path: replay-evidence/
 
   segment-1:
-    needs: reproduce-day5
+    needs: reproduce-day8
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
