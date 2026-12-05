@@ -21,7 +21,7 @@ export function syntheticWeather(day, scenario, config) {
   };
 }
 
-export function stepPlantCycle(ledger, weatherByPatch) {
+export function stepPlantCycle(ledger, weatherByPatch, { suppressSenescence = false } = {}) {
   const day = ledger.day + 1;
   const records = [];
   const diagnostics = {};
@@ -31,9 +31,23 @@ export function stepPlantCycle(ledger, weatherByPatch) {
 
   for (const patch of Object.keys(config.initialPoolsPerPatch)) {
     const weather = weatherByPatch?.[patch] ?? syntheticWeather(day, ledger.scenario, config);
-    const { temperatureC, lightMJPerM2, rainKg } = weather;
+    const { temperatureC, lightMJPerM2, rainKg, rootZoneSaturation, maxPlantGainKgC, plantMaintenanceKgC, maxEvaporationKg, maxTranspirationKg } = weather;
     if (![temperatureC, lightMJPerM2, rainKg].every(Number.isFinite) || lightMJPerM2 < 0 || rainKg < 0) {
       throw new Error('Invalid weather for ' + patch);
+    }
+    if (rootZoneSaturation !== undefined &&
+        (!Number.isFinite(rootZoneSaturation) || rootZoneSaturation < 0 || rootZoneSaturation > 1)) {
+      throw new Error('Invalid root zone saturation for ' + patch);
+    }
+    if (maxPlantGainKgC !== undefined && (!Number.isFinite(maxPlantGainKgC) || maxPlantGainKgC < 0)) {
+      throw new Error('Invalid plant gain ceiling for ' + patch);
+    }
+    if (plantMaintenanceKgC !== undefined && (!Number.isFinite(plantMaintenanceKgC) || plantMaintenanceKgC < 0)) {
+      throw new Error('Invalid plant maintenance for ' + patch);
+    }
+    if (![maxEvaporationKg, maxTranspirationKg].every(value =>
+      value === undefined || (Number.isFinite(value) && value >= 0))) {
+      throw new Error('Invalid evapotranspiration ceiling for ' + patch);
     }
     const key = pool => patch + '/' + pool;
     const add = (process, source, destination, amounts) => {
@@ -50,9 +64,12 @@ export function stepPlantCycle(ledger, weatherByPatch) {
     const infiltration = Math.min(rainKg, Math.max(0, capacity - soil));
     const runoff = Math.max(0, rainKg - infiltration);
     const wetSoil = soil + infiltration;
-    const evaporation = Math.min(wetSoil, rates.soilEvaporationKgPerMj * lightMJPerM2 * unit(wetSoil / (capacity * 0.25)));
+    const evaporation = Math.min(wetSoil, maxEvaporationKg ??
+      (rates.soilEvaporationKgPerMj * lightMJPerM2 * unit(wetSoil / (capacity * 0.25))));
     const availableWater = wetSoil - evaporation;
-    const moisture = unit(availableWater / (capacity * 0.55));
+    const localMoisture = unit(availableWater / (capacity * 0.55));
+    const moisture = rootZoneSaturation === undefined ? localMoisture :
+      Math.min(localMoisture, unit(rootZoneSaturation / 0.55));
     const warmth = unit((temperatureC - 2) / 20);
     const light = unit(lightMJPerM2 / 15);
 
@@ -61,21 +78,36 @@ export function stepPlantCycle(ledger, weatherByPatch) {
     add('evaporation', key('soilWater'), 'atmosphere', { waterKg: evaporation });
 
     const growth = Math.min(
+      maxPlantGainKgC ?? Infinity,
       plant.carbonKg * rates.growthPerDay * light * warmth * moisture,
       availableWater / rates.transpirationKgPerKgC,
+      (maxTranspirationKg ?? Infinity) / rates.transpirationKgPerKgC,
       mineral.nitrogenKg / ratios.plant.kgNPerKgC,
       mineral.phosphorusKg / ratios.plant.kgPPerKgC
     );
     add('transpiration', key('soilWater'), 'atmosphere', { waterKg: Math.min(availableWater, growth * rates.transpirationKgPerKgC) });
     add('photosynthesis', 'atmosphere', key('plant'), { carbonKg: growth });
-    add('uptake', key('mineral'), key('plant'), {
+    const uptake = {
       nitrogenKg: Math.min(mineral.nitrogenKg, growth * ratios.plant.kgNPerKgC),
       phosphorusKg: Math.min(mineral.phosphorusKg, growth * ratios.plant.kgPPerKgC)
-    });
-    const senescence = rates.senescencePerDay;
+    };
+    add('uptake', key('mineral'), key('plant'), uptake);
+    const senescence = suppressSenescence ? 0 : rates.senescencePerDay;
     add('senescence', key('plant'), key('litter'), {
       carbonKg: plant.carbonKg * senescence, nitrogenKg: plant.nitrogenKg * senescence,
       phosphorusKg: plant.phosphorusKg * senescence
+    });
+
+    const remainingC = (plant.carbonKg + growth) - plant.carbonKg * senescence;
+    const plantRespirationKgC = plantMaintenanceKgC === undefined ? 0 :
+      Math.min(remainingC, plantMaintenanceKgC + 0.25 * growth);
+    const respiredFraction = remainingC > 0 ? plantRespirationKgC / remainingC : 0;
+    add('plant-respiration', key('plant'), 'atmosphere', { carbonKg: plantRespirationKgC });
+    add('plant-respiration-nutrients', key('plant'), key('mineral'), {
+      nitrogenKg: ((plant.nitrogenKg + uptake.nitrogenKg) -
+        plant.nitrogenKg * senescence) * respiredFraction,
+      phosphorusKg: ((plant.phosphorusKg + uptake.phosphorusKg) -
+        plant.phosphorusKg * senescence) * respiredFraction
     });
 
     const decay = rates.litterDecayPerDay * moisture * warmth * unit(decomposer.carbonKg / 0.4);
@@ -99,7 +131,7 @@ export function stepPlantCycle(ledger, weatherByPatch) {
       phosphorusKg: decomposer.phosphorusKg * turnover
     });
     diagnostics[patch] = { rainKg, runoffKg: runoff, evaporationKg: evaporation,
-      growthKgC: growth, processedKgC: processedC, returnedKgN: processedN - retainedN,
+      growthKgC: growth, plantRespirationKgC, processedKgC: processedC, returnedKgN: processedN - retainedN,
       returnedKgP: processedP - retainedP, moisture, warmth, light };
   }
   return { ledger: postDay(ledger, records), diagnostics };

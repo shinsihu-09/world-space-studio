@@ -1,6 +1,6 @@
 const elements = ['waterKg', 'carbonKg', 'nitrogenKg', 'phosphorusKg'];
 const organic = ['plant', 'herbivore', 'predator', 'decomposer', 'litter'];
-const external = ['atmosphere', 'drainage'];
+const external = ['atmosphere', 'drainage', 'harvest'];
 const cases = ['control', 'drought', 'lowInitialPlants'];
 const stock = (waterKg = 0, carbonKg = 0, nitrogenKg = 0, phosphorusKg = 0) =>
   ({ waterKg, carbonKg, nitrogenKg, phosphorusKg });
@@ -60,6 +60,7 @@ function validatePools(config, pools) {
 
 function allowed(endpoint, element, isSource) {
   if (endpoint === 'atmosphere') return element === 'waterKg' || element === 'carbonKg';
+  if (endpoint === 'harvest') return !isSource && element !== 'waterKg';
   if (endpoint === 'drainage') return !isSource && element === 'waterKg';
   return poolsFor[element].includes(endpoint.split('/')[1]);
 }
@@ -74,6 +75,10 @@ function transfer(draft, record, day, seen, dayLog) {
   const to = Object.hasOwn(draft.pools, destination);
   if ((!from && !external.includes(source)) || (!to && !external.includes(destination)) || (!from && !to)) {
     throw new Error('Invalid endpoint');
+  }
+  if ((source === 'harvest' || destination === 'harvest') &&
+      (destination !== 'harvest' || process !== 'harvest' || !source.endsWith('/plant'))) {
+    throw new Error('Invalid harvest transfer');
   }
   if (from && to) {
     const a = source.split('/')[0];

@@ -11,10 +11,10 @@ export const animalRates = Object.freeze({
 const amounts = (carbonKg = 0, nitrogenKg = 0, phosphorusKg = 0) =>
   ({ waterKg: 0, carbonKg, nitrogenKg, phosphorusKg });
 
-function feed(patch, day, consumer, food, body, prey, area, ratio, records) {
+function feed(patch, day, consumer, food, body, prey, area, ratio, records, suppressFeeding = false) {
   const rates = animalRates[consumer];
   const density = prey.carbonKg / area;
-  const demand = body.carbonKg * rates.intake * density / (density + rates.halfSaturation);
+  const demand = suppressFeeding ? 0 : body.carbonKg * rates.intake * density / (density + rates.halfSaturation);
   // Leave floating-point headroom when the prey stock is the binding limit.
   const fraction = prey.carbonKg > 0 ? Math.min(demand / prey.carbonKg, 1 - 8 * Number.EPSILON) : 0;
   const eaten = amounts(prey.carbonKg * fraction, prey.nitrogenKg * fraction, prey.phosphorusKg * fraction);
@@ -52,8 +52,8 @@ function feed(patch, day, consumer, food, body, prey, area, ratio, records) {
   };
 }
 
-export function stepFoodWeb(ledger, weatherByPatch) {
-  const plant = stepPlantCycle(ledger, weatherByPatch);
+export function stepFoodWeb(ledger, weatherByPatch, { suppressSenescence = false, suppressGrazing = false } = {}) {
+  const plant = stepPlantCycle(ledger, weatherByPatch, { suppressSenescence });
   const day = plant.ledger.day;
   const records = [...plant.ledger.days.at(-1)];
   const { patchAreaM2, organicMassRatios, initialPoolsPerPatch } = ledger.config;
@@ -62,7 +62,7 @@ export function stepFoodWeb(ledger, weatherByPatch) {
   for (const patch of Object.keys(initialPoolsPerPatch)) {
     const pool = name => plant.ledger.pools[patch + '/' + name];
     const herbivore = feed(patch, day, 'herbivore', 'plant', pool('herbivore'), pool('plant'),
-      patchAreaM2, organicMassRatios.herbivore, records);
+      patchAreaM2, organicMassRatios.herbivore, records, suppressGrazing);
     const predator = feed(patch, day, 'predator', 'herbivore', pool('predator'), herbivore.surviving,
       patchAreaM2, organicMassRatios.predator, records);
     diagnostics[patch] = { ...plant.diagnostics[patch], herbivore: herbivore.diagnostics, predator: predator.diagnostics };
