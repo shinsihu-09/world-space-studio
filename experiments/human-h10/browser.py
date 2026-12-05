@@ -38,6 +38,8 @@ with sync_playwright() as p:
         expect(page.locator('#trade')).to_have_value('cargo')
         expect(page.locator('#cohort')).to_have_value('exact')
         expect(page.locator('#cohortRows')).to_contain_text('개별 복귀')
+        expect(page.locator('#survivalRows')).to_contain_text('B 에너지 부족 사망')
+        expect(page.locator('#survivalRows')).to_contain_text('A 현금·예금 0명')
         expect(page.locator('#tradeRows')).to_contain_text('화물 1회 한도 kg C')
         expect(page.locator('#plannerRows')).to_contain_text('결과 학습')
         expect(page.locator('#institutionRows')).to_contain_text('학습 성공')

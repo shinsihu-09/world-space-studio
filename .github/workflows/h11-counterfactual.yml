@@ -1,0 +1,48 @@
+name: H11 paired environment and policy sensitivity (no deploy)
+on:
+  push:
+    branches: [parallel/human-f10-001]
+    paths: ['experiments/human-h11/counterfactual.mjs','experiments/human-h11/counterfactual.test.mjs','experiments/human-h11/counterfactual-run.mjs','experiments/human-h11/survival.mjs','.github/workflows/h11-counterfactual.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node --test experiments/human-h11/counterfactual.test.mjs
+  paired:
+    needs: smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [1, 17, 97]
+        environment: [normal, soil-stress]
+        policy: [fixed, adaptive]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Actual 100-agent 15-day matched sensitivity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p cf-evidence
+          node experiments/human-h11/counterfactual-run.mjs ${{ matrix.seed }} ${{ matrix.environment }} ${{ matrix.policy }} | tee cf-evidence/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h11-cf-${{ matrix.seed }}-${{ matrix.environment }}-${{ matrix.policy }}
+          path: cf-evidence/
+          retention-days: 90
