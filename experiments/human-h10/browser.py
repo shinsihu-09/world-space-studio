@@ -14,6 +14,7 @@ with sync_playwright() as p:
         page.locator('#exchange').select_option('open')
         page.locator('#institutions').select_option('community')
         page.locator('#planner').select_option('adaptive')
+        page.locator('#trade').select_option('cargo')
         page.locator('#reset').click()
         for _ in range(2):
             page.locator('#step').click()
@@ -33,6 +34,8 @@ with sync_playwright() as p:
         expect(page.locator('#exchange')).to_have_value('open')
         expect(page.locator('#institutions')).to_have_value('community')
         expect(page.locator('#planner')).to_have_value('adaptive')
+        expect(page.locator('#trade')).to_have_value('cargo')
+        expect(page.locator('#tradeRows')).to_contain_text('화물 1회 한도 kg C')
         expect(page.locator('#plannerRows')).to_contain_text('결과 학습')
         expect(page.locator('#institutionRows')).to_contain_text('학습 성공')
         expect(page.locator('#institutionRows')).to_contain_text('거절권 확인')
