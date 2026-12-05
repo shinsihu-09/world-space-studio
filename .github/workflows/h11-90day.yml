@@ -2,7 +2,7 @@ name: H11 1000-agent 90-day chained experiment (no deploy)
 on:
   push:
     branches: [parallel/human-f10-001]
-    paths: ['experiments/human-h11/chain.mjs', 'experiments/human-h11/chain.test.mjs', '.github/workflows/h11-90day.yml']
+    paths: ['experiments/human-h11/chain.mjs', 'experiments/human-h11/chain.test.mjs', 'experiments/human-h11/roundoff.test.mjs', 'experiments/human-h11/replay-roundoff.mjs', 'experiments/human-h10/utility.mjs', '.github/workflows/h11-90day.yml']
 permissions:
   contents: read
 jobs:
@@ -16,10 +16,47 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - run: node --test experiments/human-h11/chain.test.mjs
+      - run: node --test experiments/human-h11/chain.test.mjs experiments/human-h11/roundoff.test.mjs
+
+  reproduce-day5:
+    needs: smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: e9e6b297855ba26cbc9804275fa1b4d040b06c5a
+          path: old-engine
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: h11-90d-segment-1
+          run-id: 47513682647
+          github-token: ${{ github.token }}
+          path: old-evidence
+      - name: Reproduce exact failure and compare corrected actual trajectory
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p replay-evidence
+          node experiments/human-h11/replay-roundoff.mjs old-evidence/checkpoint.json old-engine | tee replay-evidence/replay.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h11-day5-roundoff-replay
+          path: replay-evidence/
 
   segment-1:
-    needs: smoke
+    needs: reproduce-day5
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
