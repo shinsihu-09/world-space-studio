@@ -1,0 +1,189 @@
+name: H11 1000-agent 90-day chained experiment (no deploy)
+on:
+  push:
+    branches: [parallel/human-f10-001]
+    paths: ['experiments/human-h11/chain.mjs', 'experiments/human-h11/chain.test.mjs', '.github/workflows/h11-90day.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node --test experiments/human-h11/chain.test.mjs
+
+  segment-1:
+    needs: smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Actual minute steps 0 to 21600
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          node experiments/human-h11/chain.mjs 0 21600 - evidence | tee evidence/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h11-90d-segment-1
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 90
+
+  segment-2:
+    needs: segment-1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: h11-90d-segment-1
+          path: previous
+      - name: Actual minute steps 21600 to 43200
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          node experiments/human-h11/chain.mjs 21600 43200 previous/checkpoint.json evidence | tee evidence/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h11-90d-segment-2
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 90
+
+  segment-3:
+    needs: segment-2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: h11-90d-segment-2
+          path: previous
+      - name: Actual minute steps 43200 to 64800
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          node experiments/human-h11/chain.mjs 43200 64800 previous/checkpoint.json evidence | tee evidence/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h11-90d-segment-3
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 90
+
+  segment-4:
+    needs: segment-3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: h11-90d-segment-3
+          path: previous
+      - name: Actual minute steps 64800 to 86400
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          node experiments/human-h11/chain.mjs 64800 86400 previous/checkpoint.json evidence | tee evidence/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h11-90d-segment-4
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 90
+
+  segment-5:
+    needs: segment-4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: h11-90d-segment-4
+          path: previous
+      - name: Actual minute steps 86400 to 108000
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          node experiments/human-h11/chain.mjs 86400 108000 previous/checkpoint.json evidence | tee evidence/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h11-90d-segment-5
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 90
+
+  segment-6:
+    needs: segment-5
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: h11-90d-segment-5
+          path: previous
+      - name: Actual minute steps 108000 to 129600
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          node experiments/human-h11/chain.mjs 108000 129600 previous/checkpoint.json evidence | tee evidence/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h11-90d-segment-6
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 90
