@@ -42,7 +42,13 @@ assert.ok(composition === undefined || recordBudget || (!peakRecovery && herbOnl
 
 function validatePeakInput(data) {
   const keys = (object, expected) => assert.deepEqual(Object.keys(object).sort(), [...expected].sort());
-  keys(data, ['asOf', 'community', 'carbonFraction', 'assumedShootResidualPerHarvest', 'conditions']);
+  const permitted = ['asOf', 'community', 'carbonFraction', 'assumedShootResidualPerHarvest', 'conditions'];
+  if (Object.hasOwn(data, 'herbSlaScale')) {
+    permitted.push('herbSlaScale');
+    assert.ok(Number.isFinite(data.herbSlaScale) && data.herbSlaScale >= 0.25 && data.herbSlaScale <= 4,
+      'Invalid herb leaf area scale');
+  }
+  keys(data, permitted);
   assert.equal(data.asOf, '2021-08-03');
   assert.ok(['fast', 'slow'].includes(data.community), 'Invalid peak community');
   assert.ok(data.carbonFraction > 0 && data.carbonFraction <= 1 && typeof data.carbonFraction === 'number');
@@ -256,7 +262,7 @@ function run(scenario) {
   const carbonTotals = recordBudget ? emptyCarbonFlows() : null;
   let maxDailyBudgetResidualKgC = 0;
   const advance = (state, inputs, previousTissues) =>
-    stepWithF07Opening(state, inputs, simulateSoil, probeColumn, diagnostic, { carryTissues: true, previousTissues, collectLimitations: traceGppLimits });
+    stepWithF07Opening(state, inputs, simulateSoil, probeColumn, diagnostic, { carryTissues: true, previousTissues, collectLimitations: traceGppLimits, herbSlaScale: peakInput?.herbSlaScale });
   const rows = forcing.map((day, index) => {
     const referenceEtKgM2 = referenceEt?.daily.et0_fao_evapotranspiration[index];
     const applied = Object.fromEntries(patches.map(patch => [patch, waterInput(ledger, patch, day, scenario)]));

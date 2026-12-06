@@ -15,7 +15,7 @@ export function parseCarbonDiagnostic(diagnostic) {
   return modes;
 }
 
-export function stepWithF07Opening(ledger, inputs, simulateSoil, probeColumn, diagnostic = 'baseline', { collectLimitations = false, carryTissues = false, previousTissues } = {}) {
+export function stepWithF07Opening(ledger, inputs, simulateSoil, probeColumn, diagnostic = 'baseline', { collectLimitations = false, carryTissues = false, previousTissues, herbSlaScale } = {}) {
   const exclusions = parseCarbonDiagnostic(diagnostic);
   if (typeof probeColumn !== 'function') throw new Error('Missing F07 opening-state solver');
   const area = ledger.config.patchAreaM2;
@@ -32,7 +32,7 @@ export function stepWithF07Opening(ledger, inputs, simulateSoil, probeColumn, di
       C: p(key).carbonKg / area, N: p(key).nitrogenKg / area, P: p(key).phosphorusKg / area
     });
     const result = probeColumn({
-      collectLimitations, carryTissues, previousTissues: previousTissues?.patches[patch],
+      collectLimitations, carryTissues, herbSlaScale, previousTissues: previousTissues?.patches[patch],
       capacityKgM2: ledger.config.soilWaterCapacityKgPerPatch / area,
       opening: {
         waterKgM2: p('soilWater').waterKg / area, plant: organic('plant'), litter: organic('litter'),

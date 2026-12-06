@@ -26,7 +26,7 @@ function init(capacity,preset,nutrientScale){
  const s={seconds:0,capacity,water:capacity*(preset==='dry'?.15:.65),stocks,ledger:{rainKgM2:0,evapKgM2:0,transpirationKgM2:0,runoffKgM2:0,gppKgCM2:0,autotrophicRespKgCM2:0,heterotrophicRespKgCM2:0,mortalityKgCM2:0,litterDecompositionKgCM2:0,mineralizationKgCM2:0,nUptakeKgM2:0,pUptakeKgM2:0},byType:Object.fromEntries(TYPES.map(p=>[p.id,{gpp:0,resp:0,mortality:0,transpiration:0}])),maxResiduals:{C:0,N:0,P:0,water:0}};
  s.initial={...Object.fromEntries(E.map(k=>[k,total(s,k)])),water:s.water};return s;
 }
-function step(s,{rain,light,temp,demand,rootZoneSaturation=1},observe){
+function step(s,{rain,light,temp,demand,rootZoneSaturation=1},observe,types=TYPES){
  check([rain,light,demand].every(nn)&&Number.isFinite(temp)&&temp>=-40&&temp<=60,'FORCING');
  // Local stock authority, one paired debit/credit for each real transfer.
  const move=(k,from,to,q)=>{check(nn(q)&&q<=s.stocks[k][from],'TRANSFER');if(q===0)return;s.stocks[k]=transferStock(s.stocks[k],{from,to,amount:q,unit:'kg_'+k},'kg_'+k);};
@@ -43,12 +43,12 @@ function step(s,{rain,light,temp,demand,rootZoneSaturation=1},observe){
  const minC=s.stocks.C.soil*soilF;L.mineralizationKgCM2+=minC;L.heterotrophicRespKgCM2+=minC;
  for(const k of E)move(k,'soil',k==='C'?'air':'available',s.stocks[k].soil*soilF);
  // Maintenance consumes tissue C; corresponding N/P released to available.
- for(const p of TYPES)for(let j=0;j<3;j++){const n=pname(p,T[j]),f=-Math.expm1(-p.maintenance[j]*q10*DT/DAY),c=s.stocks.C[n]*f;
+ for(const p of types)for(let j=0;j<3;j++){const n=pname(p,T[j]),f=-Math.expm1(-p.maintenance[j]*q10*DT/DAY),c=s.stocks.C[n]*f;
   move('C',n,'air',c);for(const k of ['N','P'])move(k,n,'available',s.stocks[k][n]*f);L.autotrophicRespKgCM2+=c;s.byType[p.id].resp+=c;
  }
- const lai=TYPES.map(p=>s.stocks.C[pname(p,'leaf')]*p.sla),laiSum=sum(lai),absorbed=1-Math.exp(-.5*laiSum);
- const potential=TYPES.map((p,i)=>laiSum>0?light*.45*DT*absorbed*lai[i]/laiSum*p.lue*moisture*temperature:0);
- const needN=TYPES.map((p,i)=>potential[i]*.75*sum(p.allocation.map((a,j)=>a/p.cn[j]))),needP=TYPES.map((p,i)=>potential[i]*.75*sum(p.allocation.map((a,j)=>a/p.cp[j]))),needWater=TYPES.map((p,i)=>potential[i]/p.wue);
+ const lai=types.map(p=>s.stocks.C[pname(p,'leaf')]*p.sla),laiSum=sum(lai),absorbed=1-Math.exp(-.5*laiSum);
+ const potential=types.map((p,i)=>laiSum>0?light*.45*DT*absorbed*lai[i]/laiSum*p.lue*moisture*temperature:0);
+ const needN=types.map((p,i)=>potential[i]*.75*sum(p.allocation.map((a,j)=>a/p.cn[j]))),needP=types.map((p,i)=>potential[i]*.75*sum(p.allocation.map((a,j)=>a/p.cp[j]))),needWater=types.map((p,i)=>potential[i]/p.wue);
  // Both PFTs compete simultaneously for the same finite resources.
  const cap=(have,need)=>need>0?clamp(have/need):1;
  const potentialC=sum(potential),waterNeed=sum(needWater);
@@ -66,11 +66,11 @@ function step(s,{rain,light,temp,demand,rootZoneSaturation=1},observe){
    temperature:[absorbed,1,moisture,clamp(temperature*1.25)]
   };
   const sensitivity=Object.fromEntries(Object.entries(alternatives).map(([name,[a,e,w,t]])=>{
-   const candidate=TYPES.map((p,i)=>laiSum>0?light*.45*DT*a*lai[i]/laiSum*p.lue*e*w*t:0);
+   const candidate=types.map((p,i)=>laiSum>0?light*.45*DT*a*lai[i]/laiSum*p.lue*e*w*t:0);
    const gross=sum(candidate);
-   const n=sum(candidate.map((v,i)=>v*.75*sum(TYPES[i].allocation.map((a,j)=>a/TYPES[i].cn[j]))));
-   const ph=sum(candidate.map((v,i)=>v*.75*sum(TYPES[i].allocation.map((a,j)=>a/TYPES[i].cp[j]))));
-   const water=sum(candidate.map((v,i)=>v/TYPES[i].wue));
+   const n=sum(candidate.map((v,i)=>v*.75*sum(types[i].allocation.map((a,j)=>a/types[i].cn[j]))));
+   const ph=sum(candidate.map((v,i)=>v*.75*sum(types[i].allocation.map((a,j)=>a/types[i].cp[j]))));
+   const water=sum(candidate.map((v,i)=>v/types[i].wue));
    const limit=Math.min(cap(s.stocks.C.air,gross),cap(s.stocks.N.available,n),cap(s.stocks.P.available,ph),
     cap(s.water,water),cap(demand,water));
    return [name,{potentialKgCM2:gross,actualKgCM2:gross*limit*(1-16*Number.EPSILON)}];
@@ -78,7 +78,7 @@ function step(s,{rain,light,temp,demand,rootZoneSaturation=1},observe){
   observe({caps,activeCap,potentialC,gpp:potentialC*factor,waterNeed,demand,moisture,temperature,absorbed,sensitivity});
  }
  let trans=0;
- for(let i=0;i<TYPES.length;i++){const p=TYPES[i],g=potential[i]*factor,resp=g*.25,net=g-resp,w=g/p.wue;
+ for(let i=0;i<types.length;i++){const p=types[i],g=potential[i]*factor,resp=g*.25,net=g-resp,w=g/p.wue;
   move('C','air','labile',g);move('C','labile','air',resp);
   for(let j=0;j<3;j++){const n=pname(p,T[j]),c=j===2?s.stocks.C.labile:Math.min(s.stocks.C.labile,net*p.allocation[j]),nq=Math.min(s.stocks.N.available,c/p.cn[j]),pq=Math.min(s.stocks.P.available,c/p.cp[j]);
    check(near(nq,c/p.cn[j])&&near(pq,c/p.cp[j]),'NUTRIENT');move('C','labile',n,c);move('N','available',n,nq);move('P','available',n,pq);L.nUptakeKgM2+=nq;L.pUptakeKgM2+=pq;}
@@ -86,7 +86,7 @@ function step(s,{rain,light,temp,demand,rootZoneSaturation=1},observe){
   L.gppKgCM2+=g;L.autotrophicRespKgCM2+=resp;s.byType[p.id].gpp+=g;s.byType[p.id].resp+=resp;s.byType[p.id].transpiration+=take;
  }
  const evap=Math.min(s.water,Math.max(0,demand-trans)*Math.exp(-.5*laiSum));s.water-=evap;L.evapKgM2+=evap;L.transpirationKgM2+=trans;
- for(const p of TYPES)for(let j=0;j<3;j++){const n=pname(p,T[j]),f=-Math.expm1(-(p.turnover[j]+.012*(1-moisture))*DT/DAY),c=s.stocks.C[n]*f;bundle(n,'litter',f);L.mortalityKgCM2+=c;s.byType[p.id].mortality+=c;}
+ for(const p of types)for(let j=0;j<3;j++){const n=pname(p,T[j]),f=-Math.expm1(-(p.turnover[j]+.012*(1-moisture))*DT/DAY),c=s.stocks.C[n]*f;bundle(n,'litter',f);L.mortalityKgCM2+=c;s.byType[p.id].mortality+=c;}
  for(const k of E){check(Object.values(s.stocks[k]).every(nn)&&near(total(s,k),before[k])&&near(total(s,k),s.initial[k]),'ELEMENT_BALANCE');s.maxResiduals[k]=Math.max(s.maxResiduals[k],Math.abs(total(s,k)-s.initial[k]));}
  check(nn(s.water)&&s.water<=s.capacity&&trans+evap<=demand+1e-10&&near(s.water,w0+rain-runoff-trans-evap),'WATER_INTERVAL');
  const expected=sum([s.initial.water,L.rainKgM2,-L.runoffKgM2,-L.transpirationKgM2,-L.evapKgM2]);check(near(s.water,expected),'WATER_TOTAL');s.maxResiduals.water=Math.max(s.maxResiduals.water,Math.abs(s.water-expected));s.seconds+=DT;
@@ -119,7 +119,9 @@ export function runBGCWithWeather({capacityKgM2, preset='wet', nutrientScale=1, 
 }
 
 // One-day comparison initialized from the receiving ledger, in kg per m².
-export function probeBGCOpening({capacityKgM2, opening, weather, collectLimitations=false, carryTissues=false, previousTissues}) {
+export function probeBGCOpening({capacityKgM2, opening, weather, collectLimitations=false, carryTissues=false, previousTissues, herbSlaScale=1}) {
+ check(Number.isFinite(herbSlaScale)&&herbSlaScale>=0.25&&herbSlaScale<=4,'HERB_SLA_SCALE');
+ const types=herbSlaScale===1?TYPES:TYPES.map(p=>p.id==='herb'?{...p,sla:p.sla*herbSlaScale}:p);
  const s=init(capacityKgM2,'wet',1);
  const {waterKgM2,plant,litter,mineral}=opening;
  check(nn(waterKgM2)&&waterKgM2<=s.capacity&&
@@ -169,7 +171,7 @@ export function probeBGCOpening({capacityKgM2, opening, weather, collectLimitati
    total.actualKgCM2+=result.actualKgCM2;
   }
  } : undefined;
- for(let i=0;i<1440;i++)step(s,forcing,observe);
+ for(let i=0;i<1440;i++)step(s,forcing,observe,types);
  return {initial:{...s.initial},ledger:{...s.ledger},maxResiduals:{...s.maxResiduals},
   ...(collectLimitations?{limitations}:{}),
   ...(carryTissues?{openingTissues,closingTissues:tissueSnapshot()}:{})};
