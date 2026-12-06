@@ -1,0 +1,56 @@
+name: H11 90-day matched policy and environment sensitivity (no deploy)
+on:
+  push:
+    branches: [parallel/human-h11-long-cf-001]
+    paths: ['experiments/human-h11/counterfactual-90day.mjs','.github/workflows/h11-long-counterfactual.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: |
+          set -euo pipefail
+          node --test experiments/human-h11/counterfactual.test.mjs
+          for env in normal soil-stress; do
+            for policy in fixed adaptive; do
+              node experiments/human-h11/counterfactual-90day.mjs 1 "$env" "$policy" "smoke-$env-$policy" smoke
+            done
+          done
+  paired:
+    needs: smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        seed: [1, 17, 97]
+        environment: [normal, soil-stress]
+        policy: [fixed, adaptive]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Actual 100-agent 90-day matched sensitivity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p long-cf-evidence
+          node experiments/human-h11/counterfactual-90day.mjs ${{ matrix.seed }} ${{ matrix.environment }} ${{ matrix.policy }} long-cf-evidence | tee long-cf-evidence/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h11-long-cf-${{ matrix.seed }}-${{ matrix.environment }}-${{ matrix.policy }}
+          path: long-cf-evidence/
+          retention-days: 90
