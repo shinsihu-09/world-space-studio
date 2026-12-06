@@ -1,3 +1,4 @@
+import {addCarbon,validCarbon} from '../human-h11/carbon-precision.mjs';
 import {initPerson,validateH07} from '../human-h07/cognition.mjs';
 import {STEP,SCHEMA,createCognition,migrateVillageObservation,propose,applyReceipts} from '../human-f10/policy.mjs';
 export const VERSION='ws-h01-life-v1';
@@ -37,8 +38,8 @@ export function validate(t){
  for(const p of t.people)check(ident(p.id)&&ident(p.household)&&['A','B'].includes(p.cellId)&&integer(p.ageDays)&&['M','F'].includes(p.sex)&&nn(p.waterM3)&&nn(p.foodKgC)&&integer(p.educationMinutes)&&(p.pregnancyDays===null||(p.sex==='F'&&integer(p.pregnancyDays)&&p.pregnancyDays<280)),'PERSON');
  for(const p of t.cognition.people)check(typeof p.alive==='boolean'&&['hunger','thirst','fatigue','health','skill'].every(k=>nn(p[k])&&p[k]<=1)&&Array.isArray(p.memory)&&p.memory.length<=16&&p.memory.every(m=>typeof m.tick==='string'&&/^\d+$/.test(m.tick)&&BigInt(m.tick)<BigInt(t.cognition.tick)&&typeof m.accepted==='boolean'&&['drink','eat','rest','work','seekWater','seekFood','shelter','observe','move','study'].includes(m.kind)),'COGNITION');
  if(t.cognition.h07)validateH07(t.cognition);
- for(const s of t.sites)check(nn(s.waterM3)&&(s.waterRoundoff===undefined||(Number.isFinite(s.waterRoundoff)&&Math.abs(s.waterRoundoff)<=Number.EPSILON*Math.max(1,s.waterM3)))&&nn(s.foodKgC)&&nn(s.risk)&&s.risk<=1&&typeof s.school==='boolean','SITE');
- check(integer(t.initial?.population)&&nn(t.initial?.waterM3)&&nn(t.initial?.foodKgC)&&nn(t.consumed?.waterM3)&&nn(t.consumed?.foodKgC)&&Object.keys(counts()).every(k=>integer(t.counts?.[k]))&&integer(t.birthSerial)&&Array.isArray(t.history)&&t.history.length<=2160&&Array.isArray(t.last)&&t.last.length<=2048&&Array.isArray(t.events)&&t.events.length<=256,'LEDGER');
+ for(const s of t.sites)check(nn(s.waterM3)&&(s.waterRoundoff===undefined||(Number.isFinite(s.waterRoundoff)&&Math.abs(s.waterRoundoff)<=Number.EPSILON*Math.max(1,s.waterM3)))&&nn(s.foodKgC)&&validCarbon(s,['foodKgC'])&&nn(s.risk)&&s.risk<=1&&typeof s.school==='boolean','SITE');
+ check(integer(t.initial?.population)&&nn(t.initial?.waterM3)&&nn(t.initial?.foodKgC)&&nn(t.consumed?.waterM3)&&nn(t.consumed?.foodKgC)&&validCarbon(t.consumed,['foodKgC'])&&Object.keys(counts()).every(k=>integer(t.counts?.[k]))&&integer(t.birthSerial)&&Array.isArray(t.history)&&t.history.length<=2160&&Array.isArray(t.last)&&t.last.length<=2048&&Array.isArray(t.events)&&t.events.length<=256,'LEDGER');
  if(t.historyStride!==undefined)check([60,1440].includes(t.historyStride),'HISTORY_STRIDE');
  if(t.marketBoundary!==undefined)check(nn(t.marketBoundary.inKgC)&&nn(t.marketBoundary.outKgC),'MARKET_BOUNDARY');
  const m=metrics(t);check(m.residual.population===0&&Object.values(m.regional).reduce((a,b)=>a+b,0)===m.population&&close(m.residual.water,0)&&close(m.residual.food,0),'BALANCE');return t;
@@ -52,9 +53,9 @@ export function advanceLife(previous,market=null){
  const receipts=ordered.map(q=>{
   const p=byId.get(q.agentId),a=sites.get(p.cellId);let accepted=true,reason='accepted';
   if(q.kind==='seekWater'||q.kind==='seekFood'){
-   const k=q.kind==='seekWater'?'waterM3':'foodKgC';accepted=a[k]>=q.amount;if(q.kind==='seekFood'&&market){const result=market.buy(q,p,a);accepted=result.accepted;if(!accepted)reason=result.reason;}if(q.kind==='seekWater'&&accepted&&market?.access&&!market.access(q,p,a)){accepted=false;reason='service_capacity';}if(accepted){if(k==='waterM3')addSiteWater(a,-q.amount);else a[k]-=q.amount;p[k]+=q.amount;}
+   const k=q.kind==='seekWater'?'waterM3':'foodKgC';accepted=a[k]>=q.amount;if(q.kind==='seekFood'&&market){const result=market.buy(q,p,a);accepted=result.accepted;if(!accepted)reason=result.reason;}if(q.kind==='seekWater'&&accepted&&market?.access&&!market.access(q,p,a)){accepted=false;reason='service_capacity';}if(accepted){if(k==='waterM3')addSiteWater(a,-q.amount);else addCarbon(a,k,-q.amount);p[k]+=q.amount;}
   }else if(q.kind==='drink'||q.kind==='eat'){
-   const k=q.kind==='drink'?'waterM3':'foodKgC';accepted=p[k]>=q.amount;if(accepted){p[k]-=q.amount;t.consumed[k]+=q.amount;}
+   const k=q.kind==='drink'?'waterM3':'foodKgC';accepted=p[k]>=q.amount;if(accepted){p[k]-=q.amount;if(k==='foodKgC')addCarbon(t.consumed,k,q.amount);else t.consumed[k]+=q.amount;}
   }else if(q.kind==='move'){
    accepted=!t.blocked&&sites.has(q.destination)&&q.destination!==p.cellId&&(!market?.move||market.move(q,p,a));
    if(accepted){const from=p.cellId;p.cellId=q.destination;t.counts.moves++;event.push({kind:'move',id:p.id,from,to:p.cellId});}
