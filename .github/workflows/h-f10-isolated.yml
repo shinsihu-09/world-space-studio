@@ -19,7 +19,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node --test experiments/human-h11/carbon-precision.test.mjs experiments/human-h11/counterfactual.test.mjs experiments/human-h11/water-precision.test.mjs experiments/human-h11/roundoff.test.mjs experiments/human-h11/test.mjs experiments/human-h10/test.mjs experiments/human-h09/test.mjs experiments/human-h08/test.mjs experiments/human-h07/test.mjs experiments/human-h06/test.mjs experiments/human-h05/test.mjs experiments/human-h04/test.mjs experiments/human-h03/test.mjs experiments/human-h02/test.mjs experiments/human-h01/test.mjs experiments/human-f10/test.mjs tests/u05-unified.test.mjs | tee h07-test.log
+          node --test experiments/human-h11/feedback.test.mjs experiments/human-h11/carbon-precision.test.mjs experiments/human-h11/counterfactual.test.mjs experiments/human-h11/water-precision.test.mjs experiments/human-h11/roundoff.test.mjs experiments/human-h11/test.mjs experiments/human-h10/test.mjs experiments/human-h09/test.mjs experiments/human-h08/test.mjs experiments/human-h07/test.mjs experiments/human-h06/test.mjs experiments/human-h05/test.mjs experiments/human-h04/test.mjs experiments/human-h03/test.mjs experiments/human-h02/test.mjs experiments/human-h01/test.mjs experiments/human-f10/test.mjs tests/u05-unified.test.mjs | tee h07-test.log
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

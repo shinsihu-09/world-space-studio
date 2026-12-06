@@ -1,0 +1,47 @@
+name: H11 technology and environment yield channel sensitivity (no deploy)
+on:
+  push:
+    branches: [parallel/human-f10-001]
+    paths: ['experiments/human-h11/feedback.mjs','experiments/human-h11/feedback.test.mjs','experiments/human-h11/feedback-run.mjs','.github/workflows/h11-feedback.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node --test experiments/human-h11/feedback.test.mjs
+  paired:
+    needs: smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [1, 17, 97]
+        mode: [full, no-tech, no-env, neither]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Actual 100-agent seven-day yield-channel comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p feedback-evidence
+          node experiments/human-h11/feedback-run.mjs ${{ matrix.seed }} ${{ matrix.mode }} | tee feedback-evidence/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h11-feedback-${{ matrix.seed }}-${{ matrix.mode }}
+          path: feedback-evidence/
+          retention-days: 90

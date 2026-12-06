@@ -1,3 +1,4 @@
+import {feedback,validateFeedback} from '../human-h11/feedback.mjs';
 import {addCarbon,validCarbon} from '../human-h11/carbon-precision.mjs';
 import {cargo,recordShipment} from '../human-h11/trade.mjs';
 import {reserveRoad,freightGate} from '../human-h10/roads.mjs';
@@ -11,7 +12,7 @@ function log(e,kind,details={}){const c=e.civil;c.events.push({minute:e.life.rev
 function audit(e){const c=e.civil,alive=new Set(e.life.cognition.people.filter(p=>p.alive).map(p=>p.id));return {pollution:c.pollutionKgC-c.pollutedKgC+c.cleanedKgC,migration:e.life.counts.moves-c.migrations,info:c.infoRequests-c.infoSent-c.infoDenied,regionPopulation:sum(ids.map(id=>e.life.people.filter(p=>p.cellId===id&&alive.has(p.id)).length))-alive.size,policy:c.policyRequests-c.policyApproved-c.policyRejected};}
 export function validate(e){validateSociety(e);const c=e.civil;check(c?.schema===SCHEMA&&modes.includes(c.mode)&&c.zones?.length===2&&c.zones.every((z,i)=>z.id===ids[i]&&nn(z.climate)&&z.climate<=1&&nn(z.knowledge)&&z.knowledge<=1&&nn(z.erosion)&&z.erosion<=1&&int(z.learning))&&[60,1440].includes(e.life.historyStride),'STATE');
  check(['pollutionKgC','pollutedKgC','cleanedKgC','waterRelocatedM3','landM2','recycledKg','rebalancedKgC'].every(k=>nn(c[k]))&&validCarbon(c,['pollutionKgC'])&&['migrations','migrationDenied','infoRequests','infoSent','infoDenied','policyRequests','policyApproved','policyRejected','policyProjects','policyTransfers','migrationUsed','householdTransfers','serviceCompensation'].every(k=>int(c[k]))&&ids.every(id=>int(c.dividends?.[id])&&int(c.utilityPayments?.[id]))&&c.serviceCompensation<=e.city.costs.operation&&c.migrationUsed<=12*(e.life.initial.population>100?10:1)&&Array.isArray(c.events)&&c.events.length<=120&&Array.isArray(c.history)&&c.history.length<=100&&c.landM2===sum(e.city.zones.map(z=>z.usedM2)),'LEDGER');
- check(Object.values(audit(e)).every(x=>Math.abs(x)<=1e-9),'BALANCE');return e;}
+ check(Object.values(audit(e)).every(x=>Math.abs(x)<=1e-9),'BALANCE');return validateFeedback(e);}
 export function createCivilization(n=100,mode='normal'){check([10,100,1000].includes(n)&&modes.includes(mode),'MODE');const e=createSociety(n);e.life.historyStride=1440;
  const c={schema:SCHEMA,mode,zones:[{id:'A',climate:.2,knowledge:.2,erosion:0,learning:0},{id:'B',climate:.1,knowledge:.05,erosion:0,learning:0}],pollutionKgC:0,pollutedKgC:0,cleanedKgC:0,waterRelocatedM3:0,landM2:sum(e.city.zones.map(z=>z.usedM2)),migrations:0,migrationDenied:0,migrationUsed:0,recycledKg:0,rebalancedKgC:0,utilityPayments:{A:0,B:0},householdTransfers:0,serviceCompensation:0,dividends:{A:0,B:0},infoRequests:0,infoSent:0,infoDenied:0,policyRequests:0,policyApproved:0,policyRejected:0,policyProjects:0,policyTransfers:0,policy:null,events:[],history:[],source:'two synthetic climate/resource regions; one state and clock; illustrative risk/technology/erosion; no real ecology coupling'};
  e.civil=c;
@@ -36,7 +37,7 @@ const ext={
  workAllowed(e,q,p,s){const i=s.id==='A'?0:1,n=e.life.cognition.people.filter(p=>p.alive).length,limit=i===0?Math.max(12,Math.ceil(n*(e.h08?.config.workQuotaA??.45))):Math.max(8,Math.ceil(n*(e.h08?.config.workQuotaB??.14)));return e.labor[i]<limit;},
  recycle(e){const c=e.civil;if(e.life.revision%60!==0||e.scrapKg<.02||e.labor[0]<1||e.energyJ<100)return;const q=.02;e.scrapKg-=q;e.rawKg+=q;e.energyJ-=100;e.dissipatedJ+=100;e.labor[0]--;c.recycledKg+=q;},
  move(e,q,p,s){const c=e.civil;if(!e.city.crossOpen||c.migrationUsed>=12*(e.life.initial.population>100?10:1)||!reserveRoad(e,'move',s.id,q.destination)){c.migrationDenied++;return false;}c.migrationUsed++;c.migrations++;return true;},
- yieldFactor(e){const c=e.civil,z=c.zones[0];return Math.max(.1,(1+z.knowledge*.25)*(1-z.erosion*.4)*(1-Math.min(.75,c.pollutionKgC*.1)));},
+ yieldFactor(e){return feedback(e).yieldFactor;},
  plan(e){const c=e.civil,s=e.society,m=e.life.revision;if(m%60!==0)return;
   const denied=sum(e.city.zones.map(z=>z.service.health.denied)),unhoused=cityShortage(e),alternatives=[{kind:'infrastructure',estimatedCost:80,score:denied+unhoused},{kind:'welfare',estimatedCost:4,score:e.life.people.filter(p=>e.wallets[p.id]<50).length}];
   const selected=alternatives.find(x=>x.kind===s.policy)??null,approved=!!selected&&s.organization==='council'&&s.vote.support*2>s.vote.eligible&&s.cash>=selected.estimatedCost;

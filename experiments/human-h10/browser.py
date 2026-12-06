@@ -16,6 +16,7 @@ with sync_playwright() as p:
         page.locator('#planner').select_option('adaptive')
         page.locator('#trade').select_option('cargo')
         page.locator('#cohort').select_option('exact')
+        page.locator('#feedback').select_option('no-tech')
         page.locator('#reset').click()
         for _ in range(2):
             page.locator('#step').click()
@@ -37,6 +38,8 @@ with sync_playwright() as p:
         expect(page.locator('#planner')).to_have_value('adaptive')
         expect(page.locator('#trade')).to_have_value('cargo')
         expect(page.locator('#cohort')).to_have_value('exact')
+        expect(page.locator('#feedback')).to_have_value('no-tech')
+        expect(page.locator('#feedbackRows')).to_contain_text('수확 적용 배율')
         expect(page.locator('#cohortRows')).to_contain_text('개별 복귀')
         expect(page.locator('#survivalRows')).to_contain_text('B 에너지 부족 사망')
         expect(page.locator('#survivalRows')).to_contain_text('A 현금·예금 0명')
