@@ -25,6 +25,8 @@ export function rebalanceResources(e){const c=e.civil,alive=new Set(e.life.cogni
 // A funded operating firm buys actual utility service when the service account lacks one minute of funding. Both sides are audited; funds are not issued.
 export function fundUtilities(e){let paid=0;if(e.energyJ<10)return paid;for(const id of ids){const f=e.finance.firms[id],z=e.city.zones.find(z=>z.id===id);if(e.finance.service>=2||f.status!=='active'||f.cash<1||z.outage)continue;f.cash--;e.finance.service++;e.civil.utilityPayments[id]++;paid++;}return paid;}
 function allocateWater(e){const alive=new Set(e.life.cognition.people.filter(p=>p.alive).map(p=>p.id)),n=ids.map(id=>Math.max(1,e.life.people.filter(p=>p.cellId===id&&alive.has(p.id)).length)),a=e.life.sites[0],b=e.life.sites[1],weights=n.map((v,i)=>v*(1+e.civil.zones[i].climate*.1)),diff=a.waterM3-(a.waterM3+b.waterM3)*weights[0]/sum(weights);if(Math.abs(diff)<.0001||!e.city.crossOpen||e.energyJ<10)return;const q=Math.min(Math.abs(diff)*.5,.01);if(diff>0){addSiteWater(a,-q);addSiteWater(b,q);}else{addSiteWater(b,-q);addSiteWater(a,q);}e.civil.waterRelocatedM3+=q;e.energyJ-=10;e.dissipatedJ+=10;}
+// Called by the existing hourly scheduler; no labor or energy is created.
+export function recoverPollution(e){const c=e.civil;if(c.pollutionKgC>0&&e.energyJ>=10&&e.labor[0]>0){const q=Math.min(c.pollutionKgC,e.h08?.config.recoveryCapKgC??.001);e.labor[0]--;e.energyJ-=10;e.dissipatedJ+=10;addCarbon(c,'pollutionKgC',-q);c.cleanedKgC+=q;addCarbon(e,'soil',q);}}
 const ext={
  before(e){const c=e.civil,m=e.life.revision;c.migrationUsed=0;
   for(const z of c.zones){const s=e.life.sites.find(a=>a.id===z.id);const hazard=c.mode==='shock'&&m>=90&&m<120&&z.id==='A';s.risk=hazard?.95:clamp(z.climate*.1+z.erosion*.1+Math.min(.15,c.pollutionKgC*.02));}
@@ -54,7 +56,7 @@ const ext={
    const delta=e.counts.harvestKgC-prev.counts.harvestKgC;
    if(delta>0){const q=Math.min(e.soil,delta*.01);addCarbon(e,'soil',-q);addCarbon(c,'pollutionKgC',q);c.pollutedKgC+=q;a.erosion=clamp(a.erosion+delta*.001);}
    // Recovery consumes actual available work/energy only, returning the same carbon to soil.
-   if(c.pollutionKgC>0&&e.energyJ>=10&&e.labor[0]>0){const q=Math.min(c.pollutionKgC,e.h08?.config.recoveryCapKgC??.001);e.labor[0]--;e.energyJ-=10;e.dissipatedJ+=10;addCarbon(c,'pollutionKgC',-q);c.cleanedKgC+=q;addCarbon(e,'soil',q);}
+   recoverPollution(e);
   }
   // Production age is not always aligned with hour boundaries; track every harvest delta.
   if(m%60!==0){const delta=e.counts.harvestKgC-prev.counts.harvestKgC;if(delta>0){const q=Math.min(e.soil,delta*.01);addCarbon(e,'soil',-q);addCarbon(c,'pollutionKgC',q);c.pollutedKgC+=q;c.zones[0].erosion=clamp(c.zones[0].erosion+delta*.001);}}
