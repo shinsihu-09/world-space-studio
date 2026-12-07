@@ -77,7 +77,13 @@ def main():
     test('zero biomass stays zero',lambda:check(step(((0.,0.,0.),(.01,.01,.01),(0.,0.,0.)),FIX)[0][0]==(0.,0.,0.),'ZERO_B'))
     test('invalid quotas and dt',lambda:[reject(lambda:step(initial(1,1),q,dt),err) for q,dt,err in [((1.,0.,1.),1,'QUOTA'),((1.,float('nan'),1.),1,'QUOTA'),(FIX,0,'DT')]])
     test('invalid checkpoint',lambda:reject(lambda:step(((1.,-1.,0.),(.01,.01,.01),(0.,0.,0.)),FIX),'STATE'))
-    test('initial mass identical',lambda:check(totals(initial(1,5))==totals(initial(1,5)),'INIT'))
+    def same_initial():
+        for n,p in REG.values():
+            s=initial(n,p);t=totals(s)
+            check(all(math.isclose(t[i],v,rel_tol=1e-14) for i,v in enumerate((.01001,1e-5*FIX[1]+n*W[1]/1e6,1e-5*FIX[2]+p*W[2]/1e6))),'INIT')
+            before=json.dumps(s)
+            for q in (FIX,rows[0][2]):step(s,q);check(json.dumps(s)==before,'INPUT_MUTATION')
+    test('initial mass and atomic input preservation',same_initial)
     for regime,(n,p) in REG.items():
         s0=initial(n,p);fixed,err,baseline_series=run(s0,FIX,90,True)
         for i,v in enumerate(err):maxerr[i]=max(maxerr[i],v)
@@ -102,7 +108,12 @@ def main():
     test('all paired 90d outcomes',lambda:check(len(results)==3006 and len(groups)==6,'PAIRS'))
     test('exact checkpoint replay',lambda:check(replay==540,'REPLAY'))
     test('CNP conservation',lambda:check(max(maxerr)<1e-12,'BALANCE'))
-    test('no retroactive composition reset',lambda:check(step(initial(1,5),FIX)[0][0][1]/step(initial(1,5),FIX)[0][0][0]>0,'COMPOSITION'))
+    def composition():
+        s=initial(0,0);q=rows[0][2];a,inc=step(s,q)
+        check(inc==0 and all(math.isclose(a[0][i]/a[0][0],FIX[i],rel_tol=1e-12) for i in (1,2)),'NO_RESET')
+        s=initial(30,2);a,inc=step(s,q)
+        check(inc>0 and all(math.isclose(a[0][i]/a[0][0],(s[0][i]+inc*q[i])/(s[0][0]+inc),rel_tol=1e-12) for i in (1,2)),'ADDITIVE_COMPOSITION')
+    test('no reset and exact additive composition',composition)
     r={'scope':'synthetic process sensitivity; observed particulate paired ratios assigned to new assimilation, not measured uptake or acclimation','sourceSHA':SHA,'fixed':FIX,'assumptions':PARAM,'regimes_uM':REG,'counts':counts,'pairedCases':len(results),'trajectories':2*len(results),'simulatedDays':180*len(results),'checkpointReplayDays':replay,'maxResidualKgM3':maxerr,'groups':groups,'examples':examples,'tests':tests}
     (OUT/'report.json').write_text(json.dumps(r,allow_nan=False,ensure_ascii=False))
     with (OUT/'paired-results.csv').open('w',newline='') as f:
