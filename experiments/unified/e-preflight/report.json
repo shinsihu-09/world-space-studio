@@ -1,0 +1,297 @@
+{
+  "schema": "e-preflight-evidence-v1",
+  "scope": "Read-only archived evidence audit and unapproved compatibility proposal; no actual coupled simulation or new scientific acceptance",
+  "source": {
+    "main": "c51399b8b3a3bea56bd936c83bc8a2c7a3bad26d",
+    "commonReadOnly": {
+      "preview/unified-core.js": {
+        "blob": "c0320e9552936aba9a9b3330fbf2554bc4f4501b",
+        "snapshot": "ws-unified-snapshot-v1",
+        "stepTicks": "60000000",
+        "endTicks": "432000000000"
+      },
+      "preview/unified-checkpoint.js": {
+        "blob": "d1eda15c81cdfab16dc9f50127fdf99922d7edcd",
+        "schema": "ws-unified-replay-v2",
+        "model": "u05-native-ecology-village-v1"
+      },
+      "preview/engine/simulation-state.js": {
+        "blob": "14481e22182c541bfd7370d012d4dc6a3c33cac0"
+      }
+    },
+    "F05": {
+      "commit": "33828cb09a7677e74c827b58d25496d88e3e8866",
+      "path": "experiments/unified/e-f05-gr4j-transfer.py",
+      "blob": "ea5b66830cc40b68e8256c406a465e7804a3315d"
+    },
+    "F06": {
+      "commit": "66a228e951b9c9f6aa0472b85430f53574dfac0c",
+      "path": "experiments/unified/e-f06-open-boundary.js",
+      "blob": "7768feef31040d6b3ff813568c186f69233b487b",
+      "schema": "e-f06-open-liquid-v1"
+    },
+    "F07": {
+      "commit": "49727e09bb272104d566c1fe4bffd78581a350a2",
+      "path": "experiments/unified/minimum-ecosystem/recovery-evidence.py",
+      "blob": "e36068e18c2a130fcbaa2ba02b6e6c5ac8bfdf93"
+    },
+    "F08": {
+      "commit": "5813b1240b819590312d0254ca4d27e8fe3c5693",
+      "sourceBlob": "d11f843fcc303079f4572448c51a904bd08cd5f6",
+      "resultBlob": "f77b31d7f60a5f81fdace028c860c31a921a904a",
+      "rows": 16,
+      "allNormalPredZero": true,
+      "day1ReplayExact": true,
+      "contract": {
+        "schema": "e-f08-cohort-v1",
+        "stepDays": 1,
+        "organicCNP": {
+          "C": 1,
+          "N": 0.05,
+          "P": 0.005
+        },
+        "chemicalMJPerKgC": 40,
+        "oxygenKgPerKgC": 2.6666666666666665,
+        "scope": "six synthetic patches; expected fractional counts; shared fixed organic ratios; no species calibration, no global/native stock coupling; energy is chemical proxy only"
+      },
+      "maxResidual": {
+        "C": 4.9112713895738125e-11,
+        "N": 1.865174681370263e-12,
+        "P": 1.021405182655144e-13,
+        "O2": 8.479617008561036e-11,
+        "energyMJ": 9.449649951420724e-10,
+        "herb": 4.9613646524448995e-12,
+        "pred": 1.9220208833232553e-12
+      }
+    },
+    "F09": {
+      "commit": "6105a427dc5e37a3e56739aac2f81265e5bfe685",
+      "path": "experiments/unified/e-f09-compound.mjs",
+      "blob": "8b497954c15a785bd2b698eb8d9b518d8ef3224b",
+      "schema": "e-f09-compound-v1"
+    },
+    "note": "Source readback from exact GitHub commits in this turn. F08 all 16 saved 90-day series checked and one normal photon+structure day re-executed in V8 with JSON cloning; seven totals matched exactly. This is not a full fresh F08 run. Source summary is a recorded verification input, not an archive of the remote source."
+  },
+  "archives": {
+    "F05-flow": {
+      "file": "WS-E-F05-GR4J-transfer-20261207.zip",
+      "bytes": 627524,
+      "sha256": "3548473744371972d1b855bbaaff048ef25bd5f8edb12bd763ef2823a228bef5",
+      "members": 9,
+      "driveId": "1c7a44dynuWwxV1X1u1l4j7oX2IGLq3l9",
+      "crc": "PASS"
+    },
+    "F05-soil": {
+      "file": "WS-E-F05-028-independent-2024.zip",
+      "bytes": 426945,
+      "sha256": "9ed4b9ba6f7ae1d5a46f4ed1aac07ca7441cdf160fdaf535fa733c3876a25ba6",
+      "members": 8,
+      "driveId": "1sCJ6gzELZTD9GT3nql3iujSluwssaTIH",
+      "crc": "PASS"
+    },
+    "F06": {
+      "file": "WS-E-F06-HEAT-MIX-20261207.zip",
+      "bytes": 113877,
+      "sha256": "5247ed5c3bc7c0048deb93e75cc1986a394366bf6f2610f98e4a017d04eed1f1",
+      "members": 8,
+      "driveId": "1vpQLQnRS2ydfiXSGISRuCIHE1oUiwLfj",
+      "crc": "PASS"
+    },
+    "F07": {
+      "file": "WS-E-MINIMUM-006V-recovery-evidence.zip",
+      "bytes": 22574,
+      "sha256": "500dc3ed773094e3e38939df24d8b309ca91f5df8e830c2daddcbf29c8a5f8f6",
+      "members": 8,
+      "driveId": "1B6rfkex7PWu5XZZazI16vOPaugjKcL4c",
+      "crc": "PASS"
+    },
+    "F09-terrain": {
+      "file": "WS-E-F09-TERRAIN-20261207.zip",
+      "bytes": 563341,
+      "sha256": "294b40179245f06cbdb2637517b7a5bfefc7872097f92703d819291caf499f0a",
+      "members": 8,
+      "driveId": "18LfIPfQ2Kp1wWqWb3BKVnL__9A-pUWnO",
+      "crc": "PASS"
+    },
+    "F09-hydraulic": {
+      "file": "WS-E-F09-HYDRAULIC-20261207.zip",
+      "bytes": 804022,
+      "sha256": "fe6f790e78621e92e4d9b5f82e26647f008f8606415ba88ada8bf49951cab811",
+      "members": 14,
+      "driveId": "1VnoHbVOSJRLTrMazYqk2rN9Q1j6hz8f-",
+      "crc": "PASS"
+    },
+    "F09-fire": {
+      "file": "WS-E-F09-SPATIAL-20261207.zip",
+      "bytes": 3540178,
+      "sha256": "bf28d1cc8e1dc3ef09143f410eb4684b10eb291abfd943bb8eab5b8b1c3f6e93",
+      "members": 14,
+      "driveId": "1TmeM7wt1bzxQ0zMxdtZUmuBKXe4Fudog",
+      "crc": "PASS"
+    },
+    "F09-health": {
+      "file": "WS-E-F09-HEALTH-20261207.zip",
+      "bytes": 991670,
+      "sha256": "40bc7e4d5b1b621237e9e35644756a566284608a97d192c4107cd2f1ae41389c",
+      "members": 15,
+      "driveId": "1Sth7n7opgEqAySACCXCw3OpPu9ZviGpx",
+      "crc": "PASS"
+    },
+    "F09-compound": {
+      "file": "WS-E-F09-COMPOUND-20261207.zip",
+      "bytes": 13386823,
+      "sha256": "c45c4d5a9f89fdc1123264d5ac2e728042a342a47a5e51719a9b4dffbd96bf0d",
+      "members": 18,
+      "driveId": "1dgrfW4nJrZ0DR9RZZCjj2Zz9KIyRNokc",
+      "crc": "PASS"
+    },
+    "H-handoff": {
+      "file": "WS-H-H12-001-handoff.zip",
+      "bytes": 16402,
+      "sha256": "43ce4f1809375bb392ac1f59638960beb5e2893f6dc3aefb465b03a241b4c9c4",
+      "members": 7,
+      "driveId": "1HW-w4_NQuJISZKQqlUKF5X9-VpfMClmD",
+      "crc": "PASS"
+    },
+    "baseline": {
+      "file": "WS-E-NATURAL-001-validation.zip",
+      "bytes": 1183232,
+      "sha256": "24d6b76989b8ebae8f32f6502b9b0930f6c62941a3223902d2afd7b02b1f150d",
+      "members": 18,
+      "driveId": "1FqiTaf1Ck3D_wRJSOIo0bdtq_gKed_bJ",
+      "crc": "PASS"
+    }
+  },
+  "archiveCount": 11,
+  "memberCount": 127,
+  "stages": [
+    {
+      "id": "F05",
+      "formal": "BLOCKED",
+      "numericEvidence": "PASS in pinned tests",
+      "remaining": "Independent 50/100cm soil and matched basin water balance",
+      "metrics": {
+        "flowNSE": 0.39722409396586944,
+        "flowBiasPercent": 23.06739802333957,
+        "depth50HybridRMSE": 0.05728625699264173,
+        "depth50PersistenceRMSE": 0.055335341329027746,
+        "soilAllDepthsPass": false
+      }
+    },
+    {
+      "id": "F06",
+      "formal": "BLOCKED",
+      "numericEvidence": "PASS in pinned tests",
+      "remaining": "Independent heat/freshwater/vertical observations; coherent land–coast forcing",
+      "metrics": [
+        {
+          "month": 1,
+          "priorMaet": 0.3575283384391537,
+          "combinedMaet": 0.8423397793200292,
+          "priorMaes": 0.07518273944637362,
+          "combinedMaes": 0.07462856441773151
+        },
+        {
+          "month": 7,
+          "priorMaet": 0.6289507418432336,
+          "combinedMaet": 0.6524730668803471,
+          "priorMaes": 0.0048032093630017885,
+          "combinedMaes": 0.022655541859686917
+        }
+      ]
+    },
+    {
+      "id": "F07",
+      "formal": "BLOCKED",
+      "numericEvidence": "26 archived recovery cases; not new solver runs",
+      "remaining": "Independent early growth and plant nitrogen time series; explicit variable stoichiometry",
+      "metrics": {
+        "savedCases": 26,
+        "newSolverRunsIn006V": 0,
+        "fixedPlantNPerC": 0.03
+      }
+    },
+    {
+      "id": "F08",
+      "formal": "BLOCKED",
+      "numericEvidence": "16 saved 90-day cases checked; one source day exact",
+      "remaining": "Matched absorbed PAR, biomass, respiration and reaeration; normal survival",
+      "metrics": {
+        "cases": 16,
+        "normalPredatorsAllExtinct": true,
+        "maxResidual": {
+          "C": 4.9112713895738125e-11,
+          "N": 1.865174681370263e-12,
+          "P": 1.021405182655144e-13,
+          "O2": 8.479617008561036e-11,
+          "energyMJ": 9.449649951420724e-10,
+          "herb": 4.9613646524448995e-12,
+          "pred": 1.9220208833232553e-12
+        }
+      }
+    },
+    {
+      "id": "F09",
+      "formal": "BLOCKED",
+      "numericEvidence": "PASS in isolated disturbance and drainage tests",
+      "remaining": "F05–08 acceptance, coherent native 30/90/365-day run, field water level/geometry/roughness and 3-climate validation",
+      "metrics": {
+        "terrainJaccard": 0.9671469740634006,
+        "hydraulicNSE": -0.14582680844569618,
+        "hydraulicRMSE": 6.810290945491916,
+        "priorRMSE": 6.362475612911676,
+        "compoundCases": 72,
+        "healthCases": 24
+      }
+    }
+  ],
+  "interfaces": [
+    {
+      "edge": "F05 → F06",
+      "status": "BLOCKED",
+      "reason": "Space/time mismatch; no coastal receiver mapping or freshwater/heat source contract",
+      "match": false
+    },
+    {
+      "edge": "F05 soil → F05 basin / F07",
+      "status": "BLOCKED",
+      "reason": "Point station and separate period cannot be interpreted as basin stock; no conservative overlap mapping",
+      "match": false
+    },
+    {
+      "edge": "F07 → F08 / F09",
+      "status": "BLOCKED",
+      "reason": "Fixed 0.03 vs 0.05 kgN/kgC: copying 1 kgC creates 0.02 kgN unless explicit source and sink are defined",
+      "nitrogenDifferenceKgPerKgC": 0.020000000000000004
+    },
+    {
+      "edge": "F08 → F09 health",
+      "status": "BLOCKED",
+      "reason": "F08 fractional expected counts vs F09 integer counts; different grids; no cohort mapping or common owner"
+    },
+    {
+      "edge": "Native clock → F05–F09",
+      "status": "BLOCKED",
+      "reason": "Existing native core STEP=60 seconds, END=5 days; independent daily and hourly models need authorized scheduling and longer forcing coverage",
+      "nativeStepSeconds": 60,
+      "nativeWindowDays": 5
+    },
+    {
+      "edge": "F09 → H",
+      "status": "BLOCKED",
+      "reason": "F09 not accepted; H handoff isolated and actual common writer not designated; old E pin not latest"
+    }
+  ],
+  "operatingGate": "BLOCKED",
+  "formalCount": "4/24 (unchanged official record)",
+  "environmentFormal": "0/5",
+  "human": {
+    "candidate": "5d8ca782e352e7c98a29714b6269f94980c697e0",
+    "internal": "11/12",
+    "formal": "0/12",
+    "handoffEcoPin": "49727e09bb272104d566c1fe4bffd78581a350a2",
+    "h12": "BLOCKED (isolated handoff package ready; mandatory integration and real-device/legacy/empirical requirements unresolved)"
+  },
+  "next": "Do not repeat synthetic tuning. Obtain matched independent observations, resolve actual common contract via designated owner, preserve operating version.",
+  "unitTestGroups": 9
+}
