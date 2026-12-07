@@ -1,0 +1,24 @@
+name: E F08 independent direct oxygen data intake
+on:
+  push:
+    branches: [research/e-f08-oxygen-observations-20261208]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python experiments/unified/e-f08-oxygen-observations/intake.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f08-oxygen-evidence
+          path: |
+            f08-oxygen-evidence/
+            experiments/unified/e-f08-oxygen-observations/
+          if-no-files-found: error
