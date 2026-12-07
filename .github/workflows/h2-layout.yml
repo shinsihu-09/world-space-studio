@@ -1,0 +1,93 @@
+name: H2-02 isolated exact layout (no deploy)
+on:
+  push:
+    branches: [parallel/human-h2-layout-001]
+    paths: ['experiments/human-h2/layout/**', '.github/workflows/h2-layout.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Exact isolated candidate, all original regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD | tee h2-layout-head.log
+          node --test experiments/human-h2/layout/layout.test.mjs | tee h2-layout-unit.log
+          node experiments/human-h2/layout/make-candidate.mjs h2-fork/experiments
+          cp -a preview h2-fork/preview
+          node --test h2-fork/experiments/human-h11/feedback.test.mjs h2-fork/experiments/human-h11/carbon-precision.test.mjs h2-fork/experiments/human-h11/counterfactual.test.mjs h2-fork/experiments/human-h11/water-precision.test.mjs h2-fork/experiments/human-h11/roundoff.test.mjs h2-fork/experiments/human-h11/test.mjs h2-fork/experiments/human-h10/test.mjs h2-fork/experiments/human-h09/test.mjs h2-fork/experiments/human-h08/test.mjs h2-fork/experiments/human-h07/test.mjs h2-fork/experiments/human-h06/test.mjs h2-fork/experiments/human-h05/test.mjs h2-fork/experiments/human-h04/test.mjs h2-fork/experiments/human-h03/test.mjs h2-fork/experiments/human-h02/test.mjs h2-fork/experiments/human-h01/test.mjs h2-fork/experiments/human-f10/test.mjs tests/u05-unified.test.mjs | tee h2-layout-regression.log
+          grep -Fx '# tests 85' h2-layout-regression.log
+          grep -Fx '# pass 85' h2-layout-regression.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h2-layout-regression
+          path: |
+            h2-layout-*.log
+            h2-fork/experiments/manifest.json
+            experiments/human-h2/layout/
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        n: [10,100,1000]
+        minutes: [60,1440]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Three paired exact full-state comparisons
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD | tee h2-layout-head.log
+          node --max-old-space-size=1536 experiments/human-h2/layout/compare.mjs ${{ matrix.n }} ${{ matrix.minutes }} 3 results | tee h2-layout-compare.log
+          node experiments/human-h2/layout/report.mjs results/result.json results/report.html
+      - uses: actions/setup-python@v5
+        if: matrix.n == 10 && matrix.minutes == 60
+        with:
+          python-version: '3.12'
+      - name: Verify diagnostic UI
+        if: matrix.n == 10 && matrix.minutes == 60
+        run: |
+          python -m pip install playwright==1.57.0
+          python -m playwright install --with-deps chromium
+          python experiments/human-h2/layout/browser.py results/report.html | tee h2-layout-browser.log
+      - name: Independent process memory comparison (1000/60, three paired runs)
+        if: matrix.n == 1000 && matrix.minutes == 60
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in 1 2 3; do
+            for v in $(if ((i%2)); then echo reference candidate; else echo candidate reference; fi); do
+              module=experiments/human-h10/urban.mjs
+              if [[ "$v" == candidate ]]; then module=results/candidate/human-h10/urban.mjs; fi
+              node --expose-gc --max-old-space-size=1536 experiments/human-h2/layout/memory.mjs "$v" "$module" 1000 60 "results/mem-$v-$i.json" | tee -a h2-layout-memory.log
+            done
+          done
+          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const expected=JSON.parse(fs.readFileSync("results/result.json")).runs[0].finalHash;for(let i=1;i<=3;i++)for(const v of ["reference","candidate"])assert.equal(JSON.parse(fs.readFileSync(`results/mem-${v}-${i}.json`)).finalHash,expected);console.log("H2_MEMORY_PAIR_PASS")'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h2-layout-${{ matrix.n }}-${{ matrix.minutes }}
+          path: |
+            h2-layout-*.log
+            h2-layout-*.png
+            results/*.json
+            results/report.html
+            results/candidate/manifest.json
