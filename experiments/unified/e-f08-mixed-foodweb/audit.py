@@ -54,7 +54,7 @@ def main():
             a,f=step(initial(n,p),observed,.25)
             check(f['incorporation_producerA']==f['incorporation_producerB']==[0.,0.,0.],'NUTRIENT')
     test('zero nutrient',no_nutrient)
-    test('invalid dt and quotas',lambda:[reject(lambda:step(s,q,dt),code) for q,dt,code in [(observed,0,'DT'),(observed,.5,'DT'),(((1,0,1)),observed[1]),.25,'QUOTA')]])
+    test('invalid dt and quotas',lambda:[reject(lambda:step(s,q,dt),code) for q,dt,code in [(observed,0,'DT'),(observed,.5,'DT'),(((1,0,1),observed[1]),.25,'QUOTA')]])
     bad={k:list(v) for k,v in s.items()};bad['detritus'][1]=-1
     test('invalid stock rejected',lambda:reject(lambda:step(bad,observed,.25),'STOCK'))
     cases=[];maxerr=[0.,0.,0.];replay=0;steps=0;refined=0
