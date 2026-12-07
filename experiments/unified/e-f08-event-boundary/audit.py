@@ -23,8 +23,8 @@ def scalar(y,q,boundary=False):
         av=sum(s[k][0] for k in prey);factor=s[consumer][0]*r/(av+k);food=[0.]*3
         for k in prey:
             v=[x*factor for x in s[k]];add(o[k],v);add(food,v)
-        dig=[x*P['assimilation'] for x in food];g=min(dig[i]/cq[i] for i in range(3))
-        retained=[min(dig[i],g*cq[i]) for i in range(3)];waste=[food[i]-dig[i] for i in range(3)];mineral=[dig[i]-retained[i] for i in range(3)]
+        dig=[x*P['assimilation'] for x in food];limiting=min(range(3),key=lambda i:dig[i]/cq[i]);g=dig[limiting]/cq[limiting]
+        retained=[dig[i] if i==limiting else min(dig[i],g*cq[i]) for i in range(3)];waste=[food[i]-dig[i] for i in range(3)];mineral=[dig[i]-retained[i] for i in range(3)]
         add(a[consumer],retained);add(a[5],waste);add(a[6],mineral);f[2+4*j:6+4*j]=[food,retained,waste,mineral]
     for k in range(5):
         m=[x*P['maintenance'] for x in s[k]];t=[x*P['turnover'] for x in s[k]]
