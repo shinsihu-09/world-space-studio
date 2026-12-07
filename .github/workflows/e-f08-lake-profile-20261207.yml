@@ -1,0 +1,24 @@
+name: E F08 matched lake profile and data inventory
+on:
+  push:
+    branches: [research/e-f08-lake-profile-20261207]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python experiments/unified/e-f08-lake-profile/profile.py
+      - run: pip install playwright==1.51.0 && python -m playwright install --with-deps chromium
+      - run: python experiments/unified/e-f08-lake-profile/ui-audit.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f08-profile-evidence
+          path: f08-profile-evidence/
+          if-no-files-found: error
