@@ -1,0 +1,43 @@
+name: E F08 closed freshwater habitat transport
+on:
+  push:
+    branches: [research/e-f08-spatial-20261208]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+    defaults:
+      run:
+        working-directory: experiments/unified/e-f08-spatial/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: e-f08-foodweb-evidence
+          run-id: 47844499372
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: pip install numpy==2.3.5 scipy==1.17.0
+      - run: cp ../../../previous/f08-foodweb-evidence/report.json baseline.json
+      - run: python audit.py fixtures
+      - run: python audit.py open
+      - run: python audit.py fragmented
+      - run: python audit.py closed
+      - run: python audit.py aggregate && python crosscheck.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f08-spatial-evidence
+          path: |
+            experiments/unified/e-f08-spatial/evidence/
+            experiments/unified/e-f08-spatial/*.py
+            experiments/unified/e-f08-spatial/README.md
+          if-no-files-found: error
