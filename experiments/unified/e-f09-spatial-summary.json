@@ -1,0 +1,97 @@
+{
+  "contract": {
+    "schema": "e-f09-spatial-fire-v1",
+    "areaM2": 100,
+    "organicCNP": {
+      "C": 1,
+      "N": 0.05,
+      "P": 0.005
+    },
+    "chemicalMJPerKgC": 40,
+    "capacityMm": 80,
+    "days": 365,
+    "scope": "synthetic local fire disturbance and recovery; no realistic fire perimeter prediction or native coupling"
+  },
+  "scope": "3 synthetic climates; 20x20 100m\u00b2 cells; one ignition opportunity, fire spread not real-world perimeter; independent 365-day experiment; no disease, animal food web, observation or native UI acceptance",
+  "cases": 48,
+  "days": 365,
+  "gridCells": 400,
+  "simulationCellDays": 7008000,
+  "replayCellDays": 438000,
+  "checkpointDays": [
+    30,
+    90,
+    160
+  ],
+  "unitTests": [
+    "input immutability",
+    "single ignition",
+    "one-edge per day",
+    "wet ignition rejected",
+    "rain extinguishes",
+    "invalid inputs",
+    "barrier prevents crossing",
+    "event terminates",
+    "wet-period regrowth",
+    "paired no ignition",
+    "three restart replays"
+  ],
+  "recoveryUnit": {
+    "days": 60,
+    "damagedCells": 1,
+    "beforeLivingKgC": 12.887503557268378,
+    "afterLivingKgC": 26.807809096376825
+  },
+  "max": {
+    "water": 4.0745362639427185e-10,
+    "C": 6.548361852765083e-11,
+    "N": 3.183231456205249e-12,
+    "P": 1.4779288903810084e-12,
+    "energyMJ": 2.200249582529068e-08
+  },
+  "summary": [
+    {
+      "climate": "dry",
+      "seedCount": 8,
+      "burnedCellsMean": 238.75,
+      "burnedCellsRange": [
+        3,
+        332
+      ],
+      "combustionKgCMean": 5054.3373859563135,
+      "yearEndLivingKgCMean": 1996.4715199902823,
+      "controlYearEndLivingKgCMean": 2729.238277395661,
+      "yearEndLivingDifferenceKgC": -732.7667574053787,
+      "lastActiveDayMax": 193
+    },
+    {
+      "climate": "temperate",
+      "seedCount": 8,
+      "burnedCellsMean": 0,
+      "burnedCellsRange": [
+        0,
+        0
+      ],
+      "combustionKgCMean": 0,
+      "yearEndLivingKgCMean": 11902.415310588443,
+      "controlYearEndLivingKgCMean": 11902.415310588443,
+      "yearEndLivingDifferenceKgC": 0,
+      "lastActiveDayMax": 0
+    },
+    {
+      "climate": "wet",
+      "seedCount": 8,
+      "burnedCellsMean": 0,
+      "burnedCellsRange": [
+        0,
+        0
+      ],
+      "combustionKgCMean": 0,
+      "yearEndLivingKgCMean": 12799.69409930291,
+      "controlYearEndLivingKgCMean": 12799.69409930291,
+      "yearEndLivingDifferenceKgC": 0,
+      "lastActiveDayMax": 0
+    }
+  ],
+  "runtimeMs": 11529.509554
+}

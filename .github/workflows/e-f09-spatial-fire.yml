@@ -1,0 +1,35 @@
+name: E F09 isolated spatial disturbance
+on:
+  push:
+    branches: ['research/e-f09-spatial-fire-20261207']
+permissions:
+  contents: read
+jobs:
+  spatial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node experiments/unified/e-f09-spatial-fire-audit.mjs e-f09-spatial-evidence
+      - name: Compare local baseline summary
+        run: |
+          python - <<'PY'
+          import json, math
+          a=json.load(open('experiments/unified/e-f09-spatial-summary.json'))
+          b=json.load(open('e-f09-spatial-evidence/report.json'))
+          assert a['cases']==b['cases']==48
+          assert a['summary']==b['summary']
+          assert a['recoveryUnit']==b['recoveryUnit']
+          assert b['max']['water']<=1e-8
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f09-spatial-evidence
+          path: e-f09-spatial-evidence/
+          if-no-files-found: warn
