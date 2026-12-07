@@ -20,7 +20,7 @@ def main():
     s=initialize(cases[-1]);before=json.dumps(s);z=step(s,observed,.25);test('input immutable',json.dumps(s)==before)
     test('initial exact CNP conservation',max(abs(a-b) for a,b in zip(totals(s),s['initial']))<1e-10)
     test('integer count and energy',all(type(count(g)) is int for g in z['guilds'].values()))
-    zero=initialize(cases[0]);a=step(zero,(fixed,fixed),.25);test('no spontaneous consumers',all(count(g)==0 for g in a['guilds'].values()))
+    empty=initialize(cases[0]);a=step(empty,(fixed,fixed),.25);test('no spontaneous consumers',all(count(g)==0 for g in a['guilds'].values()))
     # Isolate reserve-funded purchase/maturation and blocked nutrient test from full model.
     g=s['guilds']['herb'];c=G['herb']['body']*.25
     g['reserve']=[10*c,10*c*G['herb']['q'][1],0.]
