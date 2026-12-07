@@ -1,0 +1,33 @@
+name: E F09 actual basin terrain and drainage diagnostic
+on:
+  push:
+    branches: ['research/e-f09-terrain-20261207']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  terrain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==1.26.4 rasterio==1.4.3 shapely==2.0.7 pyproj==3.7.0
+      - name: Restore pinned CAMELS raw and diagnostic archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/16046135405/zip -o camels.zip
+          echo "3548473744371972d1b855bbaaff048ef25bd5f8edb12bd763ef2823a228bef5  camels.zip" | sha256sum -c -
+      - run: python -m py_compile experiments/unified/e-f09-terrain.py
+      - run: python experiments/unified/e-f09-terrain.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f09-terrain-evidence
+          path: e-f09-terrain-evidence/
+          if-no-files-found: warn
