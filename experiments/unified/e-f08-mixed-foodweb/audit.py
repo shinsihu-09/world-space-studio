@@ -44,10 +44,13 @@ def main():
         for k in ('herbivore','predator','microbe'):check(a[k]==[0.,0.,0.] and f[k+'_ingestion']==[0.,0.,0.],'ZERO_GUILD')
     test('no spontaneous guild growth',zero_guild)
     def no_prey():
-        s=initial(30,2,1e-5,1e-6,1e-6)
+        s=initial(30,2,1e-5,0.,1e-6)
         for k in ('producerA','producerB','detritus'):s[k]=[0.,0.,0.]
         a,f=step(s,observed,.25);check(f['herbivore_ingestion']==[0.,0.,0.] and f['microbe_ingestion']==[0.,0.,0.],'NO_PREY')
-        s['herbivore']=[0.,0.,0.];a,f=step(s,observed,.25);check(f['predator_ingestion']==[0.,0.,0.],'NO_HERB')
+        s['predator']=[1e-6*x for x in P['pred_quota']]
+        a,f=step(s,observed,.25)
+        check(f['predator_waste'][0]>0 and f['microbe_ingestion'][0]>0 and f['microbe_ingestion'][0]<=f['predator_waste'][0],'SAME_STEP_WASTE')
+        s['herbivore']=[0.,0.,0.];a,f=step(s,observed,.25);check(f['predator_ingestion']==[0.,0.,0.] and f['microbe_ingestion']==[0.,0.,0.],'NO_HERB')
     test('zero prey',no_prey)
     def no_nutrient():
         for n,p in [(0,2),(30,0)]:
