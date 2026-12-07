@@ -1,0 +1,24 @@
+name: E F08 Lake observation oxygen screen
+on:
+  push:
+    branches: [research/e-f08-lake-observation-20261207]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python experiments/unified/e-f08-lake-observation/lake.py
+      - run: pip install playwright==1.51.0 && python -m playwright install --with-deps chromium
+      - run: python experiments/unified/e-f08-lake-observation/ui-audit.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f08-lake-evidence
+          path: f08-lake-evidence/
+          if-no-files-found: error
