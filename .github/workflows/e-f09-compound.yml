@@ -1,0 +1,34 @@
+name: E F09 compound disturbance research
+on:
+  push:
+    branches: ['research/e-f09-compound-20261207']
+permissions:
+  contents: read
+jobs:
+  compound:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node experiments/unified/e-f09-compound-audit.mjs e-f09-compound-evidence
+      - name: Compare frozen local summary
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          a=json.loads(Path('experiments/unified/e-f09-compound-summary.json').read_text())
+          b=json.loads(Path('e-f09-compound-evidence/summary.json').read_text())
+          assert a==b and b['cases']==72 and b['legacyExact'] and b['restoreExact']
+          assert b['max']['water']<=1e-8
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f09-compound-evidence
+          path: e-f09-compound-evidence/
+          if-no-files-found: warn
