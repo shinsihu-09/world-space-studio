@@ -1,0 +1,80 @@
+name: H2-01 isolated baseline and profiler (no deploy)
+on:
+  push:
+    branches: [parallel/human-h2-001]
+    paths: ['experiments/human-h2/**', '.github/workflows/h2-baseline.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Candidate preserves the original 85-test regression and new contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD | tee h2-head.log
+          node --test experiments/human-h11/feedback.test.mjs experiments/human-h11/carbon-precision.test.mjs experiments/human-h11/counterfactual.test.mjs experiments/human-h11/water-precision.test.mjs experiments/human-h11/roundoff.test.mjs experiments/human-h11/test.mjs experiments/human-h10/test.mjs experiments/human-h09/test.mjs experiments/human-h08/test.mjs experiments/human-h07/test.mjs experiments/human-h06/test.mjs experiments/human-h05/test.mjs experiments/human-h04/test.mjs experiments/human-h03/test.mjs experiments/human-h02/test.mjs experiments/human-h01/test.mjs experiments/human-f10/test.mjs tests/u05-unified.test.mjs | tee h2-regression.log
+          grep -Fx '# tests 85' h2-regression.log
+          grep -Fx '# pass 85' h2-regression.log
+          node --test experiments/human-h2/contract.test.mjs | tee h2-contract.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h2-regression-evidence
+          path: |
+            h2-head.log
+            h2-regression.log
+            h2-contract.log
+            experiments/human-h2/
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        n: [10,100,1000]
+        minutes: [60,1440]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Actual full model three repeat sampled benchmarks
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD | tee h2-head.log
+          node --max-old-space-size=1536 experiments/human-h2/benchmark.mjs ${{ matrix.n }} ${{ matrix.minutes }} h2-results | tee h2-bench.log
+      - uses: actions/setup-python@v5
+        if: matrix.n == 10 && matrix.minutes == 60
+        with:
+          python-version: '3.12'
+      - name: Verify responsive diagnostic UI on actual result
+        if: matrix.n == 10 && matrix.minutes == 60
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install playwright==1.57.0
+          python -m playwright install --with-deps chromium
+          python experiments/human-h2/browser.py h2-results/result.json | tee h2-browser.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h2-bench-${{ matrix.n }}-${{ matrix.minutes }}
+          path: |
+            h2-head.log
+            h2-bench.log
+            h2-results/
+            h2-browser.log
+            h2-*.png
