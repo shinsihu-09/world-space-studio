@@ -57,7 +57,7 @@ def microstep(state,quotas):
     if av>0:
         food=bio.take(p['detritus'],bio.mul(p['detritus'],min(1.,c/av)));l['decompositionC']+=food[0]
         dig=bio.mul(food,P['assim']);q=P['microbe_q'];g=min(dig[i]/q[i] for i in range(3));retained=[min(dig[i],g*q[i]) for i in range(3)]
-        bio.add(p['microbe'],retained);bio.add(p['detritus'],[food[i]-dig[i] for i in range(3)]);bio.mineralize(b,[dig[i]-retained[i] for i in range(3)])
+        bio.add(p['microbe'],retained);bio.add(p['detritus'],[x-y for x,y in zip(food,dig)]);bio.mineralize(b,[x-y for x,y in zip(dig,retained)])
     for k in ('producerA','producerB','microbe'):
         bio.mineralize(b,bio.take(p[k],bio.mul(p[k],-math.expm1(-P['maint']*dt))));bio.add(p['detritus'],bio.take(p[k],bio.mul(p[k],-math.expm1(-P['turn']*dt))))
     s['tick']+=s['microticks'];b['day']=s['tick']/TICKS
