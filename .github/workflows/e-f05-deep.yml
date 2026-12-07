@@ -1,0 +1,27 @@
+name: E F05 deep soil independent 2025
+on:
+  push:
+    branches: ['research/e-f05-deep-20261207']
+permissions:
+  contents: read
+jobs:
+  deep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: python -m py_compile experiments/unified/e-f05-deep-intake.py
+      - run: node --check experiments/unified/e-f05-deep-audit.mjs
+      - run: python experiments/unified/e-f05-deep-intake.py
+      - run: node experiments/unified/e-f05-deep-audit.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f05-deep-evidence
+          path: e-f05-deep-evidence/
+          if-no-files-found: warn
