@@ -13,7 +13,8 @@ with sync_playwright() as p:
         page.locator("#day").evaluate("(x)=>{x.value=45;x.dispatchEvent(new Event('input'))}")
         assert page.locator("#date").inner_text()=="45일"
         assert page.locator("#metrics div").count()==8
-        assert "0.00%" in page.locator("#metrics div").nth(5).inner_text()
+        assert report["results"][0]["series"][45]["shootNReserveShare"] is None
+        assert page.locator("#metrics div").nth(5).inner_text().endswith("—")
         page.select_option("#scenario","15")
         expected=report["results"][15]["series"][45]["shootNReserveShare"]
         assert f"{expected*100:.2f}%" in page.locator("#metrics div").nth(5).inner_text()
