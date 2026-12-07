@@ -1,0 +1,18 @@
+import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';import {fileURLToPath} from 'node:url';import assert from 'node:assert/strict';import {makeV2} from '../layout-v2/make-v2.mjs';
+const blob=b=>createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex');
+export function makeV4(out){const dir=makeV2(out),manifest=[];
+ const patch=(name,expected,transform)=>{const p=path.join(dir,name),raw=fs.readFileSync(p);assert.equal(blob(raw),expected);const s=transform(raw.toString());assert.notEqual(s,raw.toString());fs.writeFileSync(p,s);manifest.push({name,base:expected,candidate:blob(Buffer.from(s))});};
+ const once=(s,a,b)=>{assert.equal(s.split(a).length,2,`unique patch ${a.slice(0,50)}`);return s.replace(a,b);};
+ patch('human-h07/cognition.mjs','0b22642a3f940dd045a811eb440d485b87d20e65',s=>{
+  s=once(s," for(const p of s.people){const h=p.h07;", " const currentTick=BigInt(s.tick);\n for(const p of s.people){const h=p.h07;");
+  s=once(s," for(const k of ['energy','water','rest']){const a=h[k];check(a&&['initial','spent','intake','surplus','deficit'].every(j=>nn(a[j]))&&Math.abs(a.initial+a.spent-a.intake+a.surplus-a.deficit)<=1e-6,'DEFICIT_LEDGER');}"," for(const k of ['energy','water','rest']){const a=h[k];check(a&&nn(a.initial)&&nn(a.spent)&&nn(a.intake)&&nn(a.surplus)&&nn(a.deficit)&&Math.abs(a.initial+a.spent-a.intake+a.surplus-a.deficit)<=1e-6,'DEFICIT_LEDGER');}");
+  const start=s.indexOf(' check(Object.keys(h.belief).length===KINDS.length'),end=s.indexOf("\n if(h.decision)",start);assert.ok(start>=0&&end>start);
+  const old=s.slice(start,end);assert.ok(old.includes("sum(KINDS.map(k=>h.belief[k].success+h.belief[k].failure-2))===h.steps")&&old.includes('BigInt(x.tick)<BigInt(s.tick)'));
+  return once(s,old,` check(Object.keys(h.belief).length===KINDS.length,'MEMORY');let steps=0;
+ for(const k of KINDS){const b=h.belief[k];check(int(b?.success)&&b.success>=1&&int(b.failure)&&b.failure>=1&&Number.isFinite(b.value)&&Math.abs(b.value)<=2,'MEMORY');steps+=b.success+b.failure-2;}
+ check(steps===h.steps&&Array.isArray(h.memory)&&h.memory.length<=12,'MEMORY');
+ for(let i=0;i<h.memory.length;i++){if(!(i in h.memory))continue;const x=h.memory[i];check(KINDS.includes(x.kind)&&['A','B'].includes(x.site)&&typeof x.accepted==='boolean'&&Number.isFinite(x.reward)&&typeof x.reason==='string'&&typeof x.tick==='string'&&/^\\d+$/.test(x.tick)&&BigInt(x.tick)<currentTick,'MEMORY');}`);
+ });
+ patch('human-h01/life.mjs','df1c9641d8a2aee196aa98cb34849e7914632a73',s=>once(s," for(const p of t.cognition.people)check(typeof p.alive==='boolean'&&['hunger','thirst','fatigue','health','skill'].every(k=>nn(p[k])&&p[k]<=1)&&Array.isArray(p.memory)&&p.memory.length<=16&&p.memory.every(m=>typeof m.tick==='string'&&/^\\d+$/.test(m.tick)&&BigInt(m.tick)<BigInt(t.cognition.tick)&&typeof m.accepted==='boolean'&&['drink','eat','rest','work','seekWater','seekFood','shelter','observe','move','study'].includes(m.kind)),'COGNITION');", " const currentTick=BigInt(t.cognition.tick);\n for(const p of t.cognition.people)check(typeof p.alive==='boolean'&&['hunger','thirst','fatigue','health','skill'].every(k=>nn(p[k])&&p[k]<=1)&&Array.isArray(p.memory)&&p.memory.length<=16&&p.memory.every(m=>typeof m.tick==='string'&&/^\\d+$/.test(m.tick)&&BigInt(m.tick)<currentTick&&typeof m.accepted==='boolean'&&['drink','eat','rest','work','seekWater','seekFood','shelter','observe','move','study'].includes(m.kind)),'COGNITION');"));
+ fs.writeFileSync(path.join(dir,'manifest-v4.json'),JSON.stringify(manifest,null,2));return dir;}
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))console.log(makeV4(process.argv[2]));

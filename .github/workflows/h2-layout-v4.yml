@@ -1,0 +1,134 @@
+name: H2-02 profiled validator candidate and isolated bitECS pilot
+on:
+  push:
+    branches: [parallel/human-h2-layout-004]
+    paths: ['experiments/human-h2/layout-v4/**', '.github/workflows/h2-layout-v4.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: |
+          set -euo pipefail
+          git rev-parse HEAD | tee head.log
+          node --test experiments/human-h2/layout-v2/store.test.mjs | tee unit-v2.log
+          node --test experiments/human-h2/layout-v4/boundary.test.mjs | tee boundary.log
+          node --test experiments/human-h2/layout/layout.test.mjs | tee unit-v1.log
+          node experiments/human-h2/layout-v4/make-v4.mjs h2-fork/experiments
+          cp -a preview h2-fork/preview
+          node --test h2-fork/experiments/human-h11/feedback.test.mjs h2-fork/experiments/human-h11/carbon-precision.test.mjs h2-fork/experiments/human-h11/counterfactual.test.mjs h2-fork/experiments/human-h11/water-precision.test.mjs h2-fork/experiments/human-h11/roundoff.test.mjs h2-fork/experiments/human-h11/test.mjs h2-fork/experiments/human-h10/test.mjs h2-fork/experiments/human-h09/test.mjs h2-fork/experiments/human-h08/test.mjs h2-fork/experiments/human-h07/test.mjs h2-fork/experiments/human-h06/test.mjs h2-fork/experiments/human-h05/test.mjs h2-fork/experiments/human-h04/test.mjs h2-fork/experiments/human-h03/test.mjs h2-fork/experiments/human-h02/test.mjs h2-fork/experiments/human-h01/test.mjs h2-fork/experiments/human-f10/test.mjs tests/u05-unified.test.mjs | tee regression.log
+          grep -Fx '# tests 85' regression.log
+          grep -Fx '# pass 85' regression.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h2-v4-regression
+          path: |
+            *.log
+            h2-fork/experiments/manifest*.json
+            experiments/human-h2/layout-v2/
+            experiments/human-h2/layout-v4/
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        n: [10,100,1000]
+        minutes: [60,1440]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Full-state candidate comparison, three matched repetitions
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD | tee head.log
+          node --max-old-space-size=1536 experiments/human-h2/layout-v4/compare-v4.mjs ${{ matrix.n }} ${{ matrix.minutes }} 3 results | tee compare.log
+          node experiments/human-h2/layout-v4/report-v4.mjs results/result.json results/report.html
+      - uses: actions/setup-python@v5
+        if: matrix.n == 10 && matrix.minutes == 60
+        with:
+          python-version: '3.12'
+      - name: Diagnostic UI viewport test
+        if: matrix.n == 10 && matrix.minutes == 60
+        run: |
+          python -m pip install playwright==1.57.0
+          python -m playwright install --with-deps chromium
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          with sync_playwright() as p:
+            b=p.chromium.launch()
+            for w,h in [(1280,900),(768,1024),(390,844)]:
+              page=b.new_page(viewport={'width':w,'height':h}); errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.goto(Path('results/report.html').resolve().as_uri());assert page.locator('h1').count()==1;assert page.locator('section').count()==3
+              assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');assert not errors
+              page.screenshot(path=f'ui-{w}.png',full_page=True);page.close()
+            b.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h2-v4-${{ matrix.n }}-${{ matrix.minutes }}
+          path: |
+            *.log
+            ui-*.png
+            results/*.json
+            results/report.html
+            results/ref/manifest.json
+            results/candidate/manifest*.json
+
+  ecs-pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Isolated package metadata, license and integrity gate
+        shell: bash
+        working-directory: experiments/human-h2/layout-v4
+        run: |
+          set -euo pipefail
+          npm view bitecs@0.4.0 version license dist.integrity dependencies --json --registry=https://registry.npmjs.org > ecs-package-metadata.json
+          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const m=JSON.parse(fs.readFileSync("ecs-package-metadata.json"));assert.equal(m.version,"0.4.0");assert.ok(["MIT","MPL-2.0"].includes(m.license),"unreviewed license");assert.ok(/^sha512-/.test(m["dist.integrity"]));assert.equal(Object.keys(m.dependencies??{}).length,0,"unreviewed transitive dependency");'
+          printf '%s\n' '{"name":"wss-ecs-pilot","private":true,"version":"0.0.0","type":"module","dependencies":{"bitecs":"0.4.0"}}' > package.json
+          npm install --package-lock-only --ignore-scripts --registry=https://registry.npmjs.org
+          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const m=JSON.parse(fs.readFileSync("ecs-package-metadata.json")),p=JSON.parse(fs.readFileSync("package-lock.json")).packages["node_modules/bitecs"];assert.equal(p.version,"0.4.0");assert.equal(p.integrity,m["dist.integrity"]);assert.ok(p.resolved.startsWith("https://registry.npmjs.org/"));'
+          npm audit --omit=dev --audit-level=high --json > ecs-audit.json
+          npm ci --ignore-scripts --registry=https://registry.npmjs.org
+          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const m=JSON.parse(fs.readFileSync("ecs-package-metadata.json")),p=JSON.parse(fs.readFileSync("node_modules/bitecs/package.json"));assert.equal(p.version,m.version);assert.equal(p.license,m.license);'
+      - name: Read-only ECS actual engine snapshot pilot
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD | tee ecs-head.log
+          node experiments/human-h2/layout-v4/make-v4.mjs ecs-engine/experiments
+          node experiments/human-h2/layout-v4/ecs-pilot.mjs ecs-engine/experiments ecs-result.json | tee ecs-pilot.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h2-v4-ecs-pilot
+          path: |
+            ecs-*.log
+            ecs-result.json
+            experiments/human-h2/layout-v4/ecs-package-metadata.json
+            experiments/human-h2/layout-v4/ecs-audit.json
+            experiments/human-h2/layout-v4/package*.json
+            experiments/human-h2/layout-v4/node_modules/bitecs/LICENSE*
