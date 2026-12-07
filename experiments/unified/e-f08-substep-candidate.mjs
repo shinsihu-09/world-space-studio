@@ -32,6 +32,7 @@ function encounterKillFraction(patch, preyKgC, temperatureFactor) {
 
 export function stepWorld(old,forcing,model='baseline',diagnostics, subdivisions=1, subDiagnostics){
  check([1,6,24,96].includes(subdivisions),'SUBDIVISIONS');
+ check(subdivisions===1||(model==='producer-recovery'&&!diagnostics),'SUBSTEP_SCOPE');
  const sharedOxygen = oxygenModels.includes(model);
  const producerExperiment = producerModels.includes(model) || sharedOxygen;
  check(comparisonModels.includes(model) || producerExperiment,'MODEL');

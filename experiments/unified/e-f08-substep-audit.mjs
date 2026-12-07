@@ -1,6 +1,6 @@
 function build(source){
  let s=source; const replace=(a,b)=>{if(s.split(a).length!==2)throw Error("anchor "+a);s=s.replace(a,b)};
- replace("export function stepWorld(old,forcing,model='baseline',diagnostics){","export function stepWorld(old,forcing,model='baseline',diagnostics, subdivisions=1, subDiagnostics){\n check([1,6,24,96].includes(subdivisions),'SUBDIVISIONS');");
+ replace("export function stepWorld(old,forcing,model='baseline',diagnostics){","export function stepWorld(old,forcing,model='baseline',diagnostics, subdivisions=1, subDiagnostics){\n check([1,6,24,96].includes(subdivisions),'SUBDIVISIONS');\n check(subdivisions===1||(model==='producer-recovery'&&!diagnostics),'SUBSTEP_SCOPE');");
  replace("const f=forcing[i],aquatic=p.oxygen!==null;","const daily=forcing[i],aquatic=p.oxygen!==null;\n const n=aquatic?subdivisions:1,dt=1/n;\n const rate=x=>dt===1?x:-Math.expm1(Math.log1p(-x)*dt);\n for(let sub=0;sub<n;sub++){\n const f={...daily,lightMJ:daily.lightMJ*dt,tempFactor:daily.tempFactor*dt};");
  replace("Math.log1p(-f.gasRate) / 2","Math.log1p(-f.gasRate) * dt / 2");
  replace("const senescence=p.producer*.01","const senescence=p.producer*rate(.01)");
@@ -46,6 +46,7 @@ function audit(original){
  }
  const q=run(candidate,"normal",24,"producer-recovery");assert(json(q.series)===json(rows.find(x=>x.scenario==="normal"&&x.n===24).series),"determinism");
  let rejected=false;try{const x=candidate.createWorld();candidate.stepWorld(x,candidate.forcingFor(x),"producer-recovery",undefined,0)}catch(e){rejected=String(e).includes("SUBDIVISIONS")}assert(rejected,"invalid subdivision");
+ for(const [mode,diag] of [["baseline",undefined],["producer-recovery",[]]]){let rejected=false;try{const x=candidate.createWorld();candidate.stepWorld(x,candidate.forcingFor(x),mode,diag,6)}catch(e){rejected=String(e).includes("SUBSTEP_SCOPE")}assert(rejected,"unsupported scope")}
  return {schema:"e-f08-substep-experiment-v1",base:"edcd27de6ee8201cd0bfebb98167753deee32b64",scope:"synthetic 4 scenarios, aquatic local processes subdivided; land, migration and dispersal remain daily; constant forcing per day; fractional mortality survival and births scaled; not field-calibrated",baselineExact:true,restoreEqual:true,deterministic:true,invalidRejected:true,rows};
 }
 // Node reproduction: node e-f08-substep-audit.mjs
