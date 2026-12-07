@@ -32,11 +32,11 @@ def validate(s):
         check(count(g)>0 or g['reserve']==zero(),'ORPHAN_RESERVE')
         l=s['ledger'][k];check(all(type(l[x]) is int and l[x]>=0 for x in ('initial','birth','death','starved','predated','mature')),'COUNT_LEDGER')
         check(count(g)==l['initial']+l['birth']-l['death']-l['starved']-l['predated'],'POPULATION_BALANCE')
-    check(all(math.isfinite(s['ledger'][x]) and s['ledger'][x]>=0 for x in ('energyIn','heat','grazeC','predationC','decompositionC','unmetPredationC')),'ENERGY_LEDGER')
+    check(all(math.isfinite(s['ledger'][x]) and s['ledger'][x]>=0 for x in ('energyIn','heat','grazeC','predationC','decompositionC','unmetPredationC','predationStructuralC','predationRequestedC')),'ENERGY_LEDGER')
     check(max(abs(x-y) for x,y in zip(totals(s),s['initial']))<1e-10,'CNP_BALANCE')
     check(abs(energy(s)-(s['initialEnergy']+s['ledger']['energyIn']-s['ledger']['heat']))<1e-8,'ENERGY_BALANCE')
 def initialize(case):
-    initial=case['initial'];p={k:mul(initial[k],V) for k in POOLS};s={'day':0.,'pools':p,'guilds':{},'ledger':{x:0. for x in ('energyIn','heat','grazeC','predationC','decompositionC','unmetPredationC')}}
+    initial=case['initial'];p={k:mul(initial[k],V) for k in POOLS};s={'day':0.,'pools':p,'guilds':{},'ledger':{x:0. for x in ('energyIn','heat','grazeC','predationC','decompositionC','unmetPredationC','predationStructuralC','predationRequestedC')}}
     for k,name in [('herb','herbivore'),('pred','predator')]:
         a=mul(initial[name],V);b=G[k]['body'];q=G[k]['q'];n=math.floor(min(.8*a[0]/b,*(a[i]/(b*q[i]) for i in range(3))))
         reserve=[max(0.,a[i]-n*b*q[i]) for i in range(3)]
@@ -118,7 +118,7 @@ def step(state,quotas,dt):
         for k in ('producerA','producerB'):add(food,take(p[k],mul(p[k],min(1.,c/av))))
     l['grazeC']+=food[0];dig=mul(food,P['assim']);add(herb['reserve'],dig);add(p['detritus'],[x-y for x,y in zip(food,dig)])
     av=body(herb,'herb');req=body(pred,'pred')*G['pred']['feed']*dt*av/(av+V*G['pred']['K'])
-    eaten,_=remove(s,'herb',count(herb),'predated',True,min(av,req));l['predationC']+=eaten[0];l['unmetPredationC']+=max(0.,req-eaten[0])
+    eaten,_=remove(s,'herb',count(herb),'predated',True,min(av,req));structural=av-body(herb,'herb');check(-1e-14<=structural<=req+1e-14,'PREDATION_CAP');l['predationC']+=eaten[0];l['predationStructuralC']+=max(0.,structural);l['predationRequestedC']+=req;l['unmetPredationC']+=max(0.,req-structural)
     dig=mul(eaten,P['assim']);add(pred['reserve'],dig);add(p['detritus'],[x-y for x,y in zip(eaten,dig)]);flush(s,'herb')
     for k in G:demography(s,k,dt)
     av=p['detritus'][0];c=p['microbe'][0]*P['microbe_feed']*dt*av/(av+V*P['microbe_K'])
