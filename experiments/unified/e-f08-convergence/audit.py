@@ -34,10 +34,24 @@ def rates(s,q):
 class Retry(Exception):pass
 def euler(s,q,h):
     o,a,f=rates(s,q)
-    if np.any(h*o>s):raise Retry()
+    if np.any(h*o[:,:6]>s[:,:6]):raise Retry()
+    # Dissolved stock may use independently computed simultaneous mineral returns.
+    # Returns depend only on stage input, never on newly assimilated biomass.
+    available=s[:,6]+h*a[:,6]
+    requested=h*f[:,:2]
+    demand=requested.sum(axis=1)
+    scale=np.minimum(1.,np.min(np.divide(available,demand,out=np.full_like(demand,np.inf),where=demand>0),axis=1))
+    moved=requested*scale[:,None,None]
+    over=np.any(moved.sum(axis=1)>available,axis=1)
+    if np.any(over):
+        scale[over]=np.nextafter(scale[over],0.);moved=requested*scale[:,None,None]
+    used=moved.sum(axis=1);check(np.all(used<=available),'DISSOLVED_DONOR')
     z=(s-h*o)+h*a
+    z[:,:2]=(s[:,:2]-h*o[:,:2])+moved
+    z[:,6]=available-used
+    hf=h*f;hf[:,:2]=moved
     check(np.all(np.isfinite(z)) and np.all(z>=0),'STAGE_STATE')
-    return z,h*f
+    return z,hf
 def rk(s,q,h,depth=0):
     try:
         x,f0=euler(s,q,h);y,f1=euler(x,q,h);z=.75*s+.25*y
@@ -67,18 +81,41 @@ def metrics(a,b):
     x,ax,ix=compare(a['stocks'],b['stocks']);y,ay,iy=compare(a['flux'],b['flux'])
     return {'stockScore':x.tolist(),'fluxScore':y.tolist(),'stockMaxAbs':ax.tolist(),'fluxMaxAbs':ay.tolist(),'stockWorstIndex':[int(i) for i in ix],'fluxWorstIndex':[int(i) for i in iy],'passCases':int(np.sum((x<=1)&(y<=1)))}
 def reference(s,q):
-    ns=len(s);size=s.size
-    def rhs(t,y):
-        # DOP853 intermediate trials may undershoot zero; extend rate function with nonnegative input only for such trials.
-        z=np.maximum(y[:size].reshape(ns,7,3),0)
-        o,a,f=rates(z,q)
-        return np.concatenate(((a-o).ravel(),f.ravel()))
-    y0=np.concatenate((s.ravel(),np.zeros(ns*24*3)))
-    sol=solve_ivp(rhs,(0,90),y0,method='DOP853',rtol=1e-10,atol=1e-14,t_eval=np.arange(1,91),max_step=.125)
-    check(sol.success,'REFERENCE')
-    stocks=sol.y[:size].T.reshape(90,ns,7,3);flux=sol.y[size:].T.reshape(90,ns,24,3)
+    # Independent event-driven DOP853 integration of the continuous stock constraint.
+    # At zero dissolved C, growth can use at most actual concurrent mineral returns.
+    allstocks=[];allflux=[];evaluations=0;events=0
+    for j in range(len(s)):
+        z0=s[j:j+1];qq=q[j:j+1];size=21;ci=18
+        def evaluate(y):
+            z=np.maximum(y[:size].reshape(1,7,3),0.)
+            return rates(z,qq)
+        def supply(y):
+            o,a,f=evaluate(y);return float(a[0,6,0]-o[0,6,0])
+        def rhs(boundary):
+            def call(t,y):
+                o,a,f=evaluate(y)
+                if boundary and o[0,6,0]>a[0,6,0]:
+                    scale=a[0,6,0]/o[0,6,0];g=f[:,:2].copy();f[:,:2]*=scale
+                    a[:,:2]-=g-f[:,:2];o[:,6]=f[:,:2].sum(axis=1)
+                return np.concatenate(((a-o).ravel(),f.ravel()))
+            return call
+        y=np.concatenate((z0.ravel(),np.zeros(72)));t=0.;boundary=False;pieces=[]
+        for _ in range(30):
+            def event(ti,yi):return supply(yi) if boundary else yi[ci]
+            event.terminal=True;event.direction=1 if boundary else -1
+            sol=solve_ivp(rhs(boundary),(t,90),y,method='DOP853',rtol=1e-10,atol=1e-14,dense_output=True,events=event,max_step=.125)
+            check(sol.success,'REFERENCE');evaluations+=sol.nfev;pieces.append((t,sol.t[-1],sol.sol))
+            if sol.t[-1]>=90:break
+            check(sol.t[-1]>t+1e-10,'REFERENCE_EVENT_STALL')
+            t=sol.t[-1];y=sol.y[:,-1].copy();check(abs(y[ci])<1e-12,'REFERENCE_EVENT_C');y[ci]=0.;boundary=not boundary;events+=1
+        check(pieces[-1][1]>=90,'REFERENCE_EVENT_LIMIT')
+        ys=[]
+        for day in range(1,91):
+            piece=next(p for p in pieces if p[0]<=day<=p[1]+1e-12);ys.append(piece[2](day))
+        ys=np.array(ys);allstocks.append(ys[:,:size].reshape(90,7,3));allflux.append(ys[:,size:].reshape(90,24,3))
+    stocks=np.stack(allstocks,axis=1);flux=np.stack(allflux,axis=1)
     check(np.min(stocks)>=-1e-13 and np.max(np.abs(stocks.sum(axis=2)-s.sum(axis=1)))<BAL,'REFERENCE_BALANCE')
-    return {'stocks':stocks,'flux':flux,'nfev':sol.nfev}
+    return {'stocks':stocks,'flux':flux,'nfev':evaluations,'events':events}
 def main():
     b=pathlib.Path('previous/f08-foodweb-evidence/report.json').read_bytes();check(hashlib.sha256(b).hexdigest()==SHA,'BASELINE_HASH')
     prev=json.loads(b);cases=prev['cases'];check(len(cases)==84 and json.loads(json.dumps(P))==prev['parameters'],'BASELINE')
@@ -126,7 +163,7 @@ def main():
     summary=[{k:c[k] for k in ('regime','composition','web','density','decomposer')} for c in cases]
     for i,c in enumerate(summary):
         c.update(stockScore=comparisons[-1]['stockScore'][i],fluxScore=comparisons[-1]['fluxScore'][i],passed=comparisons[-1]['stockScore'][i]<=1 and comparisons[-1]['fluxScore'][i]<=1,initial=s[i].tolist(),final=result['stocks'][-1,i].tolist())
-    r={'scope':'numerical convergence of synthetic simultaneous food-web rates; no biological acceptance','tolerance':{'absoluteKgM3':ATOL,'relative':RTOL,'conservation':BAL},'baselineSHA':SHA,'levels':levels,'comparisons':comparisons,'selectedDt':chosen,'finestDt':h,'numericalAcceptance':numerical,'reference':{'caseIndices':ids,'nfev':ref['nfev'],**rm},'oldSequentialDiagnostic':om,'maxResidualKgM3':maxerr.tolist(),'replayCaseSteps':(first['steps']+second['steps'])*len(s),'tests':tests,'cases':summary,'poolNames':POOLS,'fluxNames':NAMES,'dailyExamples':[{'caseIndex':i,'old':oldstocks[:,i,:,0].tolist(),'new':result['stocks'][:,i,:,0].tolist()} for i in ids],'oxygen':None,'grossPhotosynthesis':None}
+    r={'scope':'numerical convergence of synthetic simultaneous food-web rates; no biological acceptance','tolerance':{'absoluteKgM3':ATOL,'relative':RTOL,'conservation':BAL},'baselineSHA':SHA,'levels':levels,'comparisons':comparisons,'selectedDt':chosen,'finestDt':h,'numericalAcceptance':numerical,'reference':{'caseIndices':ids,'nfev':ref['nfev'],'events':ref['events'],**rm},'oldSequentialDiagnostic':om,'maxResidualKgM3':maxerr.tolist(),'replayCaseSteps':(first['steps']+second['steps'])*len(s),'tests':tests,'cases':summary,'poolNames':POOLS,'fluxNames':NAMES,'dailyExamples':[{'caseIndex':i,'old':oldstocks[:,i,:,0].tolist(),'new':result['stocks'][:,i,:,0].tolist()} for i in ids],'oxygen':None,'grossPhotosynthesis':None}
     OUT.mkdir(exist_ok=True);(OUT/'report.json').write_text(json.dumps(r,allow_nan=False))
     np.savez_compressed(OUT/'trajectories.npz',stocks=result['stocks'],cumulativeFlux=result['flux'],initial=s,quotas=q,referenceStocks=ref['stocks'],referenceFlux=ref['flux'])
     print(json.dumps({k:v for k,v in r.items() if k not in ('cases','dailyExamples')},allow_nan=False))
