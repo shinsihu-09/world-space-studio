@@ -33,7 +33,7 @@ def table(b,name):
     if not lines:return {"status":"empty"}
     ext=pathlib.PurePosixPath(name).suffix.lower()
     if ext==".csv":
-        try: dialect=csv.Sniffer().sniff(t[:8192],delimiters=",;\t")
+        try: dialect=csv.Sniffer().sniff(lines[0],delimiters=",;\t")
         except csv.Error:return {"status":"delimiter unknown"}
         reader=csv.reader(io.StringIO(t),dialect)
     elif ext in (".tsv",".txt"):
