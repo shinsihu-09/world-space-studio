@@ -1,0 +1,23 @@
+name: E F07 Zenodo raw observations
+on:
+  push:
+    branches: [research/e-f07-zenodo-20261207]
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: pip install openpyxl==3.1.5
+      - run: python experiments/unified/e-f07-observation/zenodo_inventory.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f07-zenodo-evidence
+          path: f07-zenodo-evidence/
+          if-no-files-found: error
