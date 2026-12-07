@@ -45,8 +45,19 @@ def one_day(y,phase,q,h):
         def rhs(ti,yi):return scalar(yi,q,phase)[0]
         def event(ti,yi):return scalar(yi,q)[1] if phase else yi[CI]
         event.terminal=True;event.direction=1 if phase else -1
-        sol=solve_ivp(rhs,(t,1.),y,method='RK45',rtol=1e-9,atol=1e-14,max_step=h,events=event)
-        check(sol.success,'RK45');nfev+=sol.nfev;y=sol.y[:,-1].copy()
+        sol=solve_ivp(rhs,(t,1.),y,method='RK45',rtol=1e-9,atol=1e-14,max_step=h,events=event,dense_output=True)
+        check(sol.success,'RK45');nfev+=sol.nfev
+        prev=y[21:].copy();y=sol.y[:,-1].copy()
+        # Three-point Gauss-Legendre positive quadrature over accepted intervals.
+        acc=np.zeros(72)
+        for left,right in zip(sol.t[:-1],sol.t[1:]):
+            center=(left+right)/2;half=(right-left)/2
+            for node,weight in ((-math.sqrt(3/5),5/9),(0.,8/9),(math.sqrt(3/5),5/9)):
+                rate=scalar(sol.sol(center+half*node),q,phase)[0][21:]
+                check(np.all(rate>=0),'NEGATIVE_FLUX_RATE');acc+=half*weight*rate
+        candidate=prev+acc
+        check(np.all(np.abs(candidate-y[21:])<=1e-12+1e-5*np.maximum(np.abs(candidate),np.abs(y[21:]))),'QUADRATURE_AGREEMENT')
+        y[21:]=candidate
         if len(sol.t_events[0])==0:
             check(sol.t[-1]==1.,'DAY_INCOMPLETE');break
         te=float(sol.t_events[0][0]);check(te>t+1e-12,'EVENT_STALL')
