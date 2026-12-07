@@ -1,0 +1,219 @@
+{
+  "schema": "e-f09-manning-reservoir-v1",
+  "geometry": {
+    "site": "02128000",
+    "resolutionM": 200,
+    "width": 93,
+    "height": 191,
+    "polygonAreaM2": 272456958.3787849,
+    "rasterPolygonAreaM2": 272400000.0,
+    "gaugeAreaM2": 274538739.695616,
+    "demAreaM2": 273680000.0,
+    "areaRelativeError": -0.003127936321730407,
+    "polygonJaccard": 0.9671469740634006,
+    "snapDistanceM": 564.1915512190727,
+    "demMinM": 121.95183563232422,
+    "demMaxM": 300.6959228515625,
+    "filledCells": 823,
+    "maxFillM": 10.403121948242188
+  },
+  "assumptions": {
+    "manningN": 0.15,
+    "slopeFloor": 1e-05,
+    "outletSlope": 0.001,
+    "stepSeconds": 3600,
+    "comparisonStepSeconds": 1800,
+    "floorCells": 432,
+    "slopeMin": 0.0,
+    "slopeMax": 0.24100028991699218,
+    "slopeMedian": 0.02823311887695843
+  },
+  "unitTests": 8,
+  "checkpointExact": true,
+  "pulse": {
+    "3600": [
+      {
+        "day": 1,
+        "retainedMm": 9.94529682021562,
+        "outletCumulativeMm": 0.054703179784378844,
+        "residualMm": 0.0
+      },
+      {
+        "day": 7,
+        "retainedMm": 9.301492633546435,
+        "outletCumulativeMm": 0.698507366453566,
+        "residualMm": 0.0
+      },
+      {
+        "day": 30,
+        "retainedMm": 3.034649164346451,
+        "outletCumulativeMm": 6.965350835653552,
+        "residualMm": 3.552713678800501e-15
+      },
+      {
+        "day": 90,
+        "retainedMm": 0.5238123468989477,
+        "outletCumulativeMm": 9.47618765310105,
+        "residualMm": -1.7763568394002505e-15
+      },
+      {
+        "day": 365,
+        "retainedMm": 0.061762864930237305,
+        "outletCumulativeMm": 9.938237135069759,
+        "residualMm": -3.552713678800501e-15
+      }
+    ],
+    "1800": [
+      {
+        "day": 1,
+        "retainedMm": 9.941292613163032,
+        "outletCumulativeMm": 0.05870738683696926,
+        "residualMm": 1.7763568394002505e-15
+      },
+      {
+        "day": 7,
+        "retainedMm": 9.166126919272589,
+        "outletCumulativeMm": 0.8338730807274121,
+        "residualMm": 1.7763568394002505e-15
+      },
+      {
+        "day": 30,
+        "retainedMm": 2.7580782934473147,
+        "outletCumulativeMm": 7.241921706552687,
+        "residualMm": 1.7763568394002505e-15
+      },
+      {
+        "day": 90,
+        "retainedMm": 0.5090849078781379,
+        "outletCumulativeMm": 9.490915092121858,
+        "residualMm": -3.552713678800501e-15
+      },
+      {
+        "day": 365,
+        "retainedMm": 0.06135072356147976,
+        "outletCumulativeMm": 9.938649276438532,
+        "residualMm": 1.2434497875801753e-14
+      }
+    ]
+  },
+  "previousPulse": {
+    "terrain": [
+      {
+        "day": 1,
+        "retainedMm": 9.999269219526454,
+        "outletCumulativeMm": 0.0007307804735457469,
+        "residualMm": 0.0
+      },
+      {
+        "day": 7,
+        "retainedMm": 9.980645735895937,
+        "outletCumulativeMm": 0.01935426410406314,
+        "residualMm": 0.0
+      },
+      {
+        "day": 30,
+        "retainedMm": 9.705260861787517,
+        "outletCumulativeMm": 0.29473913821248293,
+        "residualMm": 0.0
+      },
+      {
+        "day": 90,
+        "retainedMm": 8.135486107461288,
+        "outletCumulativeMm": 1.864513892538711,
+        "residualMm": 0.0
+      },
+      {
+        "day": 365,
+        "retainedMm": 0.12559985322266815,
+        "outletCumulativeMm": 9.874400146777337,
+        "residualMm": 4.253702200633397e-15
+      }
+    ],
+    "south": [
+      {
+        "day": 1,
+        "retainedMm": 9.91084478222742,
+        "outletCumulativeMm": 0.08915521777258112,
+        "residualMm": 0.0
+      },
+      {
+        "day": 7,
+        "retainedMm": 9.423608319935692,
+        "outletCumulativeMm": 0.5763916800643086,
+        "residualMm": 0.0
+      },
+      {
+        "day": 30,
+        "retainedMm": 8.044111662631698,
+        "outletCumulativeMm": 1.9558883373683018,
+        "residualMm": 0.0
+      },
+      {
+        "day": 90,
+        "retainedMm": 5.569330242455207,
+        "outletCumulativeMm": 4.430669757544792,
+        "residualMm": 0.0
+      },
+      {
+        "day": 365,
+        "retainedMm": 0.004511141933736883,
+        "outletCumulativeMm": 9.995488858066263,
+        "residualMm": 0.0
+      }
+    ]
+  },
+  "timeStepSensitivity": {
+    "days": 731,
+    "comparisonDays": 365,
+    "hourly": {
+      "NSE": -0.1787152271287773,
+      "RMSEm3s": 2.116023574481864,
+      "biasPercent": -29.65108015415232
+    },
+    "halfHourly": {
+      "NSE": -0.10033832243744323,
+      "RMSEm3s": 2.0444626186669366,
+      "biasPercent": -29.50855006485832
+    },
+    "flowDifferenceRMSEm3s": 0.2976106216689505,
+    "annualVolumeDifferencePercent": -0.20219486111454632,
+    "hourlyMeanPondMm": 2.8834055177066125,
+    "halfHourlyMeanPondMm": 2.6300327405213717,
+    "maxNominalCFLHourly": 45.38692114216317,
+    "maxNominalCFLHalfHourly": 14.74679156926313
+  },
+  "previous": {
+    "metrics": {
+      "NSE": -9.189689501076792e-05,
+      "RMSEm3s": 6.362475612911676,
+      "biasPercent": -29.601796399616585
+    },
+    "maxResidualMm": 3.865352482534945e-11,
+    "meanPondMm": 91.53853698949018,
+    "maxPondMm": 484.3537793423147,
+    "finalPondMm": 176.21263232634868,
+    "cumP": 15694.659999999998,
+    "cumE": 13032.559874554054,
+    "cumQ": 2459.5041769648915
+  },
+  "candidate": {
+    "metrics": {
+      "NSE": -0.14582680844569618,
+      "RMSEm3s": 6.810290945491916,
+      "biasPercent": -20.49924407993917
+    },
+    "meanPondMm": 6.867788565001836,
+    "maxPondMm": 104.62668998088313,
+    "finalPondMm": 58.59731409403173,
+    "cumP": 15694.659999999998,
+    "cumE": 12828.102078528407,
+    "cumQ": 2782.3097475037357,
+    "maxResidualMm": 4.001776687800884e-11,
+    "maxSubstepResidualMm": 1.1730913100184292e-11,
+    "maxNominalCFL": 78.44928878540392
+  },
+  "simulationDays": 5114,
+  "evaluationDays": 4748,
+  "candidateCellSubsteps": 839759712,
+  "scope": "Previously exposed 2000-13 uniform CAMELS forcing. Manning wide-sheet normal flow, filled DEM slope, assumed roughness and flat/outlet slopes; no channel geometry, groundwater, bidirectional flow or momentum; hourly splitting not proven time converged, storage is not measured flood depth. No fitting or formal acceptance."
+}

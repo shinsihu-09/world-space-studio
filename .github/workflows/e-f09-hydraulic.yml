@@ -1,0 +1,52 @@
+name: E F09 conservative Manning drainage diagnostic
+on:
+  push:
+    branches: ['research/e-f09-hydraulic-20261207']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  hydraulic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install numpy==2.3.5 numba==0.65.1
+      - name: Restore immutable archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/16052779225/zip -o terrain.zip
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shinsihu-09/world-space-studio/actions/artifacts/16046135405/zip -o camels.zip
+          echo '294b40179245f06cbdb2637517b7a5bfefc7872097f92703d819291caf499f0a  terrain.zip' | sha256sum -c -
+          echo '3548473744371972d1b855bbaaff048ef25bd5f8edb12bd763ef2823a228bef5  camels.zip' | sha256sum -c -
+      - run: python experiments/unified/e-f09-hydraulic.py terrain.zip camels.zip e-f09-hydraulic-evidence
+      - name: Compare frozen local results
+        run: |
+          python - <<'PY'
+          import json, math
+          a=json.load(open('experiments/unified/e-f09-hydraulic-results.json'))
+          b=json.load(open('e-f09-hydraulic-evidence/report.json'))
+          def compare(x,y):
+              if isinstance(x,dict):
+                  assert x.keys()==y.keys()
+                  for k in x:compare(x[k],y[k])
+              elif isinstance(x,list):
+                  assert len(x)==len(y)
+                  for u,v in zip(x,y):compare(u,v)
+              elif type(x) is float: assert math.isclose(x,y,rel_tol=1e-9,abs_tol=1e-8),(x,y)
+              else: assert x==y,(x,y)
+          compare(a,b)
+          assert b['checkpointExact'] and b['candidate']['maxResidualMm']<=1e-8
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f09-hydraulic-evidence
+          path: e-f09-hydraulic-evidence/
+          if-no-files-found: warn
