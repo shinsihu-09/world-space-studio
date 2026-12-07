@@ -1,0 +1,34 @@
+name: E F08 food web time convergence
+on:
+  push:
+    branches: [research/e-f08-convergence-20261207]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: e-f08-foodweb-evidence
+          run-id: 47844499372
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: pip install numpy==2.3.5 scipy==1.17.0
+      - run: python experiments/unified/e-f08-convergence/audit.py
+      - run: pip install playwright==1.51.0 && python -m playwright install --with-deps chromium
+      - run: python experiments/unified/e-f08-convergence/ui.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f08-convergence-evidence
+          path: |
+            f08-convergence-evidence/
+            experiments/unified/e-f08-convergence/
+          if-no-files-found: error
