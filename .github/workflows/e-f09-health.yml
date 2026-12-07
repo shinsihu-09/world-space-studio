@@ -1,0 +1,34 @@
+name: E F09 isolated wildlife health ledger
+on:
+  push:
+    branches: ['research/e-f09-health-20261207']
+permissions:
+  contents: read
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node experiments/unified/e-f09-health-audit.mjs e-f09-health-evidence
+      - name: Compare local baseline summary
+        run: |
+          python - <<'PY'
+          import json
+          a=json.load(open('experiments/unified/e-f09-health-summary.json'))
+          b=json.load(open('e-f09-health-evidence/summary.json'))
+          assert a==b
+          assert b['cases']==24 and b['restoreExact']
+          assert all(x==0 for x in b['maxResidual'].values())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f09-health-evidence
+          path: e-f09-health-evidence/
+          if-no-files-found: warn

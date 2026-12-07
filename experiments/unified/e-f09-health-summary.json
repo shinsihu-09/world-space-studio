@@ -1,0 +1,68 @@
+{
+  "contract": {
+    "schema": "e-f09-health-v1",
+    "bodyGC": 100,
+    "organicCNP": {
+      "C": 1,
+      "N": 0.05,
+      "P": 0.005
+    },
+    "chemicalMJPerKgC": 40,
+    "days": 365,
+    "scope": "abstract closed wildlife cohorts; fixed synthetic transitions; no feeding, reproduction, pathogen-specific data or real-world prediction"
+  },
+  "width": 12,
+  "height": 12,
+  "cases": 24,
+  "days": 365,
+  "cellDays": 1261440,
+  "replayCellDays": 157680,
+  "unit": {
+    "recovery": 2,
+    "deaths": 1,
+    "moveCount": 1987
+  },
+  "restoreExact": true,
+  "maxResidual": {
+    "count": 0,
+    "Cg": 0,
+    "Nmg": 0,
+    "Pmg": 0,
+    "energyJ": 0
+  },
+  "summary": [
+    {
+      "scenario": "control",
+      "runs": 8,
+      "initialMean": 5741.75,
+      "livingMean": 5741.75,
+      "recoveredMean": 0,
+      "deathsMean": 0,
+      "affectedAtEndMean": 0,
+      "carcassGCMean": 0,
+      "moveEventsMean": 31496.375
+    },
+    {
+      "scenario": "episode",
+      "runs": 8,
+      "initialMean": 5741.75,
+      "livingMean": 5738.375,
+      "recoveredMean": 34.375,
+      "deathsMean": 3.375,
+      "affectedAtEndMean": 0,
+      "carcassGCMean": 421.875,
+      "moveEventsMean": 31486.75
+    },
+    {
+      "scenario": "recovery",
+      "runs": 8,
+      "initialMean": 5741.75,
+      "livingMean": 5741.75,
+      "recoveredMean": 3,
+      "deathsMean": 0,
+      "affectedAtEndMean": 0,
+      "carcassGCMean": 0,
+      "moveEventsMean": 31498
+    }
+  ]
+}
