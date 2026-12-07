@@ -1,0 +1,30 @@
+name: E F06 open boundary and OSCAR intake
+on:
+  push:
+    branches: ['research/e-f06-open-boundary-20261207']
+permissions:
+  contents: read
+jobs:
+  numerical:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node experiments/unified/e-f06-open-boundary-audit.mjs
+  source-intake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python experiments/unified/e-f06-oscar-intake.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f06-oscar-intake
+          path: e-f06-oscar-intake/
+          if-no-files-found: warn
