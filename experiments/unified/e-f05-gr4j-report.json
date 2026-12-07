@@ -1,0 +1,172 @@
+{
+  "sourceSHA256": "a4b3dbc5ceb58c3dc817f2f6538a5637ea2679a54aad7aec508c11fe5104b76f",
+  "site": "02077200",
+  "areaM2": 121690000.0,
+  "sourceFlags": "4919 A / 195 A:e per archived report",
+  "scope": "Retrospective; both evaluation periods already exposed. Only 2001-2004 calibration scores used for selection. No new independent field acceptance. HS PET derived, no observed soil or ET fit.",
+  "grid": [
+    [
+      100.0,
+      300.0,
+      600.0,
+      1200.0
+    ],
+    [
+      -5.0,
+      -2.0,
+      0.0,
+      1.0,
+      3.0
+    ],
+    [
+      20.0,
+      60.0,
+      120.0,
+      300.0
+    ],
+    [
+      1.1,
+      1.7,
+      2.3,
+      2.9
+    ]
+  ],
+  "models": {
+    "frozen_old": {
+      "calibration": {
+        "n": 1461,
+        "nse": 0.5710902060210745,
+        "kge": 0.4191095949486613,
+        "biasPercent": 48.839355149872276,
+        "rmseM3S": 2.52333718030078
+      },
+      "exposed2005_08": {
+        "n": 1461,
+        "nse": 0.3028015474720941,
+        "kge": 0.2108291609047278,
+        "biasPercent": 64.95491231483608,
+        "rmseM3S": 2.548789393051694
+      },
+      "exposed2009_13": {
+        "n": 1826,
+        "nse": 0.5351544748703635,
+        "kge": 0.26892236161840744,
+        "biasPercent": 68.0269238089856,
+        "rmseM3S": 2.1054707743483356
+      }
+    },
+    "selected_old": {
+      "calibration": {
+        "n": 1461,
+        "nse": 0.44101840042239016,
+        "kge": 0.7201173462104209,
+        "biasPercent": 0.3107210656971393,
+        "rmseM3S": 2.880653759229348
+      },
+      "exposed2005_08": {
+        "n": 1461,
+        "nse": -0.8109357853387977,
+        "kge": 0.28446513536412954,
+        "biasPercent": 6.16507594622846,
+        "rmseM3S": 4.107780881316344
+      },
+      "exposed2009_13": {
+        "n": 1826,
+        "nse": 0.3243391063370631,
+        "kge": 0.6645547827297147,
+        "biasPercent": 0.29944838095998794,
+        "rmseM3S": 2.5383954568293516
+      }
+    },
+    "GR4J_closed": {
+      "params": [
+        100.0,
+        0.0,
+        20.0,
+        1.1
+      ],
+      "maxDailyResidualMm": 4.263256414560601e-14,
+      "maxCumulativeResidualMm": 4.787281682183675e-13,
+      "exchangeMm2009_13": 0.0,
+      "restoreExact": true,
+      "calibration": {
+        "n": 1461,
+        "nse": 0.5507745279338983,
+        "kge": 0.6691315072277803,
+        "biasPercent": 22.61700774190294,
+        "rmseM3S": 2.582405821735003
+      },
+      "exposed2005_08": {
+        "n": 1461,
+        "nse": -0.01996414756638365,
+        "kge": 0.4573500594255069,
+        "biasPercent": 29.312162655899755,
+        "rmseM3S": 3.0828202070799673
+      },
+      "exposed2009_13": {
+        "n": 1826,
+        "nse": 0.6039702625168087,
+        "kge": 0.699147466317503,
+        "biasPercent": 23.13200354721556,
+        "rmseM3S": 1.9433847440503134
+      }
+    },
+    "GR4J_exchange": {
+      "params": [
+        100.0,
+        0.0,
+        20.0,
+        1.1
+      ],
+      "maxDailyResidualMm": 4.263256414560601e-14,
+      "maxCumulativeResidualMm": 4.787281682183675e-13,
+      "exchangeMm2009_13": 0.0,
+      "restoreExact": true,
+      "calibration": {
+        "n": 1461,
+        "nse": 0.5507745279338983,
+        "kge": 0.6691315072277803,
+        "biasPercent": 22.61700774190294,
+        "rmseM3S": 2.582405821735003
+      },
+      "exposed2005_08": {
+        "n": 1461,
+        "nse": -0.01996414756638365,
+        "kge": 0.4573500594255069,
+        "biasPercent": 29.312162655899755,
+        "rmseM3S": 3.0828202070799673
+      },
+      "exposed2009_13": {
+        "n": 1826,
+        "nse": 0.6039702625168087,
+        "kge": 0.699147466317503,
+        "biasPercent": 23.13200354721556,
+        "rmseM3S": 1.9433847440503134
+      }
+    }
+  },
+  "candidateCount": 320,
+  "tests": {
+    "archiveCRCAndSHA": true,
+    "zeroInputZeroStock": true,
+    "unitHydrographNormalized": true,
+    "restartExact": true,
+    "conservation": true,
+    "signedExchange": {
+      "-5.0": {
+        "totalExchangeMm": -46.61314347397288,
+        "maxResidualMm": 1.1368683772161603e-13
+      },
+      "0.0": {
+        "totalExchangeMm": 0.0,
+        "maxResidualMm": 1.1368683772161603e-13
+      },
+      "3.0": {
+        "totalExchangeMm": 91.41338743248636,
+        "maxResidualMm": 1.1368683772161603e-13
+      }
+    }
+  },
+  "calibrationEvaluationsDays": 584640,
+  "selectionNote": "Exchange-enabled and closed winners are identical; not independent model wins. Multiple parameters at grid lower boundaries; no tuning on previously exposed periods."
+}
