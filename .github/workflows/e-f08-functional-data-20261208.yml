@@ -1,0 +1,24 @@
+name: E F08 functional response data intake
+on:
+  push:
+    branches: [research/e-f08-functional-data-20261208]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python experiments/unified/e-f08-functional-data/intake.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f08-functional-evidence
+          path: |
+            f08-functional-evidence/
+            experiments/unified/e-f08-functional-data/
+          if-no-files-found: error
