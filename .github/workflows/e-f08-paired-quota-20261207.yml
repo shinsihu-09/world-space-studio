@@ -1,0 +1,33 @@
+name: E F08 observed paired elemental quota sensitivity
+on:
+  push:
+    branches: [research/e-f08-paired-quota-20261207]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: e-f08-intake-evidence
+          run-id: 47835851732
+          github-token: ${{ github.token }}
+          path: intake
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python experiments/unified/e-f08-paired-quota/audit.py
+      - run: pip install playwright==1.51.0 && python -m playwright install --with-deps chromium
+      - run: python experiments/unified/e-f08-paired-quota/ui.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f08-quota-evidence
+          path: |
+            f08-quota-evidence/
+            experiments/unified/e-f08-paired-quota/
+          if-no-files-found: error
