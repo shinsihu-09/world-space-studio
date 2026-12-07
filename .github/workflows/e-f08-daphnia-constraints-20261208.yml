@@ -1,0 +1,40 @@
+name: E F08 Daphnia observed condition constraints
+on:
+  push:
+    branches: [research/e-f08-daphnia-constraints-20261208]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: e-f08-consumer-evidence
+          run-id: 47855693510
+          github-token: ${{ github.token }}
+          path: intake
+      - uses: actions/download-artifact@v4
+        with:
+          name: e-f08-foodweb-evidence
+          run-id: 47844499372
+          github-token: ${{ github.token }}
+          path: foodweb
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: pip install openpyxl==3.1.5
+      - run: python experiments/unified/e-f08-daphnia-constraints/audit.py
+      - run: pip install playwright==1.51.0 && python -m playwright install --with-deps chromium
+      - run: python experiments/unified/e-f08-daphnia-constraints/ui.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e-f08-daphnia-evidence
+          path: |
+            f08-daphnia-evidence/
+            experiments/unified/e-f08-daphnia-constraints/
+          if-no-files-found: error

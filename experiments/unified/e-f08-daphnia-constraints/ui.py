@@ -1,0 +1,15 @@
+import json,pathlib
+from playwright.sync_api import sync_playwright
+p=pathlib.Path('f08-daphnia-evidence');r=json.loads((p/'report.json').read_text())
+h="""<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px system-ui;max-width:900px;margin:auto;padding:16px;background:#f4f8f5;color:#19392a}section{background:white;border:1px solid #d4dfd4;padding:16px;border-radius:10px;margin-bottom:12px}select{font:inherit;max-width:100%}dl{display:grid;grid-template-columns:1fr 1fr;gap:10px}dd{margin:0;overflow-wrap:anywhere}label{display:block;margin:10px 0}.bar{height:16px;background:#ddd;border-radius:4px;overflow:hidden}.fill{height:100%;background:#16834a}</style><h1>F08 물벼룩 관측 조건별 C·P 제약</h1><p>15·24°C 관측값을 교차 적용한 1일 물질수지. 먹이 조건은 가정이며 실제 성장률 예측이 아닙니다.</p><section><label>수온 <select id="t"><option>15</option><option>24</option></select>°C</label><label>먹이 조성 <select id="diet"></select></label><label>가용 먹이 탄소 kg / 기준 생물체 C 1 kg <select id="food"><option>0</option><option>0.5</option><option selected>2</option></select></label><dl id="m"></dl><p>인 제한 사례</p><div class="bar"><div class="fill" id="bar"></div></div></section><section><h2>별도 생활사 관측</h2><p>첫 산란 7–11일(무소음 대조군), 중앙값 8일. 신체 성숙이나 실제 출생 보장과 다릅니다.</p><p>질소, 산소 및 실제 호흡 탄소량: 미산정</p></section><script>const R=DATA,t=document.querySelector('#t'),diet=document.querySelector('#diet'),food=document.querySelector('#food');Object.keys(R.dietsPC).forEach(k=>{let o=document.createElement('option');o.textContent=k;diet.append(o)});function draw(){const x=R.groups.find(a=>a.temperature===+t.value&&a.diet===diet.value&&a.foodC===+food.value);const m=document.querySelector('#m');m.replaceChildren();for(const [k,v] of [['교차 조합',x.n],['최소 순편입 C kg',x.minGrowth.toFixed(6)],['중앙 순편입 C kg',x.medianGrowth.toFixed(6)],['최대 순편입 C kg',x.maxGrowth.toFixed(6)],['인 제한',x.PBinding+'/'+x.n],['탄소 효율 제한',x.CBinding+'/'+x.n],['섭식 없음',x.noIntake+'/'+x.n]]){let a=document.createElement('dt'),b=document.createElement('dd');a.textContent=k;b.textContent=v;m.append(a,b)}document.querySelector('#bar').style.width=(100*x.PBinding/x.n)+'%'}t.onchange=diet.onchange=food.onchange=draw;draw()</script></html>"""
+(p/'lab.html').write_text(h.replace('DATA',json.dumps({k:r[k] for k in ('dietsPC','groups')},ensure_ascii=False)),encoding='utf-8')
+with sync_playwright() as pw:
+ b=pw.chromium.launch(args=['--no-sandbox'])
+ for w,h in [(1280,800),(820,1180),(390,844)]:
+  page=b.new_page(viewport={'width':w,'height':h});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.set_content((p/'lab.html').read_text())
+  for x in r['groups']:
+   page.select_option('#t',str(x['temperature']));page.select_option('#diet',x['diet']);page.select_option('#food',str(x['foodC']).removesuffix('.0'))
+   assert abs(float(page.locator('#m dd').nth(2).inner_text())-x['medianGrowth'])<=5.1e-7
+  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth') and not errors
+  page.screenshot(path=str(p/f'ui-{w}.png'),full_page=True);page.close();print(w,h,'PASS')
+ b.close()
