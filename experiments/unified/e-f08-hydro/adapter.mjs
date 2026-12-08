@@ -8,7 +8,7 @@ function makeAdapter(network){
   const rem=[S,S],gross=[0,0],reverse=[0,0];let maxResidual=0;
   for(let i=0;i<N;i++){const q=w.intervals[i];check(q&&q.start===start+i*DT&&q.end===q.start+DT&&q.baseRevision===rev+i&&q.revision===rev+i+1&&Array.isArray(q.links)&&q.links.length===2,"CLOCK");
    for(let j=0;j<2;j++){const l=q.links[j];check(l&&l.edge===map[j].edge&&l.from===map[j].from&&l.to===map[j].to&&num(l.gross)&&num(l.reverse),"EDGE");
-    const supply=budget(l.donor);budget(l.receiver);check(l.gross<=l.donor.out+tol(l.gross,l.donor.out)&&l.gross<=l.receiver.in+tol(l.gross,l.receiver.in)&&l.reverse<=l.receiver.out+tol(l.reverse,l.receiver.out)&&l.reverse<=l.donor.in+tol(l.reverse,l.donor.in),"GROSS");
+    const supply=budget(l.donor);budget(l.receiver);if(i){const prior=w.intervals[i-1].links[j];check(close(l.donor.initial,prior.donor.end)&&close(l.receiver.initial,prior.receiver.end),"WATER_CONTINUITY")}check(l.gross<=l.donor.out+tol(l.gross,l.donor.out)&&l.gross<=l.receiver.in+tol(l.gross,l.receiver.in)&&l.reverse<=l.receiver.out+tol(l.reverse,l.receiver.out)&&l.reverse<=l.donor.in+tol(l.reverse,l.donor.in),"GROSS");
     check(l.gross<=supply+tol(l.gross,supply),"SUPPLY");
     const ppm=supply?Math.min(S,Math.floor(l.gross/supply*S)):0;check(supply>0||l.gross===0,"DRY_GROSS");rem[j]-=Number(BigInt(rem[j])*BigInt(ppm)/BigInt(S));gross[j]+=l.gross;reverse[j]+=l.reverse;
     for(const b of [l.donor,l.receiver])maxResidual=Math.max(maxResidual,Math.abs(b.end-(b.initial+b.rain-b.evap-b.down+b.up+b.in-b.out)))
@@ -16,9 +16,10 @@ function makeAdapter(network){
   }
   return {rates:rem.map(x=>S-x),grossM3:gross,reverseM3:reverse,maxResidualM3:maxResidual,end:start+N*DT,revision:rev+N}
  }
+ function bridge(a,b){for(let j=0;j<2;j++){const x=a.intervals.at(-1).links[j],y=b.intervals[0].links[j];check(close(x.donor.end,y.donor.initial)&&close(x.receiver.end,y.receiver.initial),"WINDOW_WATER_CONTINUITY")}}
  function init(map,rev=0,c="baseline",r="refuge"){mapping(map);check(nat(rev),"REVISION");return {version:V,map:copy(map),initialRevision:rev,network:network.init(c,r,true),windows:[]}}
- function validate(s){check(s&&s.version===V&&nat(s.initialRevision)&&Array.isArray(s.windows)&&s.windows.length===s.network.tick,"SESSION");mapping(s.map);network.validate(s.network);check(s.network.connected,"CONNECTED");for(let i=0;i<s.windows.length;i++){const a=s.windows[i];check(eq(a.result,derive(a.window,s.map,i*N*DT,s.initialRevision+i*N)),"EVIDENCE")}return true}
- function step(s,w){validate(s);const result=derive(w,s.map,s.network.tick*N*DT,s.initialRevision+s.network.tick*N),z={...copy(s),network:network.step(s.network,result.rates),windows:[...copy(s.windows),{window:copy(w),result}]};validate(z);return z}
+ function validate(s){check(s&&s.version===V&&nat(s.initialRevision)&&Array.isArray(s.windows)&&s.windows.length===s.network.tick,"SESSION");mapping(s.map);network.validate(s.network);check(s.network.connected,"CONNECTED");for(let i=0;i<s.windows.length;i++){const a=s.windows[i];check(eq(a.result,derive(a.window,s.map,i*N*DT,s.initialRevision+i*N)),"EVIDENCE");if(i)bridge(s.windows[i-1].window,a.window)}return true}
+ function step(s,w){validate(s);const result=derive(w,s.map,s.network.tick*N*DT,s.initialRevision+s.network.tick*N);if(s.windows.length)bridge(s.windows.at(-1).window,w);const z={...copy(s),network:network.step(s.network,result.rates),windows:[...copy(s.windows),{window:copy(w),result}]};validate(z);return z}
  return {PIN,V,N,DT,derive,init,validate,step};
 }
 export const adapter=makeAdapter(network);
