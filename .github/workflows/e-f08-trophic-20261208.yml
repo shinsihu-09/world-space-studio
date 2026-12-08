@@ -1,0 +1,27 @@
+name: E F08 local trophic reactions
+on:
+  push:
+    branches: [research/e-f08-trophic-20261208]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node experiments/unified/e-f08-trophic/audit.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: pip install playwright==1.51.0 && python -m playwright install --with-deps chromium
+      - run: python experiments/unified/e-f08-trophic/ui-audit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e-f08-trophic-evidence
+          path: |
+            experiments/unified/e-f08-trophic/report.json
+            experiments/unified/e-f08-trophic/lab-*.png
