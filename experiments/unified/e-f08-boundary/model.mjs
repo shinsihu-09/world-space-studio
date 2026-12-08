@@ -33,8 +33,8 @@ function makeModel(){
   const mat=a=>Array.isArray(a)&&a.length===4&&a.every(v=>vec(v,3));
   for(const p of s.patches)assert(p&&mat(p.s)&&vec(p.c,2),"STOCK");
   for(const e of edges){assert(mat(s.flux[e.id])&&vec(s.moves[e.id],2),"LEDGER_SHAPE");
-   for(let p=0;p<4;p++)if(!active(e,s.regime)||!allowed(e,p))assert(s.flux[e.id][p].every(x=>x===0),"FORBIDDEN_FLUX");
-   if(!active(e,s.regime)||e.boundary)assert(s.moves[e.id].every(x=>x===0),"FORBIDDEN_MOVE");
+   for(let p=0;p<4;p++)if(s.tick===0||p<2||!active(e,s.regime)||!allowed(e,p))assert(s.flux[e.id][p].every(x=>x===0),"FORBIDDEN_FLUX");
+   if(s.tick===0||!active(e,s.regime)||e.boundary)assert(s.moves[e.id].every(x=>x===0),"FORBIDDEN_MOVE");
   }
   const base=initial(s.case);
   for(let i=0;i<6;i++){

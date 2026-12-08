@@ -14,7 +14,14 @@ jobs:
         with:
           node-version: '22.16.0'
       - run: node experiments/unified/e-f08-boundary/audit.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: pip install playwright==1.51.0 && python -m playwright install --with-deps chromium
+      - run: python experiments/unified/e-f08-boundary/ui-audit.py
       - uses: actions/upload-artifact@v4
         with:
           name: e-f08-boundary-report
-          path: experiments/unified/e-f08-boundary/report.json
+          path: |
+            experiments/unified/e-f08-boundary/report.json
+            experiments/unified/e-f08-boundary/lab-*.png

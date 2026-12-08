@@ -17,6 +17,8 @@ function runAudit(m){
  test("tampered positive stock",()=>{const s=m.init();s.patches[0].s[0][0]++;reject(()=>m.validate(s))});
  test("forbidden cross habitat animal ledger",()=>{const s=m.init();s.moves[6][0]=1;reject(()=>m.validate(s))});
  test("forbidden boundary producer flux",()=>{const s=m.init();s.flux[6][0][0]=1;reject(()=>m.validate(s))});
+ test("balanced internal sessile transfer rejected",()=>{const s=m.step(m.init());s.flux[0][0][0]++;s.patches[0].s[0][0]--;s.patches[1].s[0][0]++;reject(()=>m.validate(s))});
+ test("balanced nonzero tick-zero ledger rejected",()=>{const s=m.init();s.flux[0][3][0]++;s.patches[0].s[3][0]--;s.patches[1].s[3][0]++;reject(()=>m.validate(s))});
  test("unsafe integer rejected",()=>{const s=m.init();s.flux[0][3][0]=Number.MAX_SAFE_INTEGER+1;reject(()=>m.validate(s))});
  test("wrong version and time rejected",()=>{const s=m.init();s.version="old";reject(()=>m.validate(s));s.version=m.V;s.tick=721;reject(()=>m.validate(s))});
  test("step immutable",()=>{const s=m.init(),before=copy(s);m.step(s);check(same(s,before),"mutation")});
