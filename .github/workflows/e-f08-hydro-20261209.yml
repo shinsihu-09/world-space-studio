@@ -1,0 +1,36 @@
+name: E F08 native hydrology adapter
+on:
+  push:
+    branches: [research/e-f08-hydro-20261209]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 6400211a35a54c92c98c4926cad251f0ba2354e8
+          path: native
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: |
+          test "$(git -C native rev-parse HEAD)" = 6400211a35a54c92c98c4926cad251f0ba2354e8
+          cp native/experiments/unified/f05-watershed.js native/preview/engine/f05-watershed.js
+          node experiments/unified/e-f08-hydro/audit.mjs
+          git -C native diff --exit-code
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: pip install playwright==1.51.0 && python -m playwright install --with-deps chromium
+      - run: python experiments/unified/e-f08-hydro/ui-audit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e-f08-hydro-evidence
+          path: |
+            experiments/unified/e-f08-hydro/report.json
+            experiments/unified/e-f08-hydro/lab-*.png
