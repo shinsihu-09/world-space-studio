@@ -1,0 +1,20 @@
+name: E F08 habitat boundary
+on:
+  push:
+    branches: [research/e-f08-boundary-20261208]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node experiments/unified/e-f08-boundary/audit.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e-f08-boundary-report
+          path: experiments/unified/e-f08-boundary/report.json
