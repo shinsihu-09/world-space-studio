@@ -7,7 +7,7 @@ function runAudit(m){
  test("dark no fixation",()=>{for(const h of m.H)check(run(h,"dark",8).flows.fixation[0]===0,"dark")});
  test("zero producer no food assimilation",()=>{for(const h of m.H){const s=run(h,"no-food",32);check(s.flows.fixation[0]===0&&s.flows.herbIntake[0]===0&&s.count[0]===0,"no food")}});
  test("predator absence persistent",()=>{for(const h of m.H){const s=run(h,"no-predator",16);check(s.count[1]===0&&s.events.predated===0,"predator absent")}});
- test("zero initial nitrogen and phosphorus limiting at first lit tick",()=>{for(const h of m.H)for(const c of ["low-N","low-P"]){const s=m.init(h,c);check(s.s[3][c==="low-N"?1:2]===0,"initial nutrient");let n=m.step(s);check(n.flows.fixation[0]===0,"dark first");}});
+ test("initial nutrient depletion limits first illuminated tick",()=>{for(const h of m.H)for(const c of ["low-N","low-P"]){const s=m.init(h,c);check(s.s[3][c==="low-N"?1:2]===0,"initial nutrient");check(run(h,c,3).flows.fixation[0]<run(h,"baseline",3).flows.fixation[0],"first lit limitation")}});
  test("habitat stress limits fixation",()=>{for(const h of m.H)check(run(h,"stress",8).flows.fixation[0]<run(h,"baseline",8).flows.fixation[0],"stress")});
  test("coastal hypoxia bounds metabolism and no air exchange",()=>{let s=run("coast","contrast",1);check(s.oxygenLedger.resp<=3000&&s.oxygenLedger.airIn===0&&s.oxygen>=0&&s.events.death[0]+s.events.death[1]>0,"hypoxia")});
  test("terrestrial oxygen unavailable not zero",()=>{const s=run("land","baseline",8);check(s.oxygen===null&&m.metrics(s).oxygenMgL===null,"land O2")});
@@ -21,6 +21,8 @@ function runAudit(m){
  test("count/body tamper",()=>{const s=m.init();s.count[0]++;reject(()=>m.validate(s))});
  test("oxygen tamper",()=>{const s=m.init("coast");s.oxygen++;reject(()=>m.validate(s))});
  test("wrong schema and tick",()=>{const s=m.init();s.version="old";reject(()=>m.validate(s));s.version=m.V;s.tick=721;reject(()=>m.validate(s))});
+ test("balanced stock and net ledger with fabricated reaction rejected",()=>{const s=run("land","baseline",1);s.s[0][0]--;s.s[2][0]++;s.ledger[0][0]--;s.ledger[2][0]++;reject(()=>m.validate(s))});
+ test("predation alias tamper rejected",()=>{const s=run("land","baseline",1);s.flows.predIntake[0]++;reject(()=>m.validate(s))});
  test("zero tick balanced tamper",()=>{const s=m.init();s.s[0][0]--;s.s[2][0]++;s.ledger[0][0]--;s.ledger[2][0]++;reject(()=>m.validate(s))});
  let primary=0,replay=0;
  for(const h of m.H)for(const c of m.C){

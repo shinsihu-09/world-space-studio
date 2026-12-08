@@ -26,6 +26,22 @@ function makeModel(){
   for(let p=0;p<8;p++)for(let k=0;k<3;k++)check(s.s[p][k]===a.s[p][k]+s.ledger[p][k],"POOL_LEDGER");
   for(let k=0;k<3;k++)check(sum(s.ledger.map(v=>v[k]))===0&&totals(s)[k]===sum(a.s.map(v=>v[k])),"CNP");
   for(let g=0;g<2;g++){check(s.count[g]===a.count[g]+s.events.birth[g]-s.events.death[g]-(g===0?s.events.predated:0),"COUNT");check(eq(s.s[6+g],Q[g].map(x=>x*s.count[g])),"BODY");if(!s.count[g])check(s.s[4+g].every(x=>x===0),"ORPHAN_RESERVE")}
+  // Independently reconstruct per-pool postings from the cumulative reaction totals.
+  // Predation waste combines body and reserve; infer the body fraction from exact count.
+  const f=s.flows,net=arr(8,zero),post=(a,b,v)=>{check(v.every(int),"FLOW_COMPONENT");for(let k=0;k<3;k++){net[a][k]-=v[k];net[b][k]+=v[k]}};
+  post(3,0,f.fixation);post(0,2,f.producerTurn);post(0,4,f.herbIntake);post(0,2,f.herbWaste);
+  const eaten=Q[0].map(x=>x*s.events.predated),bodyWaste=eaten.map((x,k)=>x-f.predatedBody[k]),reserveWaste=f.predWaste.map((x,k)=>x-bodyWaste[k]);
+  post(6,5,f.predatedBody);post(6,2,bodyWaste);post(4,5,f.predatedReserve);post(4,2,reserveWaste);
+  check(eq(f.predIntake,arr(3,k=>f.predatedBody[k]+f.predatedReserve[k])),"PRED_ALIAS");
+  for(let g=0;g<2;g++){
+   const death=g?f.predDeath:f.herbDeath,birth=g?f.predBirth:f.herbBirth,body=Q[g].map(x=>x*s.events.death[g]);
+   check(eq(birth,Q[g].map(x=>x*s.events.birth[g])),"BIRTH_FLOW");
+   post(4+g,6+g,birth);post(6+g,2,body);post(4+g,2,death.map((x,k)=>x-body[k]));
+   const rr=g?f.predResp:f.herbResp;check(rr[1]===0&&rr[2]===0,"RESP_C_ONLY");post(4+g,3,rr);
+  }
+  check(f.decompResp[1]===0&&f.decompResp[2]===0&&f.mineralization[0]===0,"DECOMP_STOICH");
+  post(2,1,f.decompIntake);post(1,3,f.decompResp);post(1,2,f.decompTurn);post(2,3,f.mineralization);
+  check(eq(net,s.ledger),"REACTION_LEDGER");
   const o=s.oxygenLedger;
   if(s.habitat==="land")check(s.oxygen===null&&Object.values(o).every(x=>x===0),"LAND_O2");
   else{check(int(s.oxygen)&&s.oxygen===a.oxygen+o.photo-o.resp+o.airIn-o.airOut,"O2");check(o.photo===8*s.flows.fixation[0]&&o.resp===8*(s.flows.herbResp[0]+s.flows.predResp[0]+s.flows.decompResp[0]),"O2_STOICH")}
