@@ -1,5 +1,5 @@
 import {soil} from './soil.mjs';
-import {weather} from './weather.mjs';
+import {weather} from '../e-f08-weather/weather.mjs';
 import {model as network} from './model.mjs';
 function makeAdapter(network){
  const PIN="6400211a35a54c92c98c4926cad251f0ba2354e8",V="F08-soil-040",N=180,DT=60000000,S=1000000,check=(v,c)=>{if(!v)throw Error(c)},nat=x=>Number.isSafeInteger(x)&&x>=0,num=x=>Number.isFinite(x)&&x>=0,eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),copy=x=>JSON.parse(JSON.stringify(x)),tol=(a,b)=>1e-8+1e-12*Math.max(1,Math.abs(a),Math.abs(b)),close=(a,b)=>Math.abs(a-b)<=tol(a,b);
