@@ -7,14 +7,15 @@ import {model} from '../e-f08-freshweb/model.mjs';
 
 const slotMs = 3 * 3600 * 1000;
 const pinned = '7af08d91a972c8a4deeec223287eba8209cc73c5ae00f8f5393620c34445f46b';
+const firstWeek = '2025-05-14T00:00:00+00:00';
 const config = {habitat:'fresh', scenario:'baseline', regime:'exchange'};
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const sum = values => values.reduce((a,b)=>a+b,0);
 
-export function forcing(input) {
+export function forcing(input, expectedWeek=firstWeek) {
   assert.equal(input.schema,'erie-45005-water-7d-v1');
   assert.equal(input.archiveSha256,pinned);
-  assert.equal(input.firstWeekUtc,'2025-05-14T00:00:00+00:00');
+  assert.equal(input.firstWeekUtc,expectedWeek);
   assert.equal(input.rows.length,56);
   const start = Date.parse(input.firstWeekUtc);
   const samples = input.rows.map(({startUtc,waterC},i)=>{
@@ -66,8 +67,8 @@ function session(trace,mode,saved) {
   };
 }
 
-export function run(input,output) {
-  const trace=forcing(input),cases={},tests=[];
+export function run(input,output,expectedWeek=firstWeek) {
+  const trace=forcing(input,expectedWeek),cases={},tests=[];
   const test=(name,fn)=>{fn();tests.push(name)};
   for(const mode of ['observed','fixed']){
     const active=session(trace,mode), series=[{...active.metrics(),tempC:null}];
@@ -101,9 +102,9 @@ export function run(input,output) {
   });
   test('invalid or altered observation and checkpoints are rejected',()=>{
     const bad=structuredClone(input);bad.rows[0].waterC[0]=31;
-    assert.throws(()=>forcing(bad));
+    assert.throws(()=>forcing(bad,expectedWeek));
     const gap=structuredClone(input);gap.rows.splice(2,1);
-    assert.throws(()=>forcing(gap));
+    assert.throws(()=>forcing(gap,expectedWeek));
     const saved=session(trace,'observed').checkpoint();
     assert.throws(()=>session({...trace,sourceHash:'0'},'observed',saved));
     assert.throws(()=>session(trace,'fixed',saved));

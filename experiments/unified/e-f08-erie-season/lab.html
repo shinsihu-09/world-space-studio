@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>담수 먹이망 주별 비교</title>
+<style>
+  body {margin:0;background:#f1f5f4;color:#172e2c;font:16px system-ui,sans-serif}
+  main {max-width:860px;padding:24px 16px;margin:auto}
+  h1 {font-size:clamp(1.45rem,5vw,2rem);margin:0 0 10px}
+  p {line-height:1.55}
+  article {background:#fff;border:1px solid #ccd8d5;border-radius:10px;margin:12px 0;padding:12px}
+  h2 {font-size:1rem;margin:0 0 6px}
+  a {color:#0c6255}
+  dl {margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px 16px}
+  dd,dt {margin:0}
+  dt {font-size:.83rem;color:#44635d}
+</style>
+<main>
+  <h1>담수 먹이망 주별 비교</h1>
+  <p>이리호 수온을 두 가상 담수 구획에 적용했습니다. 각 주는 같은 초기 상태에서 시작합니다.</p>
+  <div id="weeks"></div>
+  <p id="status" role="status"></p>
+</main>
+<script type="module">
+const container=document.querySelector('#weeks');
+const status=document.querySelector('#status');
+try {
+  const response=await fetch('season.json');
+  if(!response.ok)throw Error(response.status);
+  const r=await response.json();
+  for(const row of r.runs){
+    const card=document.createElement('article'), heading=document.createElement('h2');
+    const link=document.createElement('a');link.href=row.week+'/lab.html';link.textContent=row.week+' 시작 · 상세';
+    heading.append(link);card.append(heading);
+    const list=document.createElement('dl');
+    const metrics=[
+      ['실측 수온 범위',row.rangeC.map(x=>x.toFixed(1)).join('~')+' °C'],
+      ['초식 수 실측 / 고정',row.finalHerbObserved+' / '+row.finalHerbFixed],
+      ['포식 수 실측 / 고정',row.finalPredObserved+' / '+row.finalPredFixed],
+      ['대사 요구량 변화',(row.demandChangePct>0?'+':'')+row.demandChangePct.toFixed(1)+'%'],
+    ];
+    for(const [key,value] of metrics){
+      const pair=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
+      dt.textContent=key;dd.textContent=value;pair.append(dt,dd);list.append(pair);
+    }
+    card.append(list);container.append(card);
+  }
+  status.textContent=r.totals.conditions+'개 조건 168시간 완주 · '+r.totals.restarts+'개 저장본 재개';
+} catch {
+  status.textContent='주별 결과를 불러오지 못했습니다.';
+}
+</script>
+</html>
