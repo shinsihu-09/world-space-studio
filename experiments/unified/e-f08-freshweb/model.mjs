@@ -42,7 +42,7 @@ function makePatch(base,old,boundary,idx,refuge){
   if(!s.tick)check(mi.stock.flat().every(x=>!x)&&mi.count.every(x=>!x)&&!mi.credit&&!mi.oxygen&&fields.every(k=>f[k].every(x=>!x))&&sum(ev.birth)+sum(ev.death)+ev.predated+e.accrued+e.discarded+credit+sum(m.demand)+s.heat+s.photoEnergy===0,"ZERO");
   return true
  }
- function step(input){
+ function step(input,tempC=20){
   validate(input);check(input.tick<ticks,"TIME_END");const s=clone(input),a=spec(s.habitat,s.scenario),coast=s.habitat!=="land",env=s.habitat==="fresh"?1:coast?Math.max(0,1-Math.abs(a.salinity-30)/20):a.moisture;s.tick++;
   const transfer=(key,v)=>{const [i,j]=edges[key];check(vec(v)&&v.every((x,k)=>x<=s.s[i][k]),"DONOR_"+key);s.s[i]=sub(s.s[i],v);s.s[j]=add(s.s[j],v);s.flows[key]=add(s.flows[key],v)};
   const oCap=()=>coast?Math.floor(s.oxygen/8):Number.MAX_SAFE_INTEGER;
@@ -52,7 +52,7 @@ function makePatch(base,old,boundary,idx,refuge){
   transfer("dormantDecay",part(s.s[8],.001));
   if(daylight){const q=[100000,15000,3000],pack=Math.min(Math.floor(s.s[0][0]*.06*env/q[0]),...q.map((x,k)=>Math.floor(s.s[3][k]/x))),v=q.map(x=>x*pack);transfer("fixation",v);s.photoEnergy+=v[0]*E;if(coast){s.oxygen+=8*v[0];s.oxygenLedger.photo+=8*v[0]}}
   transfer("producerTurn",part(s.s[0],.006));
-  const rate=(g,z,density)=>base.rate({habitat:s.habitat,guild:g?"pred":"herb",massMg:z.body[0]/1000,tempC:20,densityMg:density,doMgL:coast?s.oxygen/(3000000*geometry(s.habitat)):6});
+  const rate=(g,z,density)=>base.rate({habitat:s.habitat,guild:g?"pred":"herb",massMg:z.body[0]/1000,tempC,densityMg:density,doMgL:coast?s.oxygen/(3000000*geometry(s.habitat)):6});
   const gross=(r)=>Math.floor(r.grossUgDay/8*(coast?env:env/.65)),need=r=>Math.ceil(r.maintenanceUgDay/8),room=(z,n)=>cap(z.body).map((x,k)=>x-z.reserve[k]+(k===0?n:0));
   for(const z of s.animals[0]){const r=rate(0,z,s.s[0][0]/1000/geometry(s.habitat)),n=need(r),lim=room(z,n),c=Math.min(s.s[0][0],gross(r),Math.ceil(lim[0]/r.eff)),v=byC(s.s[0],c),take=v.map((x,k)=>Math.min(lim[k],Math.floor(x*r.eff)));transfer("herbIntake",take);transfer("herbWaste",sub(v,take));z.reserve=add(z.reserve,take);z.dayIn+=take[0]}
   // Whole prey; deterministic ascending identity, current live donor stocks only.
@@ -123,9 +123,12 @@ function makeSpatial(base,old,boundary,makePatch){
   check(sum(s.patches.map(p=>p.encounter.accrued))===sum(s.patches.map(p=>p.events.predated*S+p.encounter.discarded+sum(p.animals[1].map(z=>z.credit)))),"GLOBAL_ENCOUNTER");
   if(s.habitat!=="land")check(sum(s.patches.map(p=>p.oxygen))===orig.oxygen*1000+sum(s.patches.map(p=>p.oxygenLedger.photo-p.oxygenLedger.resp+p.oxygenLedger.airIn-p.oxygenLedger.airOut)),"GLOBAL_O2");return true
  }
- function reactions(s){return mods(s.regime).map((m,i)=>m.step(s.patches[i]))}
- function step(input){
-  validate(input);check(input.tick<ticks,"TIME_END");const s=clone(input);s.tick++;s.patches=reactions(input);const ee=edges(s.habitat),mm=mods(s.regime),requests=ee.map(e=>{const from=s.patches[e.a],to=s.patches[e.b],f=s.flux[e.a],stock=mat(),selected=[[],[]];
+ function reactions(s,tempC=20){
+  check(Number.isFinite(tempC)&&tempC>=10&&tempC<=30&&(s.habitat==="fresh"||tempC===20),"FRESH_TEMPERATURE");
+  return mods(s.regime).map((m,i)=>m.step(s.patches[i],tempC))
+ }
+ function step(input,tempC=20){
+  validate(input);check(input.tick<ticks,"TIME_END");const s=clone(input);s.tick++;s.patches=reactions(input,tempC);const ee=edges(s.habitat),mm=mods(s.regime),requests=ee.map(e=>{const from=s.patches[e.a],to=s.patches[e.b],f=s.flux[e.a],stock=mat(),selected=[[],[]];
    const waterL=s.habitat==="fresh"&&s.regime!=="closed"?Math.floor(Math.min(...ee.map(x=>mm[x.a].geometry(s.habitat)*1000*x.rate))/S):0;
    const volumeL=mm[e.a].geometry(s.habitat)*1000,waterQuota=(x,half=false)=>Number(BigInt(x)*BigInt(waterL)/BigInt(volumeL*(half?2:1)));
    if(s.regime!=="closed")for(const k of [2,3])stock[k]=from.s[k].map(x=>waterL?waterQuota(x,k===2):ppm(x,k===2?Math.floor(e.rate/2):e.rate));

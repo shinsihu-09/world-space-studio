@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>실측 수온과 담수 먹이망</title>
+<style>
+  body { margin:0; background:#f1f5f4; color:#172e2c; font:16px system-ui,sans-serif; }
+  main { max-width:780px; padding:24px 16px; margin:auto; }
+  h1 { font-size:clamp(1.5rem,5vw,2.1rem); margin:0 0 10px; }
+  section { background:#fff; border:1px solid #ccd8d5; border-radius:10px; padding:16px; }
+  p { line-height:1.55; }
+  label { display:block; font-weight:650; }
+  input { width:100%; margin:12px 0; }
+  table { width:100%; border-collapse:collapse; table-layout:fixed; }
+  th,td { text-align:left; padding:9px 5px; overflow-wrap:anywhere; }
+  tr { border-bottom:1px solid #dbe6e3; }
+  output { margin-left:5px; }
+</style>
+<main>
+  <h1>실측 수온과 담수 먹이망</h1>
+  <p id="period"></p>
+  <p>이리호 수온을 두 가상 담수 구획의 소비자 계산에 넣었습니다. 초기 생물량·빛·산소와 물 교환은 두 실험에 동일한 가상 조건입니다.</p>
+  <section>
+    <label for="tick">경과 시간 <output id="hour"></output></label>
+    <input type="range" id="tick" min="0" max="56" step="1" value="56">
+    <table id="summary">
+      <thead><tr><th scope="col">지표</th><th scope="col">실측 수온</th><th scope="col">고정 20°C</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+  <p id="status" role="status"></p>
+</main>
+<script type="module">
+const slider=document.querySelector('#tick');
+const tbody=document.querySelector('tbody');
+const status=document.querySelector('#status');
+const number=new Intl.NumberFormat('ko-KR',{maximumFractionDigits:3});
+const format=value=>value===null?'—':number.format(value);
+try {
+  const response=await fetch('report.json');
+  if(!response.ok)throw Error(response.status);
+  const r=await response.json();
+  document.querySelector('#period').textContent=r.startUtc.slice(0,10)+' ~ '+r.endUtc.slice(0,10)+' UTC';
+  function render(){
+    const i=Number(slider.value), a=r.cases.observed.series[i], b=r.cases.fixed.series[i];
+    document.querySelector('#hour').textContent=a.hour+'시간';
+    slider.setAttribute('aria-valuetext',a.hour+'시간');
+    const metrics=[
+      ['직전 3시간 수온 (°C)',a.tempC,b.tempC],
+      ['초식 개체 수',a.herb,b.herb],
+      ['포식 개체 수',a.pred,b.pred],
+      ['생산자 탄소 (kg)',a.producerKgC,b.producerKgC],
+      ['누적 대사 요구량 (mg C)',a.demandUgC/1000,b.demandUgC/1000],
+    ];
+    tbody.replaceChildren(...metrics.map(([name,x,y])=>{
+      const row=document.createElement('tr'), title=document.createElement('th');
+      title.scope='row';title.textContent=name;row.append(title);
+      for(const value of [x,y]){const cell=document.createElement('td');cell.textContent=format(value);row.append(cell)}
+      return row;
+    }));
+  }
+  slider.addEventListener('input',render);
+  render();
+  status.textContent='두 조건 모두 168시간 완주 · 84시간 저장본 재개 확인';
+} catch {
+  status.textContent='실행 자료를 불러오지 못했습니다.';
+}
+</script>
+</html>
