@@ -12,11 +12,11 @@ const config = {habitat:'fresh', scenario:'baseline', regime:'exchange'};
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const sum = values => values.reduce((a,b)=>a+b,0);
 
-export function forcing(input, expectedStart=firstWeek, slots=56) {
+export function forcing(input, expectedStart=firstWeek, slots=56, expectedArchive=pinned) {
   assert.ok(Number.isSafeInteger(slots)&&slots>=2&&slots<=model.ticks);
   const weekly=slots===56;
   assert.equal(input.schema,weekly?'erie-45005-water-7d-v1':'erie-45005-water-continuous-v1');
-  assert.equal(input.archiveSha256,pinned);
+  assert.equal(input.archiveSha256,expectedArchive);
   assert.equal(weekly?input.firstWeekUtc:input.startUtc,expectedStart);
   assert.equal(input.rows.length,slots);
   const start = Date.parse(expectedStart);
@@ -69,8 +69,8 @@ function session(trace,mode,saved) {
   };
 }
 
-export function run(input,output,expectedStart=firstWeek,slots=56) {
-  const trace=forcing(input,expectedStart,slots),cases={},tests=[];
+export function run(input,output,expectedStart=firstWeek,slots=56,expectedArchive=pinned) {
+  const trace=forcing(input,expectedStart,slots,expectedArchive),cases={},tests=[];
   const half=Math.floor(slots/2),hours=slots*3;
   const test=(name,fn)=>{fn();tests.push(name)};
   for(const mode of ['observed','fixed']){
@@ -105,9 +105,9 @@ export function run(input,output,expectedStart=firstWeek,slots=56) {
   });
   test('invalid or altered observation and checkpoints are rejected',()=>{
     const bad=structuredClone(input);bad.rows[0].waterC[0]=31;
-    assert.throws(()=>forcing(bad,expectedStart,slots));
+    assert.throws(()=>forcing(bad,expectedStart,slots,expectedArchive));
     const gap=structuredClone(input);gap.rows.splice(2,1);
-    assert.throws(()=>forcing(gap,expectedStart,slots));
+    assert.throws(()=>forcing(gap,expectedStart,slots,expectedArchive));
     const saved=session(trace,'observed').checkpoint();
     assert.throws(()=>session({...trace,sourceHash:'0'},'observed',saved));
     assert.throws(()=>session(trace,'fixed',saved));
@@ -121,7 +121,7 @@ export function run(input,output,expectedStart=firstWeek,slots=56) {
   });
   const report={schema:slots===56?'erie-foodweb-7d-v1':'erie-foodweb-continuous-v1',startUtc:expectedStart,
     endUtc:new Date(trace.start+slots*slotMs).toISOString(),traceSha256:trace.sourceHash,
-    archiveSha256:pinned,config,tests,temperatureC:[Math.min(...trace.samples),Math.max(...trace.samples)],cases};
+    archiveSha256:expectedArchive,config,tests,temperatureC:[Math.min(...trace.samples),Math.max(...trace.samples)],cases};
   fs.writeFileSync(join(output,'report.json'),JSON.stringify(report,null,2)+'\n');
   return report;
 }

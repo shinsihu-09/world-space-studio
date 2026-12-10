@@ -20,12 +20,13 @@ WEEK = 7 * 24 * HOUR
 LOW, HIGH = 10.0, 30.0
 
 
-def read_observations(path):
+def read_observations(path, *, station=STATION, latitude=41.677, longitude=-82.398,
+                      start=START, end=END):
     with netcdf_file(path, mmap=False) as f:
         clock = f.variables["time"]
-        if (f.station != STATION or clock.units != b"seconds since 1970-01-01 00:00:00 UTC"
-            or abs(float(f.variables["latitude"].data[0]) - 41.677) > 0.001
-            or abs(float(f.variables["longitude"].data[0]) + 82.398) > 0.001):
+        if (f.station != station or clock.units != b"seconds since 1970-01-01 00:00:00 UTC"
+            or abs(float(f.variables["latitude"].data[0]) - latitude) > 0.001
+            or abs(float(f.variables["longitude"].data[0]) - longitude) > 0.001):
             raise ValueError("Unexpected station coordinates or time contract")
         names = ("sea_surface_temperature", "air_temperature")
         values = [f.variables[name] for name in names]
@@ -36,7 +37,7 @@ def read_observations(path):
         previous_time = None
         for i, raw in enumerate(clock.data):
             t = int(raw)
-            if (t != raw or not int(START.timestamp()) <= t < int(END.timestamp())
+            if (t != raw or not int(start.timestamp()) <= t < int(end.timestamp())
                 or (previous_time is not None and t <= previous_time)):
                 raise ValueError("Unexpected, duplicate or unordered timestamp")
             previous_time = t
