@@ -12,12 +12,14 @@ const config = {habitat:'fresh', scenario:'baseline', regime:'exchange'};
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const sum = values => values.reduce((a,b)=>a+b,0);
 
-export function forcing(input, expectedWeek=firstWeek) {
-  assert.equal(input.schema,'erie-45005-water-7d-v1');
+export function forcing(input, expectedStart=firstWeek, slots=56) {
+  assert.ok(Number.isSafeInteger(slots)&&slots>=2&&slots<=model.ticks);
+  const weekly=slots===56;
+  assert.equal(input.schema,weekly?'erie-45005-water-7d-v1':'erie-45005-water-continuous-v1');
   assert.equal(input.archiveSha256,pinned);
-  assert.equal(input.firstWeekUtc,expectedWeek);
-  assert.equal(input.rows.length,56);
-  const start = Date.parse(input.firstWeekUtc);
+  assert.equal(weekly?input.firstWeekUtc:input.startUtc,expectedStart);
+  assert.equal(input.rows.length,slots);
+  const start = Date.parse(expectedStart);
   const samples = input.rows.map(({startUtc,waterC},i)=>{
     assert.equal(Date.parse(startUtc),start+i*slotMs);
     assert.equal(waterC.length,4);
@@ -67,19 +69,20 @@ function session(trace,mode,saved) {
   };
 }
 
-export function run(input,output,expectedWeek=firstWeek) {
-  const trace=forcing(input,expectedWeek),cases={},tests=[];
+export function run(input,output,expectedStart=firstWeek,slots=56) {
+  const trace=forcing(input,expectedStart,slots),cases={},tests=[];
+  const half=Math.floor(slots/2),hours=slots*3;
   const test=(name,fn)=>{fn();tests.push(name)};
   for(const mode of ['observed','fixed']){
     const active=session(trace,mode), series=[{...active.metrics(),tempC:null}];
     let middle;
-    for(let i=0;i<56;i++){
+    for(let i=0;i<slots;i++){
       series.push(active.step());
-      if(i===27) middle=active.checkpoint();
+      if(i===half-1) middle=active.checkpoint();
     }
     const end=active.checkpoint();
-    test(mode+' 168h, exact state and carbon/nitrogen/phosphorus',()=>{
-      assert.equal(end.state.tick,56);
+    test(mode+' '+hours+'h, exact state and carbon/nitrogen/phosphorus',()=>{
+      assert.equal(end.state.tick,slots);
       assert.ok(series.every(m=>m.totalCNPkg.every((v,i)=>v===series[0].totalCNPkg[i])));
       assert.ok(model.validate(end.state)); // Includes organism count, water exchange, oxygen and energy ledgers.
       assert.throws(()=>active.step(),/End of observed forcing/);
@@ -87,7 +90,7 @@ export function run(input,output,expectedWeek=firstWeek) {
     });
     test(mode+' midpoint restore and replay',()=>{
       const copy=session(trace,mode,JSON.parse(JSON.stringify(middle)));
-      for(let i=28;i<56;i++) assert.deepEqual(copy.step(),series[i+1]);
+      for(let i=half;i<slots;i++) assert.deepEqual(copy.step(),series[i+1]);
       assert.deepEqual(copy.checkpoint(),end);
     });
     cases[mode]={series,initial:series[0],final:series.at(-1),stateHash:digest(end.state)};
@@ -102,9 +105,9 @@ export function run(input,output,expectedWeek=firstWeek) {
   });
   test('invalid or altered observation and checkpoints are rejected',()=>{
     const bad=structuredClone(input);bad.rows[0].waterC[0]=31;
-    assert.throws(()=>forcing(bad,expectedWeek));
+    assert.throws(()=>forcing(bad,expectedStart,slots));
     const gap=structuredClone(input);gap.rows.splice(2,1);
-    assert.throws(()=>forcing(gap,expectedWeek));
+    assert.throws(()=>forcing(gap,expectedStart,slots));
     const saved=session(trace,'observed').checkpoint();
     assert.throws(()=>session({...trace,sourceHash:'0'},'observed',saved));
     assert.throws(()=>session(trace,'fixed',saved));
@@ -116,8 +119,8 @@ export function run(input,output,expectedWeek=firstWeek) {
     assert.notEqual(cases.observed.stateHash,cases.fixed.stateHash);
     assert.notEqual(cases.observed.final.demandUgC,cases.fixed.final.demandUgC);
   });
-  const report={schema:'erie-foodweb-7d-v1',startUtc:input.firstWeekUtc,
-    endUtc:new Date(trace.start+56*slotMs).toISOString(),traceSha256:trace.sourceHash,
+  const report={schema:slots===56?'erie-foodweb-7d-v1':'erie-foodweb-continuous-v1',startUtc:expectedStart,
+    endUtc:new Date(trace.start+slots*slotMs).toISOString(),traceSha256:trace.sourceHash,
     archiveSha256:pinned,config,tests,temperatureC:[Math.min(...trace.samples),Math.max(...trace.samples)],cases};
   fs.writeFileSync(join(output,'report.json'),JSON.stringify(report,null,2)+'\n');
   return report;
