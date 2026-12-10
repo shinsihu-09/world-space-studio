@@ -1,13 +1,13 @@
 import {model as network} from '../e-f08-soil/model.mjs';
 import {weather} from '../e-f08-weather/weather.mjs';
 import {soil} from '../e-f08-soil/soil.mjs';
-function makeAdapter(network,weather,soil){
- const V="F08-rainspace-041",PIN="6400211a35a54c92c98c4926cad251f0ba2354e8",N=180,DT=60000000,S=1000000,check=(x,c)=>{if(!x)throw Error(c)},eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),copy=x=>JSON.parse(JSON.stringify(x)),nat=x=>Number.isSafeInteger(x)&&x>=0,num=x=>Number.isFinite(x)&&x>=0,tol=(a,b)=>1e-8+1e-12*Math.max(1,Math.abs(a),Math.abs(b)),close=(a,b)=>Math.abs(a-b)<=tol(a,b),sum=a=>a.reduce((x,y)=>x+y,0);
+function makeAdapter(network,weather,soil,byHabitat=false){
+ const V=byHabitat?"F08-thermal-043":"F08-rainspace-041",PIN="6400211a35a54c92c98c4926cad251f0ba2354e8",N=180,DT=60000000,S=1000000,check=(x,c)=>{if(!x)throw Error(c)},eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),copy=x=>JSON.parse(JSON.stringify(x)),nat=x=>Number.isSafeInteger(x)&&x>=0,num=x=>Number.isFinite(x)&&x>=0,tol=(a,b)=>1e-8+1e-12*Math.max(1,Math.abs(a),Math.abs(b)),close=(a,b)=>Math.abs(a-b)<=tol(a,b),sum=a=>a.reduce((x,y)=>x+y,0);
  function mapping(m){check(m&&Array.isArray(m.ids)&&m.ids.length===6&&m.ids.every(x=>typeof x==="string"&&x.length)&&new Set(m.ids).size===6&&Array.isArray(m.areas)&&m.areas.length===6&&m.areas.every(x=>num(x)&&x>0)&&Array.isArray(m.edges)&&m.edges.length===5&&m.edges.every((e,i)=>e.from===m.ids[i]&&e.to===m.ids[i+1]&&nat(e.nativeEdge))&&new Set(m.edges.map(e=>e.nativeEdge)).size===5,"SPATIAL_MAPPING")}
  function budget(b){check(b&&["initial","rain","evap","down","up","in","out","end","injectedInitial","nativeRain"].every(k=>num(b[k])),"WATER_BUDGET");check(b.nativeRain===0&&close(b.injectedInitial,b.initial+b.rain)&&close(b.end,b.initial+b.rain-b.evap-b.down+b.up+b.in-b.out),"WATER_BALANCE");return b.initial+b.rain+b.up+b.in}
  function derive(w,ww,map,step,rev,preset){
   mapping(map);check(w&&w.source===PIN&&eq(w.map,map)&&Array.isArray(w.intervals)&&w.intervals.length===N&&Array.isArray(ww)&&ww.length===3&&nat(step)&&nat(rev),"WINDOW");
-  const weatherResults=ww.map((v,j)=>weather.derive(v,map.ids.slice(j*2,j*2+2),step*10800,preset)),forcing=weatherResults.flatMap((v,j)=>v.forcing.slice(j*2,j*2+2)),records=ww.map(v=>v.hours.flatMap(h=>h.radiation)),rainM3=Array(6).fill(0),rainKgM2=Array(6).fill(0),rem=[S,S],gross=[0,0],reverse=[0,0];let maxResidual=0,totalRain=0;
+  const weatherResults=ww.map((v,j)=>weather.derive(v,map.ids.slice(j*2,j*2+2),step*10800,preset,byHabitat?(j===0?"land":"aquatic"):undefined)),forcing=weatherResults.flatMap((v,j)=>v.forcing.slice(j*2,j*2+2)),records=ww.map(v=>v.hours.flatMap(h=>h.radiation)),rainM3=Array(6).fill(0),rainKgM2=Array(6).fill(0),rem=[S,S],gross=[0,0],reverse=[0,0];let maxResidual=0,totalRain=0;
   for(let i=0;i<N;i++){
    const q=w.intervals[i],base=rev+2*(step*N+i);
    check(q&&q.start===(step*N+i)*DT&&q.end===q.start+DT&&q.baseRevision===base&&q.injectionRevision===base+1&&q.revision===base+2&&Array.isArray(q.cells)&&q.cells.length===6&&Array.isArray(q.links)&&q.links.length===2,"CLOCK");
@@ -44,3 +44,4 @@ function makeAdapter(network,weather,soil){
  return {V,PIN,N,DT,derive,init,step,validate,open};
 }
 export const adapter=makeAdapter(network,weather,soil);
+export const thermalAdapter=makeAdapter(network,weather,soil,true);
