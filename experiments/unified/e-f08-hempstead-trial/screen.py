@@ -73,7 +73,7 @@ def read_series(raw, site, code, series, dates):
     return selected,hashes,{'records':len(observations),'approved':len(selected),'returnedSeries':sorted(shares)}
 
 def assess(water, oxygen, start, end):
-    endpoints = water.keys() & oxygen.keys()
+    endpoints = water.keys() if oxygen is None else water.keys() & oxygen.keys()
     slots = [t for t in range(start,end-SLOT+1,SLOT)
              if all(t+i*HOUR in endpoints and 10<=water[t+i*HOUR]<=30 for i in range(4))]
     span = max((list(group) for _,group in groupby(enumerate(slots),lambda pair:pair[1]-pair[0]*SLOT)),

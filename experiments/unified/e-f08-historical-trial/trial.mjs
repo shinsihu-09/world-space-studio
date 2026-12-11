@@ -10,11 +10,13 @@ assert.ok(screened.every(row=>row.status!=='incomplete'),'Incomplete frozen scre
 const chosen=screened.reduce((best,row)=>row.slots>best.slots?row:best);
 const slots=Math.min(chosen.slots,720);
 assert.ok(slots>56,'No candidate long enough for this trial');
+const temperatureOnly=chosen.observationScope==='temperature-only';
+assert.ok(screened.every(row=>(row.observationScope==='temperature-only')===temperatureOnly));
 const filename=chosen.name.replaceAll(' ','-')+'.csv';
 const bytes=readFileSync(join(screenDirectory,filename));
 const archiveSha256=createHash('sha256').update(bytes).digest('hex');
 const [header,...lines]=bytes.toString('utf8').trim().split(/\r?\n/);
-assert.equal(header,'utc,waterTemperatureC,dissolvedOxygenMgL');
+assert.equal(header,temperatureOnly?'utc,waterTemperatureC':'utc,waterTemperatureC,dissolvedOxygenMgL');
 assert.equal(lines.length,chosen.slots*3+1);
 const start=Date.parse(chosen.startUtc);
 assert.equal(Date.parse(chosen.endUtc),start+chosen.hours*3600000);
@@ -22,7 +24,7 @@ const readings=lines.map((line,index)=>{
   const [utc,temp,oxygen]=line.split(',');
   assert.equal(Date.parse(utc),start+index*3600000);
   assert.ok(temp.length && Number(temp)>=10 && Number(temp)<=30);
-  assert.ok(oxygen.length && Number.isFinite(Number(oxygen)) && Number(oxygen)>=0);
+  if(!temperatureOnly) assert.ok(oxygen.length && Number.isFinite(Number(oxygen)) && Number(oxygen)>=0);
   return {utc,temp:Number(temp)};
 });
 const rows=Array.from({length:slots},(_,i)=>({
@@ -30,6 +32,7 @@ const rows=Array.from({length:slots},(_,i)=>({
 }));
 const fixture={schema:'usgs-historical-water-temperature-v1',startUtc:chosen.startUtc,
   endUtc:readings[slots*3].utc,archiveSha256,site:chosen.site,rows};
+if(temperatureOnly) fixture.observationScope='temperature-only';
 mkdirSync(output,{recursive:true});
 writeFileSync(join(output,'forcing.json'),JSON.stringify(fixture,null,2)+'\n');
 const report=run(fixture,output,fixture.startUtc,slots,archiveSha256,fixture.schema);
@@ -45,9 +48,11 @@ for(const [mode,result] of Object.entries(report.cases)){
 }
 report.schema='usgs-historical-foodweb-diagnostic-v1';
 report.scope='Observed temperature only. Oxygen, biological stocks and water exchange are simulated.';
+if(temperatureOnly) report.observationScope='temperature-only';
 writeFileSync(join(output,'report.json'),JSON.stringify(report,null,2)+'\n');
 const summary={schema:report.schema,scope:report.scope,name:chosen.name,site:chosen.site,slots,
   hours:slots*3,startUtc:fixture.startUtc,endUtc:fixture.endUtc,temperatureC:report.temperatureC,
   checks:report.tests,archiveSha256,cases};
+if(temperatureOnly) summary.observationScope='temperature-only';
 writeFileSync(join(output,'summary.json'),JSON.stringify(summary,null,2)+'\n');
 console.log(JSON.stringify(summary,null,2));
