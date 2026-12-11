@@ -1,0 +1,119 @@
+name: W05 integrated market
+on:
+  push:
+    branches: [research/w05-market-20261212]
+permissions:
+  contents: read
+jobs:
+  market:
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [normal, marketShock, creditShock]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --check experiments/w05-market/world.mjs
+          node --check experiments/w05-market/market.mjs
+          node experiments/w02-renewal/build.mjs
+      - name: 100-agent market, physical and monetary accounting
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          mkdir -p w05-evidence
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {writeFileSync} from 'node:fs';
+          import * as V from './experiments/w05-market/world.mjs';
+          import * as M from './experiments/w05-market/market.mjs';
+          import {turnoverPrice} from './experiments/human-h09/contracts.mjs';
+          const scenario=process.env.SCENARIO,D=1440,days=3;
+          let w=V.createVillage(100,'normal',scenario),rows=[V.metrics(w)],start=performance.now();
+          const initial=await V.save(w);assert.equal(await V.save(await V.restore(initial)),initial);
+          const bad=JSON.parse(initial);bad.sha256='0'.repeat(64);await assert.rejects(V.restore(JSON.stringify(bad)));
+          assert.throws(()=>V.createVillage(100,'normal','invalid'));
+          const corrupt=structuredClone(w);corrupt.economy.wallets.H1++;assert.throws(()=>V.metrics(corrupt),/CURRENCY/);
+          assert.equal(turnoverPrice(5,0,100),6);assert.equal(turnoverPrice(5,1,1),4);
+          // Direct boundary fixture: reserve-funded loan, repayment/default, budget and stock rejection.
+          const life=structuredClone(w.life),fixture=M.opening(life,'normal'),f=fixture.firms.A;
+          fixture.bank.reserve+=f.cash;f.cash=0;M.begin(fixture,life);assert(f.loan>0);M.validate(fixture,life);
+          fixture.wallets.H1+=f.cash;f.cash=0;life.revision=f.due;M.begin(fixture,life);assert.equal(f.status,'bankrupt');assert(fixture.counts.bankLoss>0);M.validate(fixture,life);
+          const q={amount:.003},p=life.people[0],site=life.sites[0],f2=M.opening(life,'normal');
+          assert.equal(M.buy(f2,q,p,site,0).reason,'market_stock');
+          f2.government+=f2.wallets[p.id];f2.counts.transfers=0;f2.counts.taxes+=f2.wallets[p.id];f2.wallets[p.id]=0;site.foodKgC=.01;
+          assert.equal(M.buy(f2,q,p,site,0).reason,'market_budget');M.validate(f2,life);
+          console.log('W05_BOUNDARY_PASS');
+          let max={water:0,C:0,N:0,P:0};
+          for(let i=0;i<days*D;i++){
+            w=V.advance(w);assert.equal(w.revision,i+1);
+            if((i+1)%60===0){
+              const m=V.metrics(w);assert.equal(m.economy.currencyResidual,0);assert.equal(m.economy.creditResidual,0);
+              for(const k in max){max[k]=Math.max(max[k],Math.abs(m.balance[k]));assert(Math.abs(m.balance[k])<1e-6);}
+              if((i+1)%D===0){rows.push(m);console.log(JSON.stringify({day:(i+1)/D,scenario,population:m.population,births:m.births,deaths:m.deaths,harvest:m.production.harvestKgC,consumed:m.consumed.foodKgC,prices:m.economy.prices,counts:m.economy.counts,bankLoans:m.economy.bankLoans,government:m.economy.government,balance:m.balance}));writeFileSync('w05-evidence/daily.json',JSON.stringify(rows,null,2));const cp=await V.save(w);writeFileSync('w05-evidence/day-'+((i+1)/D)+'.json',cp);const restored=await V.restore(cp);assert.equal(await V.save(restored),cp);assert.equal(await V.save(V.advance(restored)),await V.save(V.advance(w)));w=restored;}
+            }
+          }
+          const end=rows.at(-1),c=end.economy.counts;
+          const checks={clock:w.revision===days*D,accounting:end.economy.currencyResidual===0&&end.economy.creditResidual===0,population:end.population===100+end.births-end.deaths};
+          if(scenario==='normal'){checks.production=end.production.harvestKgC>0;checks.market=c.trades>0&&c.revenue>0&&end.consumed.foodKgC>0;checks.employment=c.paidWork>0&&c.wages>0;checks.tax=c.taxes>0&&c.transfers>0;checks.services=c.waterServices>0;checks.reinvestment=c.reinvestment>0;checks.priceChanged=rows.some(m=>m.economy.prices.some(p=>p.food!==1||p.wage!==2));checks.secondCycle=rows[3].economy.counts.trades>rows[1].economy.counts.trades&&rows[3].production.harvestKgC>rows[1].production.harvestKgC;}
+          if(scenario==='marketShock'){checks.closure=rows[2].economy.counts.trades===rows[1].economy.counts.trades;checks.openBefore=rows[1].economy.counts.trades>0;}
+          if(scenario==='creditShock'){checks.denial=c.creditDenied>0;checks.bankruptcy=c.bankruptcies>0;checks.noCredit=c.creditIssued===0;}
+          const summary={scenario,days,steps:days*D,checks,max,wallMs:performance.now()-start};console.log(JSON.stringify(summary));writeFileSync('w05-evidence/summary.json',JSON.stringify(summary,null,2));assert(Object.values(checks).every(Boolean));console.log('W05_MARKET_PASS');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w05-${{ matrix.scenario }}
+          path: w05-evidence/
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node experiments/w02-renewal/build.mjs
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Integrated market panel and checkpoint
+        run: |
+          mkdir -p w05-ui
+          python -m http.server 8765 > /tmp/w05-http.log 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright,expect
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              for w,h in [(1280,900),(768,1024),(390,844)]:
+                  page=b.new_page(viewport={"width":w,"height":h},accept_downloads=True)
+                  page.goto("http://127.0.0.1:8765/experiments/w05-market/index.html")
+                  page.locator("#start").click()
+                  expect(page.locator("#status")).to_have_text("초기화 완료")
+                  expect(page.locator("#economy")).to_contain_text('"currencyResidual": 0')
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  with page.expect_download() as d:
+                      page.locator("#save").click()
+                  path="w05-ui/checkpoint-"+str(w)+".json"
+                  d.value.save_as(path)
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 2')
+                  page.locator("#load").set_input_files(path)
+                  expect(page.locator("#status")).to_have_text("복원 완료")
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+                  page.screenshot(path=f"w05-ui/ui-{w}x{h}.png",full_page=True)
+                  page.close()
+              b.close()
+          print("W05_UI_PASS")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w05-ui
+          path: w05-ui/
