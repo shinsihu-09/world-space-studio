@@ -60,8 +60,12 @@ export function advance(w){
      const order=waterNeed/(pop*.002)>foodNeed/(pop*.18)?['water','food']:['food','water'];
      for(const k of order){
        if(k==='food'&&foodNeed>0){
-         const x=Math.min(.015,foodNeed,pl.carbon.plant,b.nitrogen.plant/STOICH.N,b.phosphorus.plant/STOICH.P);
+         let x=Math.min(.015,foodNeed,pl.carbon.plant,b.nitrogen.plant/STOICH.N,b.phosphorus.plant/STOICH.P);
+         // Division by stoichiometric ratios can round upward at an exhausted pool.
+         // Adjust the requested bundle before posting, never clamp a negative balance.
+         if(x*STOICH.N>b.nitrogen.plant||x*STOICH.P>b.phosphorus.plant)x*=1-8*Number.EPSILON;
          if(x<=0)continue;
+         check(x<=pl.carbon.plant&&x*STOICH.N<=b.nitrogen.plant&&x*STOICH.P<=b.phosphorus.plant,'HARVEST_AVAILABILITY');
          for(const e of bio){const q=x*ratio(e),s=e==='C'?pl.carbon:e==='N'?b.nitrogen:b.phosphorus;s.plant-=q;posts.push({from:'E:'+a.id+':plant',to:'H:'+a.id+':warehouse',amount:q,unit:'kg_'+e});}
          addCarbon(a,'foodKgC',x);addCarbon(t.marketBoundary,'inKgC',x);next.counts.harvestKgC+=x;next.counts.foodWork++;next.counts.labor++;return {accepted:true,reason:'harvest_to_warehouse'};
        }
