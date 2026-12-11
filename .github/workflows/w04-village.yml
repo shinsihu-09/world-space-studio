@@ -1,0 +1,129 @@
+name: W04 integrated village
+on:
+  push:
+    branches: [research/w04-village-20261212]
+permissions:
+  contents: read
+jobs:
+  village:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: normal
+            days: 30
+          - mode: shortage
+            days: 7
+          - mode: stop
+            days: 7
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --check experiments/w04-village/village.mjs
+          node --check experiments/human-h01/life-w04.mjs
+          node experiments/w02-renewal/build.mjs
+      - name: Run 100-agent village lifecycle
+        env:
+          MODE: ${{ matrix.mode }}
+          DAYS: ${{ matrix.days }}
+        run: |
+          mkdir -p w04-evidence
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {writeFileSync} from 'node:fs';
+          import * as V from './experiments/w04-village/village.mjs';
+          const mode=process.env.MODE,days=Number(process.env.DAYS),D=1440;
+          let w=V.createVillage(100,mode);
+          const opening=await V.save(w);assert.equal(await V.save(await V.restore(opening)),opening);
+          assert.throws(()=>V.createVillage(-1));const bad=JSON.parse(opening);bad.sha256='0'.repeat(64);await assert.rejects(V.restore(JSON.stringify(bad)));
+          const m0=V.metrics(w);assert.equal(m0.foodKgC,0);assert.equal(m0.waterM3,0);
+          let rows=[m0],max={water:0,C:0,N:0,P:0},growth=0,dayGrowth=0,start=performance.now();
+          for(let i=0;i<days*D;i++){
+            w=V.advance(w);assert.equal(w.revision,i+1);
+            for(const c of Object.values(w.cells)){const x=c.state.food.bgc.last.growthKg;assert(Number.isFinite(x)&&x>=0);growth+=x;dayGrowth+=x;}
+            if((i+1)%D===0){
+              const m=V.metrics(w);
+              for(const k in max){max[k]=Math.max(max[k],Math.abs(m.balance[k]));assert(Math.abs(m.balance[k])<1e-6);}
+              assert.equal(m.population,100+m.births-m.deaths);
+              assert.equal(m.regional.A+m.regional.B,m.population);
+              const row={...m,day:(i+1)/D,growthKgC:dayGrowth,cumulativeGrowthKgC:growth};rows.push(row);dayGrowth=0;
+              console.log(JSON.stringify({day:row.day,mode,population:m.population,births:m.births,deaths:m.deaths,moves:m.moves,harvest:m.production.harvestKgC,waterProduced:m.production.waterProducedM3,foodConsumed:m.consumed.foodKgC,waterConsumed:m.consumed.waterM3,foodReturned:m.production.foodReturnedKgC,meanHunger:m.meanHunger,meanThirst:m.meanThirst,growth:row.growthKgC,balance:m.balance}));
+              writeFileSync('w04-evidence/daily.json',JSON.stringify(rows,null,2));
+              if([2,7,15,days].includes(row.day)){
+                const cp=await V.save(w);writeFileSync('w04-evidence/day-'+row.day+'.json',cp);const restored=await V.restore(cp);
+                assert.equal(await V.save(restored),cp);assert.equal(await V.save(V.advance(restored)),await V.save(V.advance(w)));w=restored;
+              }
+            }
+          }
+          const end=rows.at(-1);
+          const checks={clock:w.revision===days*D,initialEmpty:m0.foodKgC===0&&m0.waterM3===0,returnLedger:Math.abs(end.production.foodReturnedKgC-end.consumed.foodKgC)<1e-6&&Math.abs(end.production.waterReturnedM3-end.consumed.waterM3)<1e-6,population:end.population===100+end.births-end.deaths};
+          if(mode==='normal'){
+            const d1=rows[1],d7=rows[7],d30=rows[30];
+            checks.firstCycle=d7.production.harvestKgC>d1.production.harvestKgC&&d7.consumed.foodKgC>d1.consumed.foodKgC&&d7.cumulativeGrowthKgC>d1.cumulativeGrowthKgC;
+            checks.secondCycle=d30.production.harvestKgC>d7.production.harvestKgC&&d30.consumed.foodKgC>d7.consumed.foodKgC&&d30.cumulativeGrowthKgC>d7.cumulativeGrowthKgC;
+            checks.waterProduction=end.production.waterProducedM3>0&&end.consumed.waterM3>0;
+            checks.birth=end.births>0;
+          }
+          if(mode==='stop'){checks.stop=rows[2].production.harvestKgC===end.production.harvestKgC&&rows[2].production.waterProducedM3===end.production.waterProducedM3&&rows[2].production.labor===end.production.labor;checks.response=end.meanHunger===null||end.meanHunger>rows[2].meanHunger||end.deaths>rows[2].deaths;}
+          if(mode==='shortage'){checks.shortageOpening=rows[0].cells.A.plantKgC<rows[0].cells.B.plantKgC;checks.migration=end.moves>0;}
+          const summary={mode,days,steps:days*D,checks,initial:m0,final:end,max,wallMs:performance.now()-start};
+          writeFileSync('w04-evidence/summary.json',JSON.stringify(summary,null,2));console.log(JSON.stringify({...summary,initial:undefined,final:undefined}));assert(Object.values(checks).every(Boolean));console.log('W04_VILLAGE_PASS');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w04-${{ matrix.mode }}-evidence
+          path: w04-evidence/
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node experiments/w02-renewal/build.mjs
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Village UI and checkpoint
+        run: |
+          mkdir -p w04-ui-evidence
+          python -m http.server 8765 > /tmp/w04-http.log 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright,expect
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              for w,h in [(1280,900),(768,1024),(390,844)]:
+                  page=b.new_page(viewport={"width":w,"height":h},accept_downloads=True)
+                  page.goto("http://127.0.0.1:8765/experiments/w04-village/index.html")
+                  page.locator("#start").click()
+                  expect(page.locator("#status")).to_have_text("초기화 완료")
+                  expect(page.locator("#stats")).to_contain_text('"population": 100')
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  with page.expect_download() as d:
+                      page.locator("#save").click()
+                  path="w04-ui-evidence/checkpoint-"+str(w)+".json"
+                  d.value.save_as(path)
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 2')
+                  page.locator("#load").set_input_files(path)
+                  expect(page.locator("#status")).to_have_text("복원 완료")
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+                  page.screenshot(path=f"w04-ui-evidence/ui-{w}x{h}.png",full_page=True)
+                  page.close()
+              b.close()
+          print("W04_UI_PASS")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w04-ui
+          path: w04-ui-evidence/
