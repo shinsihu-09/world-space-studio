@@ -1,0 +1,11 @@
+import * as B from './world.mjs';
+const $=id=>document.getElementById(id);let w=null,running=false,busy=false;
+function render(){for(const k of ['step','run','save'])$(k).disabled=!w||running||busy;$('start').disabled=running||busy;$('load').disabled=running||busy;$('stop').disabled=!running;if(!w)return;const m=B.metrics(w);$('economy').textContent=JSON.stringify(m.economy,null,2);for(const [id,c] of Object.entries(m.cells))$('cell'+id).textContent=id+' 지역 · '+c.population+'명 / 주거 '+c.housing+'명 · 식물 '+c.plantKgC.toFixed(3)+' kg C · 창고 '+c.warehouseFoodKgC.toFixed(3)+' kg C / '+c.warehouseWaterM3.toFixed(3)+' m³';$('stats').textContent=JSON.stringify({revision:m.revision,population:m.population,households:m.households,births:m.births,deaths:m.deaths,moves:m.moves,production:m.production,consumed:m.consumed,balance:m.balance},null,2);$('ledger').textContent=m.last.map(p=>p.from+' → '+p.to+' '+p.amount.toPrecision(4)+' '+p.unit).join(' / ');}
+function fail(e){$('status').textContent='오류: '+e.message;running=false;busy=false;render();}
+$('start').onclick=()=>{try{w=B.createVillage(Number($('n').value),$('mode').value,$('scenario').value);$('status').textContent='초기화 완료';render();}catch(e){fail(e);}};
+$('step').onclick=()=>{try{w=B.advance(w);$('status').textContent='계산 완료';render();}catch(e){fail(e);}};
+$('run').onclick=async()=>{running=true;render();try{for(let i=0;i<60&&running;i++){w=B.advance(w);if(i%5===0){render();await new Promise(r=>setTimeout(r,0));}}$('status').textContent='실행 종료';}catch(e){fail(e);}finally{running=false;render();}};
+$('stop').onclick=()=>{running=false;render();};
+$('save').onclick=async()=>{busy=true;render();try{const url=URL.createObjectURL(new Blob([await B.save(w)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='w05-'+w.revision+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('status').textContent='파일 저장 완료';}catch(e){fail(e);}finally{busy=false;render();}};
+$('load').onchange=async e=>{const f=e.target.files[0];if(!f)return;busy=true;render();try{w=await B.restore(await f.text());$('status').textContent='복원 완료';}catch(e){fail(e);}finally{busy=false;e.target.value='';render();}};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)running=false;});render();
