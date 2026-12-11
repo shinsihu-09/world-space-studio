@@ -90,7 +90,7 @@ jobs:
                   expect(page.locator("#cellB")).to_contain_text("0명")
                   page.locator("#step").click()
                   expect(page.locator("#stats")).to_contain_text('"revision": 1')
-                  expect(page.locator("#cellB")).not_to_contain_text("0명")
+                  expect(page.locator("#cellB")).not_to_contain_text("B 구획 · 0명 ·")
                   with page.expect_download() as d:
                       page.locator("#save").click()
                   path="w03-spatial-ui/checkpoint-"+str(w)+".json"
