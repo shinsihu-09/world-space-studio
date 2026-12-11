@@ -1,0 +1,132 @@
+name: W07 integrated society
+on:
+  push:
+    branches: [research/w07-society-20261212]
+permissions:
+  contents: read
+jobs:
+  society:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [infrastructure, welfare, fragmented]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --check experiments/w07-society/society.mjs
+          node --check experiments/w07-society/world.mjs
+          node experiments/w02-renewal/build.mjs
+      - name: Governance, actual fiscal transfers and policy alternatives
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          mkdir -p w07-evidence
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {writeFileSync} from 'node:fs';
+          import * as V from './experiments/w07-society/world.mjs';
+          import * as S from './experiments/w07-society/society.mjs';
+          import * as M from './experiments/w07-society/market.mjs';
+          import * as C from './experiments/w07-society/city.mjs';
+          const mode=process.env.MODE,D=1440;
+          let w=V.createVillage(100,'normal','normal','normal',mode),rows=[V.metrics(w)],start=performance.now();
+          const raw=await V.save(w);assert.equal(await V.save(await V.restore(raw)),raw);
+          const bad=JSON.parse(raw);bad.sha256='0'.repeat(64);await assert.rejects(V.restore(JSON.stringify(bad)));
+          assert.throws(()=>V.createVillage(100,'normal','normal','normal','bad'));
+          const fixture=V.createVillage(10,'normal','normal','normal','infrastructure');
+          const p=fixture.life.people.find(p=>p.cellId==='A'&&p.ageDays>=6570),s=fixture.society,e=fixture.economy,z=fixture.city.zones.A;
+          const original=e.wallets[p.id],other=fixture.life.people.find(x=>x.id!==p.id);
+          assert(!S.privateTransfer(fixture,other.id,p.id,other.id,1));assert.equal(e.wallets[p.id],original);
+          assert(!S.privateTransfer(fixture,p.id,p.id,other.id,-1));assert.equal(e.wallets[p.id],original);
+          assert(S.privateTransfer(fixture,p.id,p.id,other.id,1));assert.equal(e.wallets[p.id],original-1);
+          const r={actor:'council',revision:0,serial:1,zone:'A',service:'water'};
+          assert(!S.project(fixture,r,p));S.begin(fixture);assert.equal(s.organization,'council');assert.equal(s.policy,'infrastructure');
+          assert(!S.project(fixture,r,p)); // no funds
+          e.wallets[p.id]-=100;e.government+=100;e.counts.taxes+=100; // explicit fiscal boundary fixture
+          assert(!S.project(fixture,{...r,actor:'private'},p));
+          assert(!S.project(fixture,{...r,revision:1},p));
+          assert(S.project(fixture,r,p));assert.equal(z.capacity.water,s.initialCapacity.A.water+2);assert.equal(z.facilityKg,5);
+          assert(!S.project(fixture,r,p)); // replay
+          assert(S.project(fixture,{...r,serial:2},p));
+          assert(!S.project(fixture,{...r,serial:3},p)); // max two projects per term
+          M.validate(e,fixture.life);C.validate(fixture.city,fixture);S.validate(fixture);
+          const low=V.createVillage(10,'normal','normal','normal','fragmented');S.begin(low);assert.equal(low.society.organization,'none');
+          const alt=V.createVillage(10,'normal','normal','normal','welfare');S.begin(alt);assert.equal(alt.society.policy,'welfare');
+          assert.deepEqual(V.metrics(V.createVillage(10,'normal','normal','normal','welfare')).balance,V.metrics(V.createVillage(10,'normal','normal','normal','infrastructure')).balance);
+          console.log('W07_BOUNDARY_PASS');
+          let max={water:0,C:0,N:0,P:0},firstPolicy=null,firstSupport=null;
+          for(let i=0;i<2*D;i++){
+            w=V.advance(w);assert.equal(w.revision,i+1);
+            if(i===0){firstPolicy=w.society.policy;firstSupport=w.society.vote.support;}
+            if((i+1)%60===0){
+              const m=V.metrics(w);assert.equal(m.economy.currencyResidual,0);assert.equal(m.economy.creditResidual,0);assert.equal(m.city.materialResidual,0);assert.equal(m.city.energyResidualJ,0);
+              for(const k in max){max[k]=Math.max(max[k],Math.abs(m.balance[k]));assert(Math.abs(m.balance[k])<1e-6);}
+              if((i+1)%D===0){rows.push(m);console.log(JSON.stringify({day:(i+1)/D,mode,population:m.population,harvest:m.production.harvestKgC,trades:m.economy.counts.trades,society:m.society,balance:m.balance}));writeFileSync('w07-evidence/daily.json',JSON.stringify(rows,null,2));const cp=await V.save(w);writeFileSync('w07-evidence/day-'+((i+1)/D)+'.json',cp);const restored=await V.restore(cp);assert.equal(await V.save(restored),cp);assert.equal(await V.save(V.advance(restored)),await V.save(V.advance(w)));w=restored;}
+            }
+          }
+          const end=rows.at(-1),s1=end.society;
+          const checks={clock:w.revision===2*D,population:end.population===100+end.births-end.deaths,elections:s1.counts.elections===48,relations:s1.relations>0,feedback:s1.counts.grievances>0,accounting:end.economy.currencyResidual===0&&end.city.materialResidual===0};
+          if(mode==='infrastructure'){checks.initialMandate=firstPolicy==='infrastructure';checks.projects=s1.counts.projects>0&&s1.projectSpend>0;}
+          if(mode==='welfare'){checks.initialMandate=firstPolicy==='welfare';checks.welfare=s1.welfarePaid>0&&s1.counts.welfarePayments>0;}
+          if(mode==='fragmented'){checks.initialNoMandate=firstPolicy===null&&firstSupport===0;}
+          const summary={mode,steps:2880,checks,firstPolicy,firstSupport,max,wallMs:performance.now()-start};console.log(JSON.stringify(summary));writeFileSync('w07-evidence/summary.json',JSON.stringify(summary,null,2));assert(Object.values(checks).every(Boolean));console.log('W07_SOCIETY_PASS');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w07-${{ matrix.mode }}
+          path: w07-evidence/
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node experiments/w02-renewal/build.mjs
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Society panel and checkpoint
+        run: |
+          mkdir -p w07-ui
+          python -m http.server 8765 > /tmp/w07-http.log 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright,expect
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              for w,h in [(1280,900),(768,1024),(390,844)]:
+                  page=b.new_page(viewport={"width":w,"height":h},accept_downloads=True)
+                  page.goto("http://127.0.0.1:8765/experiments/w07-society/index.html")
+                  page.locator("#start").click()
+                  expect(page.locator("#status")).to_have_text("초기화 완료")
+                  expect(page.locator("#society")).to_contain_text('"organization": "none"')
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  expect(page.locator("#society")).to_contain_text('"policy": "infrastructure"')
+                  with page.expect_download() as d:
+                      page.locator("#save").click()
+                  path="w07-ui/checkpoint-"+str(w)+".json"
+                  d.value.save_as(path)
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 2')
+                  page.locator("#load").set_input_files(path)
+                  expect(page.locator("#status")).to_have_text("복원 완료")
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+                  page.screenshot(path=f"w07-ui/ui-{w}x{h}.png",full_page=True)
+                  page.close()
+              b.close()
+          print("W07_UI_PASS")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w07-ui
+          path: w07-ui/
