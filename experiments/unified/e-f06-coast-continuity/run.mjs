@@ -10,6 +10,11 @@ const legacy=process.argv[3]==='--legacy';
 const climatePath=process.argv[3]==='--noaa30'?resolve(process.argv[4]):null;
 const useOceanFlux=process.argv[5]==='--heat';
 assert.ok(!useOceanFlux||climatePath);
+const extraArgs=process.argv.slice(6);
+assert.ok(extraArgs.length===0||(
+  extraArgs.length===2&&extraArgs[0]==='--initial'&&useOceanFlux
+),'Use --noaa30 INPUT --heat --initial PROFILE for the initialized trial');
+const initialPath=extraArgs.length===2?resolve(extraArgs[1]):null;
 const root=fileURLToPath(new URL('../../../',import.meta.url));
 const sources=join(root,'experiments/unified');
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -63,6 +68,11 @@ try{
   const {initializeOcean,stepOcean,oceanView,oceanTotal}=await importAt('engine/e-f06-ocean.js');
   const {runCoastTrial}=await importAt('engine/e-f06-coast.js');
   const base=climate?await (await importAt('earth-model.js')).createEarth(climate.files):await loadPublicEarth();
+  const initialBytes=initialPath?await readFile(initialPath):null;
+  const initialProfile=initialBytes?JSON.parse(initialBytes):null;
+  const initializeMarine=initialProfile
+    ?(await import('../e-f06-coast-initial/initial-state.mjs')).initializeMarine
+    :null;
   assert.equal(base.clock.ticks,0n);
   const time=describeTimeWindow(base.clock.ticks);
   assert.equal(time.remainingSeconds,DAY*SOURCE_DAYS);
@@ -80,6 +90,7 @@ try{
   function open(){
     const land=createChain(base,'NZ/7/51/111','historical');
     const sea=initializeOcean(base,'summer');
+    if(initializeMarine) initializeMarine(sea,initialProfile,time.startUtc,oceanTotal,oceanView);
     assert.equal(land.terminal,sea.cells[0].id);
     assert.equal(land.cells.at(-1).id,sea.landId);
     return {land,sea,deliveredKg:0,sedimentKg:0,steps:0,maxWaterResidualKg:0,
@@ -152,14 +163,20 @@ try{
   assert.throws(()=>hour(s),/E_F05_CHAIN_LIMIT/);
   assert.equal(JSON.stringify(s),finished);
   assert.equal(fingerprint(),before,'native state unchanged');
-  const schema=climate?'F09-ENTRY-060-coastal-technical-evidence-v1':'F09-ENTRY-059-coastal-technical-evidence-v1';
+  const schema=initialProfile?'F09-ENTRY-061-coastal-initial-state-evidence-v1'
+    :climate?'F09-ENTRY-060-coastal-technical-evidence-v1':'F09-ENTRY-059-coastal-technical-evidence-v1';
   const result={schema,humanCount:0,source:time,sourceHashes,
     checkedMinutes:s.steps,replayedMinutes:(SOURCE_DAYS*24-checkpointHour)*60,checkpointHour,dailyMeanCoastTempC,
     noaaOverlapCellsPerVariable:climate?.matchedCellsPerVariable??null,oceanHeat:useOceanFlux?'NOAA R2 coarse-grid net surface flux':'existing synthetic seasonal',compensatedLandLedger:!legacy,landWaterResidualM3:chainView(s.land).waterResidualM3,deliveredKg:s.deliveredKg,sedimentKg:s.sedimentKg,
     maxWaterResidualKg:s.maxWaterResidualKg,finalResiduals:budget(s),daily,dailyBudgets,
     checks:[...(!useOceanFlux?['original 24h result exact']:[]),'transfer and ledgers','checkpoint exact',
       'input boundary refuses next step','native state unchanged'],
-    scope:'Isolated river/coast candidate with atmospheric reanalysis on land and assumed river temperature and ocean initial stocks. Site observations are evaluated separately. F09 and formal F06 remain blocked.'};
+    scope:initialProfile
+      ?'Isolated coastal initialization diagnostic with unchanged river temperature and land snow assumptions. Site observations are evaluated separately.'
+      :'Isolated river/coast candidate with atmospheric reanalysis on land and assumed river temperature and ocean initial stocks. Site observations are evaluated separately. F09 and formal F06 remain blocked.'};
+  if(initialProfile) result.initialMarine={
+    profile:initialProfile,sha256:sha(initialBytes),cells:s.sea.cells.map(c=>c.id),initialBudget:s.sea.initial,
+  };
   await mkdir(output,{recursive:true});
   await writeFile(join(output,'summary.json'),JSON.stringify(result,null,2)+'\n');
   await writeFile(join(output,'checkpoint-'+checkpointHour+'h.json'),checkpoint+'\n');

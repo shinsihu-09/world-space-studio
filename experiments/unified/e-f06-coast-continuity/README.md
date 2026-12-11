@@ -22,3 +22,5 @@ are outside this candidate. Five days is the pinned source limit.
 
 For the isolated 30-day source and independent coastal temperature
 comparison, see [the 30-day experiment](../e-f06-coast-30d/README.md).
+For the fixed-depth July initialization comparison, see
+[the coastal initialization experiment](../e-f06-coast-initial/README.md).
