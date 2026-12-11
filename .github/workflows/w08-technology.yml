@@ -1,0 +1,120 @@
+name: W08 technology and civilization
+on:
+  push:
+    branches: [research/w08-technology-20261212]
+permissions:
+  contents: read
+jobs:
+  technology:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [adaptive, fixed]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --check experiments/w08-technology/technology.mjs
+          node --check experiments/w08-technology/world.mjs
+          node experiments/w02-renewal/build.mjs
+      - name: 100-agent technology, research cost and fixed comparison
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          mkdir -p w08-evidence
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {writeFileSync} from 'node:fs';
+          import * as V from './experiments/w08-technology/world.mjs';
+          import * as T from './experiments/w08-technology/technology.mjs';
+          import * as M from './experiments/w07-society/market.mjs';
+          const mode=process.env.MODE,D=1440;
+          let w=V.createVillage(100,'normal','normal','normal','infrastructure',mode),rows=[V.metrics(w)],start=performance.now();
+          const raw=await V.save(w);assert.equal(await V.save(await V.restore(raw)),raw);
+          const bad=JSON.parse(raw);bad.sha256='0'.repeat(64);await assert.rejects(V.restore(JSON.stringify(bad)));
+          assert.throws(()=>V.createVillage(100,'normal','normal','normal','infrastructure','invalid'));
+          // Explicit boundary fixture for local research; stock is a test input, not a world run.
+          const f=V.createVillage(10),a=f.life.sites[0],b=f.life.sites[1],p=f.life.people.find(p=>p.cellId==='A'&&p.ageDays>=6570),q=f.life.people.find(p=>p.cellId==='B'&&p.ageDays>=6570);
+          a.foodKgC=.1;b.foodKgC=.1;
+          const en=f.city.zones.A.energyJ,cash=f.economy.firms.A.cash,wa=f.economy.wallets[p.id],wage=f.economy.firms.A.wage;
+          assert.equal(T.research(f,p,a),'research_success');M.mayWork(f.economy,a);M.pay(f.economy,p,a);
+          assert.equal(f.city.zones.A.energyJ,en-600);assert.equal(f.economy.firms.A.cash,cash-wage);assert.equal(f.economy.wallets[p.id],wa+wage);
+          assert.equal(T.research(f,p,a),null);
+          assert.equal(T.research(f,q,b),'research_failed');M.mayWork(f.economy,b);M.pay(f.economy,q,b);assert.equal(f.technology.zones.B.adoption,0);
+          f.life.revision=60;f.revision=60;f.city.zones.A.outage=true;const before=JSON.stringify(f.technology);assert.equal(T.research(f,p,a),null);assert.equal(JSON.stringify(f.technology),before);
+          f.city.zones.A.outage=false;
+          for(let i=1;i<=3;i++){f.life.revision=i*60;f.revision=i*60;f.city.zones.A.services.production.used=0;assert.equal(T.research(f,p,a),'research_success');M.mayWork(f.economy,a);M.pay(f.economy,p,a);}
+          assert.equal(f.technology.zones.A.innovations,1);assert(T.factor(f,'A')>1);T.validate(f);M.validate(f.economy,f.life);
+          console.log('W08_BOUNDARY_PASS');
+          let max={water:0,C:0,N:0,P:0};
+          for(let i=0;i<2*D;i++){
+            w=V.advance(w);assert.equal(w.revision,i+1);
+            if((i+1)%60===0){
+              const m=V.metrics(w);assert.equal(m.economy.currencyResidual,0);assert.equal(m.economy.creditResidual,0);assert.equal(m.city.materialResidual,0);assert.equal(m.city.energyResidualJ,0);
+              for(const k in max){max[k]=Math.max(max[k],Math.abs(m.balance[k]));assert(Math.abs(m.balance[k])<1e-6);}
+              if((i+1)%D===0){rows.push(m);console.log(JSON.stringify({day:(i+1)/D,mode,population:m.population,harvest:m.production.harvestKgC,trades:m.economy.counts.trades,technology:{...m.technology,history:undefined,events:undefined},balance:m.balance}));writeFileSync('w08-evidence/daily.json',JSON.stringify(rows,null,2));const cp=await V.save(w);writeFileSync('w08-evidence/day-'+((i+1)/D)+'.json',cp);const restored=await V.restore(cp);assert.equal(await V.save(restored),cp);assert.equal(await V.save(V.advance(restored)),await V.save(V.advance(w)));w=restored;}
+            }
+          }
+          const m=rows.at(-1),t=m.technology,zs=Object.values(t.zones),sum=k=>zs.reduce((s,z)=>s+z[k],0);
+          const checks={clock:w.revision===2*D,population:m.population===100+m.births-m.deaths,learning:sum('learning')>0,diffusion:t.infoSent>0&&t.infoEnergyJ>0,history:t.history.length===2,harvestLedger:Math.abs(sum('harvestKgC')-m.production.harvestKgC)<1e-6,accounting:m.economy.currencyResidual===0&&m.city.energyResidualJ===0};
+          if(mode==='adaptive'){checks.research=sum('attempts')>0&&sum('researchJ')>0&&sum('researchWages')>0;checks.innovation=sum('innovations')>0;checks.appliedOutput=sum('aboveBaseKgC')>0;checks.failure=sum('failures')>0;}
+          else checks.fixed=zs.every(z=>z.yieldFactor===1&&z.attempts===0&&z.aboveBaseKgC===0);
+          const summary={mode,steps:2880,checks,max,wallMs:performance.now()-start};console.log(JSON.stringify(summary));writeFileSync('w08-evidence/summary.json',JSON.stringify(summary,null,2));assert(Object.values(checks).every(Boolean));console.log('W08_TECHNOLOGY_PASS');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w08-${{ matrix.mode }}
+          path: w08-evidence/
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node experiments/w02-renewal/build.mjs
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Technology panel and checkpoint
+        run: |
+          mkdir -p w08-ui
+          python -m http.server 8765 > /tmp/w08-http.log 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright,expect
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              for w,h in [(1280,900),(768,1024),(390,844)]:
+                  page=b.new_page(viewport={"width":w,"height":h},accept_downloads=True)
+                  page.goto("http://127.0.0.1:8765/experiments/w08-technology/index.html")
+                  page.locator("#start").click()
+                  expect(page.locator("#status")).to_have_text("초기화 완료")
+                  expect(page.locator("#technology")).to_contain_text('"mode": "adaptive"')
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  with page.expect_download() as d:
+                      page.locator("#save").click()
+                  path="w08-ui/checkpoint-"+str(w)+".json"
+                  d.value.save_as(path)
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 2')
+                  page.locator("#load").set_input_files(path)
+                  expect(page.locator("#status")).to_have_text("복원 완료")
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+                  page.screenshot(path=f"w08-ui/ui-{w}x{h}.png",full_page=True)
+                  page.close()
+              b.close()
+          print("W08_UI_PASS")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w08-ui
+          path: w08-ui/
