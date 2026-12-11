@@ -7,12 +7,15 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const output=resolve(process.argv[2]);
 const legacy=process.argv[3]==='--legacy';
+const climatePath=process.argv[3]==='--noaa30'?resolve(process.argv[4]):null;
+const useOceanFlux=process.argv[5]==='--heat';
+assert.ok(!useOceanFlux||climatePath);
 const root=fileURLToPath(new URL('../../../',import.meta.url));
 const sources=join(root,'experiments/unified');
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const close=(a,b,scale)=>Math.abs(a-b)<=1e-8+1e-9*Math.max(1,Math.abs(a),Math.abs(b),scale);
 const DAY=86400;
-const SOURCE_DAYS=5;
+const SOURCE_DAYS=climatePath?30:5;
 const temporary=await mkdtemp(join(tmpdir(),'ws-coast-audit-'));
 const patches={
   'e-f05-catchment.js':[
@@ -39,6 +42,12 @@ try{
     ' for(const [k,v] of Object.entries(f))s.ledger[k]+=v;',
     ' s.ledgerCompensation??={};for(const [k,v] of Object.entries(f)){const corrected=v-(s.ledgerCompensation[k]??0),next=s.ledger[k]+corrected;s.ledgerCompensation[k]=(next-s.ledger[k])-corrected;s.ledger[k]=next;}',
   ]);
+  const climate=climatePath?await (await import('../e-f06-coast-30d/profile.mjs')).installProfile(join(temporary,'preview'),climatePath):null;
+  if(useOceanFlux) patches['e-f06-ocean.js'].push(
+    ['function step(s,{riverKg=null}={}){','function step(s,{riverKg=null,oceanFlux=null}={}){'],
+    ['const q=(.5*(1-albedo)*1361*solar(sec,c.lat,c.lon,day)-180)*c.area*DT;',
+     'const q=(oceanFlux===null?(.5*(1-albedo)*1361*solar(sec,c.lat,c.lon,day)-180):oceanFlux[s.cells.indexOf(c)])*c.area*DT;'],
+  );
   const sourceHashes={};
   for(const name of ['e-f05-catchment.js','e-f06-ocean.js','f04-column.js','e-f06-coast.js']){
     let source=await readFile(join(sources,name),'utf8');
@@ -53,7 +62,7 @@ try{
   const {createChain,advanceChain,chainView}=await importAt('engine/e-f05-catchment.js');
   const {initializeOcean,stepOcean,oceanView,oceanTotal}=await importAt('engine/e-f06-ocean.js');
   const {runCoastTrial}=await importAt('engine/e-f06-coast.js');
-  const base=await loadPublicEarth();
+  const base=climate?await (await importAt('earth-model.js')).createEarth(climate.files):await loadPublicEarth();
   assert.equal(base.clock.ticks,0n);
   const time=describeTimeWindow(base.clock.ticks);
   assert.equal(time.remainingSeconds,DAY*SOURCE_DAYS);
@@ -86,7 +95,8 @@ try{
       assert.ok(w>=0&&m>=0);
       lastWater=l.outletM3;
       lastSediment=l.outletKg;
-      stepOcean(s.sea,{riverKg:w*1000});
+      const oceanFlux=useOceanFlux?climate.heatAt(s.sea.cells,s.sea.seconds):null;
+      stepOcean(s.sea,{riverKg:w*1000,oceanFlux});
       s.deliveredKg+=w*1000;
       s.sedimentKg+=m;
       s.steps++;
@@ -118,31 +128,41 @@ try{
   }
   const s=open(),daily=[sample(s)],dailyBudgets=[],old=runCoastTrial(base,'historical');
   let checkpoint;
+  const dailyMeanCoastTempC=[];
+  let hourlyTempSum=0;
+  const checkpointHour=climate?360:48;
   await mkdir(output,{recursive:true});
   await writeFile(join(output,'first-day-control.json'),JSON.stringify(old.series.at(-1),null,2)+'\n');
   for(let h=1;h<=SOURCE_DAYS*24;h++){
     hour(s);
-    if(h%24===0){daily.push(sample(s));dailyBudgets.push(budget(s));}
-    if(h===24) assert.deepEqual(sample(s),old.series.at(-1),'24h original regression');
-    if(h===48) checkpoint=JSON.stringify(s);
+    hourlyTempSum+=oceanView(s.sea.cells[0]).temperatureC;
+    if(h%24===0){
+      daily.push(sample(s));dailyBudgets.push(budget(s));
+      dailyMeanCoastTempC.push(hourlyTempSum/24);
+      hourlyTempSum=0;
+    }
+    if(h===24&&!useOceanFlux) assert.deepEqual(sample(s),old.series.at(-1),'24h original regression');
+    if(h===checkpointHour) checkpoint=JSON.stringify(s);
   }
   assert.equal(s.steps,SOURCE_DAYS*1440);
   const restored=JSON.parse(checkpoint);
-  for(let h=48;h<SOURCE_DAYS*24;h++) hour(restored);
-  assert.deepEqual(restored,s,'48h restore exact');
+  for(let h=checkpointHour;h<SOURCE_DAYS*24;h++) hour(restored);
+  assert.deepEqual(restored,s,'checkpoint restore exact');
   const finished=JSON.stringify(s);
   assert.throws(()=>hour(s),/E_F05_CHAIN_LIMIT/);
   assert.equal(JSON.stringify(s),finished);
   assert.equal(fingerprint(),before,'native state unchanged');
-  const result={schema:'F09-ENTRY-059-coastal-technical-evidence-v1',humanCount:0,source:time,sourceHashes,
-    checkedMinutes:s.steps,replayedMinutes:3*1440,compensatedLandLedger:!legacy,landWaterResidualM3:chainView(s.land).waterResidualM3,deliveredKg:s.deliveredKg,sedimentKg:s.sedimentKg,
+  const schema=climate?'F09-ENTRY-060-coastal-technical-evidence-v1':'F09-ENTRY-059-coastal-technical-evidence-v1';
+  const result={schema,humanCount:0,source:time,sourceHashes,
+    checkedMinutes:s.steps,replayedMinutes:(SOURCE_DAYS*24-checkpointHour)*60,checkpointHour,dailyMeanCoastTempC,
+    noaaOverlapCellsPerVariable:climate?.matchedCellsPerVariable??null,oceanHeat:useOceanFlux?'NOAA R2 coarse-grid net surface flux':'existing synthetic seasonal',compensatedLandLedger:!legacy,landWaterResidualM3:chainView(s.land).waterResidualM3,deliveredKg:s.deliveredKg,sedimentKg:s.sedimentKg,
     maxWaterResidualKg:s.maxWaterResidualKg,finalResiduals:budget(s),daily,dailyBudgets,
-    checks:['original 24h result exact','five-day transfer and ledgers','48h checkpoint exact',
+    checks:[...(!useOceanFlux?['original 24h result exact']:[]),'transfer and ledgers','checkpoint exact',
       'input boundary refuses next step','native state unchanged'],
-    scope:'Isolated river/coast candidate. Pinned historical atmospheric reanalysis on the land side; synthetic seasonal ocean and assumed river heat, no discharge observations. F09 and formal F06 remain blocked.'};
+    scope:'Isolated river/coast candidate with atmospheric reanalysis on land and assumed river temperature and ocean initial stocks. Site observations are evaluated separately. F09 and formal F06 remain blocked.'};
   await mkdir(output,{recursive:true});
   await writeFile(join(output,'summary.json'),JSON.stringify(result,null,2)+'\n');
-  await writeFile(join(output,'checkpoint-48h.json'),checkpoint+'\n');
+  await writeFile(join(output,'checkpoint-'+checkpointHour+'h.json'),checkpoint+'\n');
   console.log(JSON.stringify({checkedMinutes:s.steps,deliveredKg:s.deliveredKg,finalResiduals:result.finalResiduals,checks:result.checks}));
 }finally{
   await rm(temporary,{recursive:true,force:true});

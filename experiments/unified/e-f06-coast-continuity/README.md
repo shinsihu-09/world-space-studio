@@ -19,3 +19,6 @@ with the 24-hour coast runner, replays from the two-day checkpoint and
 checks source exhaustion. The release from the land experiment is credited
 to the ocean experiment. Land thermal storage and field discharge skill
 are outside this candidate. Five days is the pinned source limit.
+
+For the isolated 30-day source and independent coastal temperature
+comparison, see [the 30-day experiment](../e-f06-coast-30d/README.md).
