@@ -1,0 +1,77 @@
+name: W02 isolated natural preflight
+on:
+  push:
+    branches: [research/w02-natural-preflight-20261212]
+permissions:
+  contents: read
+jobs:
+  natural:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run 30-day causal and conservation diagnostic
+        shell: bash
+        run: |
+          mkdir -p w02-evidence
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {writeFileSync} from 'node:fs';
+          import {createWorldManager,advanceWorldManager,observeWorld,encodeWorldManager,restoreWorldManager} from './preview/mvp/world-manager.js';
+          import {createPlanetWater} from './preview/mvp/planet-water.js';
+          import {createPlanetHeat} from './preview/mvp/planet-heat.js';
+          import {createBiogeochemistry} from './preview/mvp/biogeochemistry.js';
+          import {createFoodWeb} from './preview/mvp/food-web.js';
+          import {createDisturbanceWorld} from './preview/mvp/disturbance.js';
+          const D=1440,N=30*D,DT=60000000n, sum=xs=>xs.reduce((a,b)=>a+b,0);
+          const close=(a,b,scale=0)=>Math.abs(a-b)<=1e-8+1e-12*Math.max(1,Math.abs(a),Math.abs(b),Math.abs(scale));
+          const fresh=(soil=1)=>createWorldManager({humanCount:0,synthetic:createDisturbanceWorld({seed:1,food:createFoodWeb({bgc:createBiogeochemistry({heat:createPlanetHeat({longitudeDeg:180,planet:createPlanetWater({soil,ocean:11-soil})})})})})});
+          const stocks=o=>({water:sum(Object.values(o.water)),...Object.fromEntries(['C','N','P'].map(k=>[k,sum(Object.values(o.elements[k]))]))});
+          const sample=(o,day)=>({day,water:o.water,temperatureK:o.temperatureK,C:o.elements.C,N:o.elements.N,P:o.elements.P});
+          async function run(name,soil,shock=false,replay=false){
+            let m=fresh(soil),o=observeWorld(m),initial=stocks(o),rows=[sample(o,0)],max={water:0,C:0,N:0,P:0,energyJ:0},flows={fixation:0,herbivory:0,predation:0,decomposition:0,rainM3:0},events=0,mid;
+            const step=i=>shock&&i>=2*D&&i<3*D?'drought':'none';
+            for(let i=0;i<N;i++){
+              m=advanceWorldManager(m,{event:step(i)});
+              assert.equal(m.ticks,BigInt(i+1)*DT);
+              const heat=m.state.food.bgc.heat;
+              max.energyJ=Math.max(max.energyJ,Math.abs(heat.last.energyResidualJ));
+              assert(close(heat.last.energyResidualJ,0,heat.last.energyJ));
+              if(m.last.triggered)events++;
+              for(const p of m.last.postings)if(p.element==='C'){
+                if(p.kind==='fixation')flows.fixation+=p.amount;
+                if(p.kind.startsWith('herbivory'))flows.herbivory+=p.amount;
+                if(p.kind.startsWith('predation'))flows.predation+=p.amount;
+                if(p.kind==='decomposition')flows.decomposition+=p.amount;
+              }
+              for(const p of heat.planet.last.postings)if(p.kind==='landRain')flows.rainM3+=p.amountM3;
+              if((i+1)%D===0){
+                o=observeWorld(m);
+                for(const k of Object.keys(initial)){const x=stocks(o)[k];assert(close(x,initial[k]));max[k]=Math.max(max[k],Math.abs(x-initial[k]));}
+                for(const v of [...Object.values(o.water),...Object.values(o.temperatureK),...Object.values(o.elements).flatMap(Object.values)])assert(Number.isFinite(v)&&v>=0);
+                rows.push(sample(o,(i+1)/D));
+              }
+              if(i+1===N/2){mid=await encodeWorldManager(m);m=await restoreWorldManager(mid);assert.equal(await encodeWorldManager(m),mid);}
+            }
+            if(replay){let other=fresh(soil);for(let i=0;i<N;i++)other=advanceWorldManager(other,{event:step(i)});assert.equal(await encodeWorldManager(other),await encodeWorldManager(m));}
+            const report={name,steps:N,initial,final:rows.at(-1),max,flows,events,checkpointBytes:Buffer.byteLength(mid),exactReplay:replay,rows};
+            writeFileSync('w02-evidence/'+name+'.json',JSON.stringify(report,null,2));
+            console.log(JSON.stringify({...report,rows:undefined}));
+            return report;
+          }
+          const base=await run('default',1,false,true);
+          const dry=await run('dry',0.05);
+          const drought=await run('drought-recovery',1,true,true);
+          assert(drought.events>0);
+          assert(drought.rows[3].water.soil<base.rows[3].water.soil);
+          const report={scope:'diagnostic only; no W02 acceptance; existing lumped ecology, no UI',droughtSoilDay3:drought.rows[3].water.soil,controlSoilDay3:base.rows[3].water.soil,recoverySoilDay4:drought.rows[4].water.soil,plantDay7:base.rows[7].C.plant,plantDay30:base.final.C.plant,herbivoreDay30:base.final.C.herbivore,predatorDay30:base.final.C.predator,dryPlantDay30:dry.final.C.plant};
+          writeFileSync('w02-evidence/summary.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));console.log('W02_PREFLIGHT_DIAGNOSTIC_PASS');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w02-natural-preflight-evidence
+          path: w02-evidence/
