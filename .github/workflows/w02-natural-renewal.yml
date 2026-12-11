@@ -1,0 +1,142 @@
+name: W02 renewal candidate
+on:
+  push:
+    branches: [research/w02-natural-renewal-20261212]
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node experiments/w02-renewal/build.mjs
+      - name: Verify candidate boundaries and 30-day world
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {writeFileSync} from 'node:fs';
+          import {daily} from './preview/w02-natural/rates.js';
+          import * as M from './preview/w02-natural/world-manager.js';
+          import * as Legacy from './preview/mvp/world-manager.js';
+          import {createPlanetWater} from './preview/w02-natural/planet-water.js';
+          import {createPlanetHeat} from './preview/w02-natural/planet-heat.js';
+          import {createBiogeochemistry} from './preview/w02-natural/biogeochemistry.js';
+          import {createFoodWeb} from './preview/w02-natural/food-web.js';
+          import {createDisturbanceWorld} from './preview/w02-natural/disturbance.js';
+          const D=1440,N=30*D,DT=60000000n,sum=xs=>xs.reduce((a,b)=>a+b,0);
+          const close=(a,b,scale=0)=>Math.abs(a-b)<=1e-8+1e-12*Math.max(1,Math.abs(a),Math.abs(b),Math.abs(scale));
+          for(const p of [0,.02,.03,.1,.2,.5])assert(Math.abs(1-(1-daily(p))**D-p)<1e-12);
+          for(const p of [-1,1,NaN,Infinity])assert.throws(()=>daily(p));
+          assert.notEqual(M.MVP_SLOT,Legacy.MVP_SLOT);
+          await assert.rejects(M.restoreWorldManager(await Legacy.encodeWorldManager(Legacy.createWorldManager())));
+          await assert.rejects(Legacy.restoreWorldManager(await M.encodeWorldManager(M.createWorldManager())));
+          assert.throws(()=>M.createWorldManager({humanCount:1}));
+          assert.throws(()=>M.createWorldManager({mode:'native-external-forcing'}));
+          assert.throws(()=>M.advanceWorldManager(M.createWorldManager(),{event:'invalid'}));
+          const fresh=(soil=1,seed=1)=>M.createWorldManager({humanCount:0,synthetic:createDisturbanceWorld({seed,food:createFoodWeb({bgc:createBiogeochemistry({heat:createPlanetHeat({longitudeDeg:180,planet:createPlanetWater({soil,ocean:11-soil})})})})})});
+          const stocks=o=>({water:sum(Object.values(o.water)),...Object.fromEntries(['C','N','P'].map(k=>[k,sum(Object.values(o.elements[k]))]))});
+          const sample=(o,day)=>({day,water:o.water,temperatureK:o.temperatureK,C:o.elements.C,N:o.elements.N,P:o.elements.P});
+          async function run(name,soil,shock=false,replay=false){
+            let m=fresh(soil),o=M.observeWorld(m),initial=stocks(o),rows=[sample(o,0)],max={water:0,C:0,N:0,P:0,energyJ:0},flows={fixation:0,herbivory:0,predation:0,decomposition:0,lateFixation:0,lateHerbivory:0,postShockFixation:0},events=0,mid;
+            const step=i=>shock&&i<7*D?'drought':'none';
+            for(let i=0;i<N;i++){
+              m=M.advanceWorldManager(m,{event:step(i)});assert.equal(m.ticks,BigInt(i+1)*DT);
+              const heat=m.state.food.bgc.heat;
+              max.energyJ=Math.max(max.energyJ,Math.abs(heat.last.energyResidualJ));assert(close(heat.last.energyResidualJ,0,heat.last.energyJ));
+              if(m.last.triggered)events++;
+              for(const p of m.last.postings)if(p.element==='C'){
+                if(p.kind==='fixation'){flows.fixation+=p.amount;if(i>=20*D)flows.lateFixation+=p.amount;if(i>=7*D)flows.postShockFixation+=p.amount;}
+                if(p.kind.startsWith('herbivory')){flows.herbivory+=p.amount;if(i>=20*D)flows.lateHerbivory+=p.amount;}
+                if(p.kind.startsWith('predation'))flows.predation+=p.amount;
+                if(p.kind==='decomposition')flows.decomposition+=p.amount;
+              }
+              if((i+1)%D===0){
+                o=M.observeWorld(m);const current=stocks(o);
+                for(const k of Object.keys(initial)){assert(close(current[k],initial[k]));max[k]=Math.max(max[k],Math.abs(current[k]-initial[k]));}
+                for(const v of [...Object.values(o.water),...Object.values(o.temperatureK),...Object.values(o.elements).flatMap(Object.values)])assert(Number.isFinite(v)&&v>=0);
+                rows.push(sample(o,(i+1)/D));
+              }
+              if(i+1===N/2){mid=await M.encodeWorldManager(m);m=await M.restoreWorldManager(mid);assert.equal(await M.encodeWorldManager(m),mid);}
+            }
+            if(replay){let other=fresh(soil);for(let i=0;i<N;i++)other=M.advanceWorldManager(other,{event:step(i)});assert.equal(await M.encodeWorldManager(other),await M.encodeWorldManager(m));}
+            const report={name,steps:N,initial,final:rows.at(-1),max,flows,events,checkpointBytes:Buffer.byteLength(mid),exactReplay:replay,rows};
+            writeFileSync('w02-renewal-evidence/'+name+'.json',JSON.stringify(report,null,2));console.log(JSON.stringify({...report,rows:undefined}));return report;
+          }
+          const base=await run('normal',1,false,true);
+          const dry=await run('dry',.05);
+          const drought=await run('dry-drought-recovery',.05,true,true);
+          const living=['plant','herbivore','predator','aquaticProducer','aquaticConsumer'];
+          const checks={normalLiving:living.every(k=>base.final.C[k]>=.01*base.rows[0].C[k]),lateProduction:base.flows.lateFixation>=.01,lateFeeding:base.flows.lateHerbivory>0,decomposition:base.flows.decomposition>0,droughtResponse:drought.events>0&&drought.rows[7].water.soil<dry.rows[7].water.soil,waterRecovery:drought.rows[14].water.soil>drought.rows[7].water.soil,postDroughtProduction:drought.flows.postShockFixation>0,plantRecovery:drought.final.C.plant>drought.rows[7].C.plant};
+          const summary={checks,normalInitialC:base.rows[0].C,normalDay30C:base.final.C,normalDay30LandK:base.final.temperatureK.land,normalLateFixation:base.flows.lateFixation,dryDay7Soil:dry.rows[7].water.soil,droughtDay7Soil:drought.rows[7].water.soil,droughtDay14Soil:drought.rows[14].water.soil,droughtDay7Plant:drought.rows[7].C.plant,droughtDay30Plant:drought.final.C.plant};
+          writeFileSync('w02-renewal-evidence/summary.json',JSON.stringify(summary,null,2));console.log(JSON.stringify(summary));assert(Object.values(checks).every(Boolean),'W02_RENEWAL_FUNCTIONAL_GATE');
+          console.log('W02_RENEWAL_CORE_PASS');
+          JS
+      - name: Verify unchanged legacy source
+        if: always()
+        run: git diff --exit-code -- preview/mvp preview/mvp.html preview/mvp-ui.js preview/mvp-worker.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w02-renewal-core
+          path: |
+            w02-renewal-evidence/
+            preview/w02-natural/
+            preview/w02-natural.*
+            preview/w02-natural-ui.js
+            preview/w02-natural-worker.js
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node experiments/w02-renewal/build.mjs
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Verify isolated UI, graph and save restore
+        shell: bash
+        run: |
+          python -m http.server 8765 --directory preview > /tmp/w02-server.log 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright, expect
+          from pathlib import Path
+          import time
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              for w,h in [(1280,900),(768,1024),(390,844)]:
+                  page=b.new_page(viewport={"width":w,"height":h})
+                  page.on("dialog",lambda d:d.accept())
+                  page.goto("http://127.0.0.1:8765/w02-natural.html")
+                  expect(page.locator("#mvpStart")).to_be_enabled(timeout=30000)
+                  page.locator("#mvpStart").click()
+                  expect(page.locator("#mvpStep")).to_be_enabled(timeout=30000)
+                  page.locator("#mvpStep").click()
+                  expect(page.locator("#mvpTime")).to_have_text("60초",timeout=30000)
+                  page.locator('[data-view="ecology"]').click()
+                  expect(page.locator("#w02Biomass")).to_be_visible()
+                  expect(page.get_by_text("현재 세션 최근 2개 승인 표본")).to_be_visible()
+                  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+                  page.locator("#mvpLocalSave").click()
+                  expect(page.locator("#mvpStatus")).to_have_text("기기 저장 완료",timeout=30000)
+                  page.locator("#mvpStep").click()
+                  expect(page.locator("#mvpTime")).to_have_text("120초",timeout=30000)
+                  page.locator("#mvpLocalLoad").click()
+                  expect(page.locator("#mvpTime")).to_have_text("60초",timeout=30000)
+                  page.screenshot(path=f"w02-renewal-evidence/ui-{w}x{h}.png",full_page=True)
+                  page.close()
+              b.close()
+          print("W02_UI_3_VIEWPORTS_PASS")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w02-renewal-ui
+          path: w02-renewal-evidence/
