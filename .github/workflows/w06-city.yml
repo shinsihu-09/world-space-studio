@@ -1,0 +1,121 @@
+name: W06 integrated city
+on:
+  push:
+    branches: [research/w06-city-20261212]
+permissions:
+  contents: read
+jobs:
+  city:
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [normal, outage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --check experiments/w06-city/city.mjs
+          node --check experiments/w06-city/world.mjs
+          node experiments/w02-renewal/build.mjs
+      - name: City accounting, route capacity, construction and outage
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          mkdir -p w06-evidence
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {writeFileSync} from 'node:fs';
+          import * as V from './experiments/w06-city/world.mjs';
+          import * as C from './experiments/w06-city/city.mjs';
+          import * as M from './experiments/w05-market/market.mjs';
+          const scenario=process.env.SCENARIO,D=1440;
+          let w=V.createVillage(100,'normal','normal',scenario),rows=[V.metrics(w)],start=performance.now();
+          const raw=await V.save(w);assert.equal(await V.save(await V.restore(raw)),raw);
+          const bad=JSON.parse(raw);bad.sha256='0'.repeat(64);await assert.rejects(V.restore(JSON.stringify(bad)));
+          assert.throws(()=>V.createVillage(100,'normal','normal','bad'));
+          const fixture=V.createVillage(10,'normal','normal','outage'),a=fixture.life.sites[0],z=fixture.city.zones.A,f=fixture.economy.firms.A,p=fixture.life.people[0];
+          C.begin(fixture.city,fixture);
+          const initialCash=f.cash,initialWallet=fixture.economy.wallets[p.id],initialBeds=fixture.housing.A;
+          assert.equal(C.infrastructureWork(fixture.city,fixture,a,initialBeds+1,f.wage),'construction');M.mayWork(fixture.economy,a);M.pay(fixture.economy,p,a);
+          assert.equal(fixture.housing.A,initialBeds+1);assert.equal(z.rawKg,9900);assert.equal(z.installedKg,100);assert.equal(f.cash,initialCash-f.wage);assert.equal(fixture.economy.wallets[p.id],initialWallet+f.wage);
+          for(let i=0;i<fixture.city.edges[0].capacity;i++)assert(C.route(fixture.city,'commute','A','X'));
+          assert(!C.route(fixture.city,'commute','A','X'));assert.equal(fixture.city.trips.commute.congestion,1);
+          // Controlled boundary fixture: time reaches scheduled outage and then repair eligibility.
+          fixture.revision=1440;fixture.city.tick=1439;C.begin(fixture.city,fixture);assert(!C.route(fixture.city,'move','A','B'));assert(!C.service(fixture.city,'A','water'));assert.equal(C.infrastructureWork(fixture.city,fixture,a,initialBeds,f.wage),null);
+          fixture.revision=2160;fixture.city.tick=2159;C.begin(fixture.city,fixture);assert.equal(C.infrastructureWork(fixture.city,fixture,a,initialBeds,f.wage),'repair');M.mayWork(fixture.economy,a);M.pay(fixture.economy,p,a);
+          fixture.revision=2161;C.begin(fixture.city,fixture);assert(C.route(fixture.city,'move','A','B'));assert(C.service(fixture.city,'A','water'));assert.equal(z.rawKg+z.installedKg,10000);
+          assert.equal(z.energyJ+z.dissipatedJ,1e8);M.validate(fixture.economy,fixture.life);
+          console.log('W06_BOUNDARY_PASS');
+          let max={water:0,C:0,N:0,P:0},sawOutage=false,repair=false;
+          for(let i=0;i<3*D;i++){
+            w=V.advance(w);assert.equal(w.revision,i+1);
+            if(w.city.zones.A.outage)sawOutage=true;if(w.city.zones.A.repaired)repair=true;
+            if((i+1)%60===0){
+              const m=V.metrics(w);assert.equal(m.economy.currencyResidual,0);assert.equal(m.economy.creditResidual,0);assert.equal(m.city.materialResidual,0);assert.equal(m.city.energyResidualJ,0);
+              for(const k in max){max[k]=Math.max(max[k],Math.abs(m.balance[k]));assert(Math.abs(m.balance[k])<1e-6);}
+              if((i+1)%D===0){rows.push(m);console.log(JSON.stringify({day:(i+1)/D,scenario,population:m.population,harvest:m.production.harvestKgC,trades:m.economy.counts.trades,city:m.city,balance:m.balance}));writeFileSync('w06-evidence/daily.json',JSON.stringify(rows,null,2));const cp=await V.save(w);writeFileSync('w06-evidence/day-'+((i+1)/D)+'.json',cp);const restored=await V.restore(cp);assert.equal(await V.save(restored),cp);assert.equal(await V.save(V.advance(restored)),await V.save(V.advance(w)));w=restored;}
+            }
+          }
+          const end=rows.at(-1),c=end.city,zs=Object.values(c.zones),served=k=>zs.reduce((s,z)=>s+z.services[k].served,0);
+          const checks={clock:w.revision===3*D,population:end.population===100+end.births-end.deaths,material:c.materialResidual===0,energy:c.energyResidualJ===0,accounting:end.economy.currencyResidual===0,road:c.trips.commute.passed>0,production:served('production')>0,water:served('water')>0,education:served('education')>0,waste:served('waste')>0,sewer:served('sewer')>0};
+          if(scenario==='outage'){checks.outage=sawOutage;checks.denial=c.zones.A.services.water.denied+c.zones.A.services.production.denied+c.trips.move.closed>0;}
+          const summary={scenario,steps:4320,checks,max,sawOutage,repair,wallMs:performance.now()-start};console.log(JSON.stringify(summary));writeFileSync('w06-evidence/summary.json',JSON.stringify(summary,null,2));assert(Object.values(checks).every(Boolean));console.log('W06_CITY_PASS');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w06-${{ matrix.scenario }}
+          path: w06-evidence/
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node experiments/w02-renewal/build.mjs
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: City panel, route and checkpoint
+        run: |
+          mkdir -p w06-ui
+          python -m http.server 8765 > /tmp/w06-http.log 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright,expect
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              for w,h in [(1280,900),(768,1024),(390,844)]:
+                  page=b.new_page(viewport={"width":w,"height":h},accept_downloads=True)
+                  page.goto("http://127.0.0.1:8765/experiments/w06-city/index.html")
+                  page.locator("#start").click()
+                  expect(page.locator("#status")).to_have_text("초기화 완료")
+                  expect(page.locator("#city")).to_contain_text('"materialResidual": 0')
+                  expect(page.locator("#roads")).to_contain_text("X–Y")
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  with page.expect_download() as d:
+                      page.locator("#save").click()
+                  path="w06-ui/checkpoint-"+str(w)+".json"
+                  d.value.save_as(path)
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 2')
+                  page.locator("#load").set_input_files(path)
+                  expect(page.locator("#status")).to_have_text("복원 완료")
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+                  page.screenshot(path=f"w06-ui/ui-{w}x{h}.png",full_page=True)
+                  page.close()
+              b.close()
+          print("W06_UI_PASS")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w06-ui
+          path: w06-ui/
