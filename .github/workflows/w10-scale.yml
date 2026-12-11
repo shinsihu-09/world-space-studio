@@ -1,0 +1,147 @@
+name: W10 world scale and exact equivalence
+on:
+  push:
+    branches: [research/w10-scale-20261212]
+permissions:
+  contents: read
+jobs:
+  equivalence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node experiments/w02-renewal/build.mjs
+          node experiments/w10-scale/build.mjs
+      - name: Existing regression and exact paired states
+        run: |
+          mkdir -p w10-pairs
+          npm test
+          node --expose-gc --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {writeFileSync} from 'node:fs';
+          import * as B from './experiments/w10-scale/generated/reference.mjs';
+          import * as F from './experiments/w10-scale/generated/world.mjs';
+          const stats=a=>{const s=[...a].sort((x,y)=>x-y);return {p50:s[Math.floor(.5*(s.length-1))],p95:s[Math.floor(.95*(s.length-1))],mean:a.reduce((x,y)=>x+y,0)/a.length}};
+          const results=[];
+          for(const n of [100,1000]){
+            for(const scenario of ['normal','shock']){
+              let a=B.createVillage(n,'normal','normal','normal','infrastructure','adaptive',scenario,1),b=F.createVillage(n,'normal','normal','normal','infrastructure','adaptive',scenario,1);
+              assert.equal(await B.save(a),await F.save(b));let t0=[],t1=[];
+              const iterations=120;
+              for(let i=0;i<iterations;i++){
+                const old=await F.save(b);let x,y,t;
+                if(i%2===0){t=performance.now();x=B.advance(a);t0.push(performance.now()-t);t=performance.now();y=F.advance(b);t1.push(performance.now()-t);}
+                else{t=performance.now();y=F.advance(b);t1.push(performance.now()-t);t=performance.now();x=B.advance(a);t0.push(performance.now()-t);}
+                assert.equal(await F.save(b),old);assert.equal(await B.save(x),await F.save(y));a=x;b=y;
+                if(i===59){const cp=await F.save(b);b=await F.restore(cp);assert.equal(await F.save(b),cp);}
+              }
+              const bad=structuredClone(b);bad.economy.wallets.H1++;assert.throws(()=>F.advance(bad));const saved=await F.save(b);const branch=F.advance(b);assert.equal(await F.save(b),saved);assert.equal(await F.save(branch),await B.save(B.advance(a)));
+              global.gc();const m=F.metrics(b),r={n,scenario,compared:iterations+1,referenceMs:stats(t0.slice(10)),optimizedMs:stats(t1.slice(10)),rssBytes:process.memoryUsage().rss,heapUsedBytes:process.memoryUsage().heapUsed,checkpointBytes:Buffer.byteLength(saved),population:m.population,exact:true};
+              results.push(r);console.log(JSON.stringify(r));writeFileSync('w10-pairs/summary.json',JSON.stringify(results,null,2));
+            }
+          }
+          console.log('W10_EXACT_PASS');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w10-exact-evidence
+          path: w10-pairs/
+  long:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [100, 1000]
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node experiments/w02-renewal/build.mjs
+          node experiments/w10-scale/build.mjs
+      - name: Full 90-day integrated scale run
+        env:
+          N: ${{ matrix.n }}
+        run: |
+          mkdir -p w10-long
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {writeFileSync} from 'node:fs';
+          import * as V from './experiments/w10-scale/generated/world.mjs';
+          const n=Number(process.env.N),D=1440;
+          let w=V.createVillage(n,'normal','normal','normal','infrastructure','adaptive','normal',1),rows=[],maxRss=0,maxHeap=0,dayTicks=[],start=performance.now();
+          for(let i=0;i<90*D;i++){
+            const t=performance.now();w=V.advance(w);dayTicks.push(performance.now()-t);
+            if((i+1)%60===0){const mem=process.memoryUsage();maxRss=Math.max(maxRss,mem.rss);maxHeap=Math.max(maxHeap,mem.heapUsed);}
+            if((i+1)%D===0){
+              const m=V.metrics(w);assert.equal(m.population,n+m.births-m.deaths);assert.equal(m.economy.currencyResidual,0);assert.equal(m.economy.creditResidual,0);assert.equal(m.city.materialResidual,0);assert.equal(m.city.energyResidualJ,0);
+              for(const v of Object.values(m.balance))assert(Math.abs(v)<1e-6);
+              for(const r of Object.values(m.regions.residual))for(const v of Object.values(r))assert(Math.abs(v)<1e-6);
+              const day=(i+1)/D;dayTicks.sort((a,b)=>a-b);
+              const row={day,n,population:m.population,births:m.births,deaths:m.deaths,trades:m.economy.counts.trades,shipments:m.regions.counts.completed,harvest:m.production.harvestKgC,p50:dayTicks[719],p95:dayTicks[1367],maxRss,maxHeap,balance:m.balance};
+              dayTicks=[];rows.push(row);console.log(JSON.stringify(row));writeFileSync('w10-long/daily.json',JSON.stringify(rows,null,2));
+              if([1,7,30,45,90].includes(day)){const t=performance.now(),cp=await V.save(w),saveMs=performance.now()-t;writeFileSync('w10-long/day-'+day+'.json',cp);const r0=performance.now(),restored=await V.restore(cp),restoreMs=performance.now()-r0;assert.equal(await V.save(restored),cp);if(day<90)assert.equal(await V.save(V.advance(restored)),await V.save(V.advance(w)));w=restored;console.log(JSON.stringify({checkpoint:day,bytes:Buffer.byteLength(cp),saveMs,restoreMs}));}
+            }
+          }
+          assert.equal(w.revision,90*D);const m=V.metrics(w),summary={n,ticks:w.revision,population:m.population,minPopulation:Math.min(n,...rows.map(r=>r.population)),maxRss,maxHeap,wallMs:performance.now()-start,finalHash:JSON.parse(await V.save(w)).sha256,days:rows.length};writeFileSync('w10-long/summary.json',JSON.stringify(summary,null,2));console.log(JSON.stringify(summary));console.log('W10_90DAY_PASS');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w10-scale-${{ matrix.n }}
+          path: w10-long/
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node experiments/w02-renewal/build.mjs
+          node experiments/w10-scale/build.mjs
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Scale UI and checkpoint
+        run: |
+          mkdir -p w10-ui
+          python -m http.server 8765 > /tmp/w10-http.log 2>&1 &
+          python - <<'PY'
+          import time,json
+          from playwright.sync_api import sync_playwright,expect
+          rows=[]
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              for w,h in [(1280,900),(768,1024),(390,844)]:
+                  page=b.new_page(viewport={"width":w,"height":h},accept_downloads=True)
+                  page.goto("http://127.0.0.1:8765/experiments/w10-scale/index.html")
+                  page.locator("#n").select_option("1000")
+                  page.locator("#start").click()
+                  expect(page.locator("#status")).to_have_text("초기화 완료")
+                  expect(page.locator("#stats")).to_contain_text('"population": 1000')
+                  t=time.perf_counter();page.locator("#step").click();expect(page.locator("#stats")).to_contain_text('"revision": 1');latency=(time.perf_counter()-t)*1000
+                  expect(page.locator("#perf")).to_contain_text("ms")
+                  with page.expect_download() as d: page.locator("#save").click()
+                  path="w10-ui/checkpoint-"+str(w)+".json";d.value.save_as(path)
+                  page.locator("#step").click();expect(page.locator("#stats")).to_contain_text('"revision": 2')
+                  page.locator("#load").set_input_files(path);expect(page.locator("#status")).to_have_text("복원 완료")
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+                  rows.append({"viewport":[w,h],"stepToDisplayMs":latency,"engineDisplay":page.locator("#perf").inner_text()})
+                  page.screenshot(path=f"w10-ui/ui-{w}x{h}.png",full_page=True);page.close()
+              b.close()
+          print(json.dumps(rows));open("w10-ui/latency.json","w").write(json.dumps(rows,indent=2));print("W10_UI_PASS")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w10-ui
+          path: w10-ui/
