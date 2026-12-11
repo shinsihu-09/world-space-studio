@@ -1,0 +1,58 @@
+name: W01 isolated baseline replay
+on:
+  push:
+    branches: [research/w01-world-baseline-20261212]
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Record identity and run baseline regression
+        run: |
+          git rev-parse HEAD
+          node --version
+          npm test
+      - name: Replay existing synthetic world and checkpoint
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createWorldManager,advanceWorldManager,observeWorld,encodeWorldManager,restoreWorldManager,createMemoryMvpSlot,PROFILE} from './preview/mvp/world-manager.js';
+          const step=(m,n)=>{for(let i=0;i<n;i++)m=advanceWorldManager(m);return m};
+          const dt=60000000n;
+          assert.equal(PROFILE.stepSeconds,60);
+          const start=()=>createWorldManager({mode:'synthetic-closed-loop',humanCount:0});
+          const t0=performance.now();
+          let a=step(start(),5040);
+          assert.equal(a.ticks,5040n*dt);
+          const cp=await encodeWorldManager(a);
+          let restored=await restoreWorldManager(cp);
+          assert.equal(await encodeWorldManager(restored),cp);
+          let b=step(restored,5040);
+          let c=step(start(),10080);
+          assert.equal(b.ticks,10080n*dt);
+          assert.equal(await encodeWorldManager(b),await encodeWorldManager(c));
+          assert.equal(observeWorld(b).mode,'synthetic-closed-loop');
+          console.log(JSON.stringify({case:'synthetic-7d',steps:10080,checkpointBytes:Buffer.byteLength(cp),wallMs:performance.now()-t0,units:PROFILE,observation:observeWorld(b)},(_,v)=>typeof v==='bigint'?String(v):v));
+          const village=()=>createWorldManager({mode:'synthetic-closed-loop',humanCount:10,village:true});
+          let h=step(village(),720);
+          const hc=await encodeWorldManager(h);
+          let end=step(await restoreWorldManager(hc),720);
+          assert.equal(end.ticks,1440n*dt);
+          assert.equal(await encodeWorldManager(end),await encodeWorldManager(step(village(),1440)));
+          const slot=createMemoryMvpSlot();
+          const token=await slot.commit(null,hc);
+          await assert.rejects(slot.commit(null,hc));
+          await assert.rejects(slot.commit(token,hc,{simulateFailure:true}));
+          assert.equal(slot.read().current,hc);
+          const bad=JSON.parse(hc);bad.sha256='0'.repeat(64);
+          await assert.rejects(restoreWorldManager(JSON.stringify(bad)));
+          console.log(JSON.stringify({case:'synthetic-village-10-24h',steps:1440,checkpointBytes:Buffer.byteLength(hc),observation:observeWorld(end)},(_,v)=>typeof v==='bigint'?String(v):v));
+          console.log('W01_EXISTING_BASELINE_REPLAY_PASS');
+          JS
