@@ -1,0 +1,143 @@
+name: W09 regional world
+on:
+  push:
+    branches: [research/w09-regions-20261212]
+permissions:
+  contents: read
+jobs:
+  world:
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [normal, replay, shock]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --check experiments/w09-regions/regions.mjs
+          node --check experiments/w09-regions/world.mjs
+          node experiments/w02-renewal/build.mjs
+      - name: 90-day integrated world, regional accounts and replay
+        env:
+          RUN: ${{ matrix.run }}
+        run: |
+          mkdir -p w09-evidence
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {writeFileSync} from 'node:fs';
+          import * as V from './experiments/w09-regions/world.mjs';
+          import * as R from './experiments/w09-regions/regions.mjs';
+          import * as C from './experiments/w07-society/city.mjs';
+          const run=process.env.RUN,scenario=run==='shock'?'shock':'normal',D=1440;
+          let w=V.createVillage(100,'normal','normal','normal','infrastructure','adaptive',scenario,1),rows=[V.metrics(w)],start=performance.now();
+          const raw=await V.save(w);assert.equal(await V.save(await V.restore(raw)),raw);
+          const bad=JSON.parse(raw);bad.sha256='0'.repeat(64);await assert.rejects(V.restore(JSON.stringify(bad)));
+          assert.throws(()=>V.createVillage(100,'normal','normal','normal','infrastructure','adaptive','bad'));
+          // Controlled trade fixture: explicit warehouse input, separate from actual long run.
+          const f=V.createVillage(10),a=f.life.sites[0],b=f.life.sites[1];
+          a.foodKgC=.1;a.waterM3=.01;b.foodKgC=0;b.waterM3=0;
+          C.begin(f.city,f);
+          const cash=f.economy.firms.A.cash+f.economy.firms.B.cash,food=a.foodKgC+b.foodKgC,water=a.waterM3+b.waterM3;
+          assert(R.trade(f,f.life,a,{A:5,B:5}));assert.equal(f.regions.counts.completed,1);
+          assert(Math.abs(a.foodKgC+b.foodKgC-food)<1e-12);assert(Math.abs(a.waterM3+b.waterM3-water)<1e-12);
+          assert.equal(f.economy.firms.A.cash+f.economy.firms.B.cash,cash);
+          f.city.edges.find(e=>e.id==='bridge').closed=true;
+          const prior=JSON.stringify([a.foodKgC,b.foodKgC,a.waterM3,b.waterM3,f.economy.firms]);
+          assert(!R.trade(f,f.life,a,{A:5,B:5}));
+          assert.equal(JSON.stringify([a.foodKgC,b.foodKgC,a.waterM3,b.waterM3,f.economy.firms]),prior);
+          console.log('W09_BOUNDARY_PASS');
+          let max={water:0,C:0,N:0,P:0},regionalMax={water:0,C:0,N:0,P:0},minPopulation=100;
+          for(let i=0;i<90*D;i++){
+            w=V.advance(w);assert.equal(w.revision,i+1);
+            if((i+1)%D===0){
+              const m=V.metrics(w),r=m.regions;
+              assert.equal(m.economy.currencyResidual,0);assert.equal(m.economy.creditResidual,0);assert.equal(m.city.materialResidual,0);assert.equal(m.city.energyResidualJ,0);assert.equal(m.population,100+m.births-m.deaths);
+              assert.equal(r.regions.A.population+r.regions.B.population,m.population);
+              assert.equal(r.regions.A.householdCash+r.regions.B.householdCash+r.regions.A.firmCash+r.regions.B.firmCash+r.government+r.bankReserve,m.economy.issued);
+              for(const k in max){max[k]=Math.max(max[k],Math.abs(m.balance[k]));assert(Math.abs(m.balance[k])<1e-6);for(const id of ['A','B']){regionalMax[k]=Math.max(regionalMax[k],Math.abs(r.residual[id][k]));assert(Math.abs(r.residual[id][k])<1e-6);}}
+              minPopulation=Math.min(minPopulation,m.population);
+              const day=(i+1)/D,entry={day,population:m.population,births:m.births,deaths:m.deaths,moves:m.moves,harvest:m.production.harvestKgC,trades:m.economy.counts.trades,regions:{...r,history:undefined,events:undefined},balance:m.balance,energyJ:Object.fromEntries(Object.entries(m.city.zones).map(([id,z])=>[id,z.energyJ]))};rows.push(entry);
+              console.log(JSON.stringify(entry));writeFileSync('w09-evidence/daily.json',JSON.stringify(rows,null,2));
+              if([7,30,45,90].includes(day)){const cp=await V.save(w);writeFileSync('w09-evidence/day-'+day+'.json',cp);const restored=await V.restore(cp);assert.equal(await V.save(restored),cp);if(day<90)assert.equal(await V.save(V.advance(restored)),await V.save(V.advance(w)));if(run!=='replay')w=restored;}
+            }
+          }
+          const end=V.metrics(w),r=end.regions,final=JSON.parse(await V.save(w));
+          const checks={clock:w.revision===90*D,population:end.population===100+end.births-end.deaths,history:w.regions.history.length===90,climate:r.regions.A.temperatureK!==r.regions.B.temperatureK,regionalLedger:Object.values(regionalMax).every(x=>x<1e-6),river:r.flows.A.riverM3>0,actualTrade:r.counts.completed>0,accounting:end.economy.currencyResidual===0};
+          if(scenario==='shock'){checks.closure=r.counts.closedTicks===2*D&&r.counts.droughtTicks===2*D;checks.supplyShock=r.counts.routeDenied>0;checks.migration=end.moves>0;}
+          const summary={run,scenario,steps:90*D,population:end.population,minPopulation,checks,max,regionalMax,flows:r.flows,counts:r.counts,finalHash:final.sha256,wallMs:performance.now()-start};console.log(JSON.stringify(summary));writeFileSync('w09-evidence/summary.json',JSON.stringify(summary,null,2));assert(Object.values(checks).every(Boolean));console.log('W09_WORLD_PASS');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w09-${{ matrix.run }}
+          path: w09-evidence/
+  compare:
+    needs: world
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: w09-*
+          path: evidence
+      - run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          a=json.loads(Path('evidence/w09-normal/summary.json').read_text())
+          b=json.loads(Path('evidence/w09-replay/summary.json').read_text())
+          assert a['finalHash']==b['finalHash'], (a['finalHash'],b['finalHash'])
+          print('W09_INDEPENDENT_REPLAY_PASS',a['finalHash'])
+          PY
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node experiments/w02-renewal/build.mjs
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Regional map and checkpoint
+        run: |
+          mkdir -p w09-ui
+          python -m http.server 8765 > /tmp/w09-http.log 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright,expect
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              for w,h in [(1280,900),(768,1024),(390,844)]:
+                  page=b.new_page(viewport={"width":w,"height":h},accept_downloads=True)
+                  page.goto("http://127.0.0.1:8765/experiments/w09-regions/index.html")
+                  page.locator("#start").click()
+                  expect(page.locator("#status")).to_have_text("초기화 완료")
+                  expect(page.locator("#mapA")).to_contain_text("명")
+                  expect(page.locator("#mapB")).to_contain_text("명")
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  with page.expect_download() as d:
+                      page.locator("#save").click()
+                  path="w09-ui/checkpoint-"+str(w)+".json"
+                  d.value.save_as(path)
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 2')
+                  page.locator("#load").set_input_files(path)
+                  expect(page.locator("#status")).to_have_text("복원 완료")
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+                  page.screenshot(path=f"w09-ui/ui-{w}x{h}.png",full_page=True)
+                  page.close()
+              b.close()
+          print("W09_UI_PASS")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w09-ui
+          path: w09-ui/
