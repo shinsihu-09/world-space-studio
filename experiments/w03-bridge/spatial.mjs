@@ -17,7 +17,7 @@ function totals(w){
  return {water:sum(obs.map(o=>sum(Object.values(o.water))))+water,...Object.fromEntries(bio.map(k=>[k,sum(obs.map(o=>sum(Object.values(o.elements[k]))))+food*ratio(k)]))};
 }
 function validate(w){
- check(w?.schema===CONTRACT&&['normal','shortage','competition'].includes(w.mode)&&w.worldId==='w03-spatial-'+w.mode+'-'+w.people?.length&&Number.isSafeInteger(w.revision)&&w.revision>=0&&Object.keys(w.cells??{}).sort().join(',')==='A,B'&&Object.values(w.cells).every(c=>c.ticks===BigInt(w.revision)*STEP)&&typeof w.routeOpen==='boolean,'CLOCK');
+ check(w?.schema===CONTRACT&&['normal','shortage','competition'].includes(w.mode)&&w.worldId==='w03-spatial-'+w.mode+'-'+w.people?.length&&Number.isSafeInteger(w.revision)&&w.revision>=0&&Object.keys(w.cells??{}).sort().join(',')==='A,B'&&Object.values(w.cells).every(c=>c.ticks===BigInt(w.revision)*STEP)&&typeof w.routeOpen==='boolean','CLOCK');
  check([0,10].includes(w.people.length)&&new Set(w.people.map(p=>p.id)).size===w.people.length&&w.people.every(p=>typeof p.id==='string'&&['A','B'].includes(p.cellId)&&nn(p.foodKgC)&&nn(p.waterM3)),'PEOPLE');
  if(w.people.length){check(w.cognition?.worldId===w.worldId&&w.cognition.tick===String(BigInt(w.revision)*STEP)&&w.cognition.people.length===w.people.length&&w.people.every(p=>w.cognition.people.some(q=>q.id===p.id)),'H_CLOCK');validateH07(w.cognition);}else check(w.cognition===null,'H_EMPTY');
  check(w.initial&&keys.every(k=>nn(w.initial[k]))&&keys.every(k=>close(totals(w)[k],w.initial[k])),'CONSERVATION');
