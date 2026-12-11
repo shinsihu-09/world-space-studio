@@ -1,0 +1,112 @@
+name: W03 spatial bridge
+on:
+  push:
+    branches: [research/w03-spatial-20261212]
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node experiments/w02-renewal/build.mjs
+      - name: Spatial movement, contested resources, idempotence, 24h
+        shell: bash
+        run: |
+          mkdir -p w03-spatial-evidence
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {writeFileSync} from 'node:fs';
+          import * as B from './experiments/w03-bridge/spatial.mjs';
+          import * as Old from './experiments/w03-bridge/bridge.mjs';
+          const w=B.createWorld(10,'shortage'),q=B.requests(w),raw=await B.save(w);
+          assert(q.some(x=>x.kind==='move'),'actual H07 should request movement');
+          for(const opt of [{expectedRevision:2},{intents:[...q,q[0]]},{intents:q.map((v,i)=>i?v:{...v,unit:'wrong'})},{intents:q.map((v,i)=>i?v:{...v,amount:-1})},{intents:q.map((v,i)=>i?v:{...v,cellId:'B'})},{injectFailure:true}]){assert.throws(()=>B.advance(w,opt));assert.equal(await B.save(w),raw);}
+          const a=B.advance(w,{intents:q}),b=B.advance(a,{intents:q,expectedRevision:0});
+          assert.equal(await B.save(a),await B.save(b));assert.deepEqual(B.receiptAt(a,1),B.metrics(a).last);
+          assert.throws(()=>B.advance(a,{intents:q,expectedRevision:0,event:'fire'}));
+          const blocked=B.advance(B.createWorld(10,'shortage',false));
+          assert(B.metrics(a).counts.move>0);assert(B.metrics(blocked).counts.blockedMove>0);assert.equal(B.metrics(blocked).counts.move,0);
+          const comp=B.createWorld(10,'competition'),cq=B.requests(comp);assert(cq.filter(r=>r.kind==='seekFood').length>=2);
+          const cr=B.advance(comp),cm=B.metrics(cr);assert(cm.counts.seekFood>0&&cm.counts.insufficient>0);assert(cm.cells.A.plantKgC>=0);
+          assert(cm.last.filter(r=>r.kind==='seekFood'&&r.accepted).every(r=>r.postings.length===3&&r.postings.every(p=>p.from==='E:A:plant')));
+          await assert.rejects(B.restore(await Old.save(Old.createWorld(10))));
+          await assert.rejects(Old.restore(await B.save(w)));
+          const bad=JSON.parse(raw);bad.sha256='0'.repeat(64);await assert.rejects(B.restore(JSON.stringify(bad)));
+          console.log(JSON.stringify({boundary:'pass',requestedMoves:q.filter(r=>r.kind==='move').length,approvedMoves:B.metrics(a).counts.move,blockedMoves:B.metrics(blocked).counts.blockedMove,competitionRequests:cq.filter(r=>r.kind==='seekFood').length,competitionAccepted:cm.counts.seekFood,competitionInsufficient:cm.counts.insufficient}));
+          async function run(n,mode,open,replay){
+            let w=B.createWorld(n,mode,open),initial=B.metrics(w),history=[initial],max={water:0,C:0,N:0,P:0},start=performance.now(),postings=0;
+            for(let i=0;i<1440;i++){
+              w=B.advance(w);const m=B.metrics(w);assert.equal(m.revision,i+1);assert.equal(m.cells.A.population+m.cells.B.population,m.population);
+              for(const k in max){max[k]=Math.max(max[k],Math.abs(m.residual[k]));assert(Math.abs(m.residual[k])<1e-7);}
+              postings+=m.last.reduce((s,r)=>s+r.postings.length,0);
+              if((i+1)%60===0)history.push(m);
+              if(i===719){const cp=await B.save(w);w=await B.restore(cp);assert.equal(await B.save(w),cp);}
+            }
+            assert.equal(B.receiptAt(w,1),null);assert.equal(B.metrics(w).journalLength,60);
+            if(replay){let x=B.createWorld(n,mode,open);for(let i=0;i<1440;i++)x=B.advance(x);assert.equal(await B.save(x),await B.save(w));}
+            const last=B.metrics(w),r={n,mode,open,initial,last,max,postings,exactReplay:replay,wallMs:performance.now()-start,history};
+            writeFileSync('w03-spatial-evidence/'+n+'-'+mode+'-'+open+'.json',JSON.stringify(r,null,2));console.log(JSON.stringify({...r,history:undefined,initial:undefined,last:{...last,last:undefined,people:undefined}}));return r;
+          }
+          const c=await run(0,'normal',true,false),n=await run(10,'normal',true,false),s=await run(10,'shortage',true,true),x=await run(10,'shortage',false,false);
+          const checks={control:c.postings===0,normal:n.last.counts.eat>0&&n.last.counts.drink>0,move:s.last.counts.move>0,blocked:x.last.counts.move===0&&x.last.counts.blockedMove>0,regionEffect:s.last.cells.B.plantKgC!==x.last.cells.B.plantKgC,workUnavailable:n.last.counts.workDenied===0&&s.last.counts.workDenied===0};
+          writeFileSync('w03-spatial-evidence/summary.json',JSON.stringify(checks));console.log(JSON.stringify({checks}));assert(Object.values(checks).every(Boolean));console.log('W03_SPATIAL_PASS');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w03-spatial-core
+          path: w03-spatial-evidence/
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node experiments/w02-renewal/build.mjs
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Two-region UI and restoration
+        run: |
+          mkdir -p w03-spatial-ui
+          python -m http.server 8765 > /tmp/w03-http.log 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright, expect
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              for w,h in [(1280,900),(768,1024),(390,844)]:
+                  page=b.new_page(viewport={"width":w,"height":h},accept_downloads=True)
+                  page.goto("http://127.0.0.1:8765/experiments/w03-bridge/spatial.html")
+                  page.locator("#mode").select_option("shortage")
+                  page.locator("#start").click()
+                  expect(page.locator("#cellA")).to_contain_text("10명")
+                  expect(page.locator("#cellB")).to_contain_text("0명")
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  expect(page.locator("#cellB")).not_to_contain_text("0명")
+                  with page.expect_download() as d:
+                      page.locator("#save").click()
+                  path="w03-spatial-ui/checkpoint-"+str(w)+".json"
+                  d.value.save_as(path)
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 2')
+                  page.locator("#load").set_input_files(path)
+                  expect(page.locator("#status")).to_have_text("복원 완료")
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  page.screenshot(path=f"w03-spatial-ui/ui-{w}x{h}.png",full_page=True)
+                  page.close()
+              b.close()
+          print("W03_SPATIAL_UI_PASS")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w03-spatial-ui
+          path: w03-spatial-ui/
