@@ -8,11 +8,14 @@ const root=process.cwd(),out=resolve('w12-release'),entry='experiments/w12-works
 if(existsSync(out))throw Error('RELEASE_OUTPUT_EXISTS');
 const pins={'experiments/w12-workspace/index.html':'6de489bb5f2a94a265d834ea0e0dddc88b5488b0','experiments/w12-workspace/checkpoints.mjs':'7114ea69af227abc37eec624222bf370cbd2653f','experiments/w12-workspace/ui.mjs':'0964de7234335bebd8c0721cc3ad39adc8f8d439'};
 for(const [p,sha] of Object.entries(pins))if(execFileSync('git',['hash-object',p],{encoding:'utf8'}).trim()!==sha)throw Error('RELEASE_PIN '+p);
-const seen=new Set(),sha=b=>createHash('sha256').update(b).digest('hex');
+const seen=new Set(),excludedNative=new Set(),sha=b=>createHash('sha256').update(b).digest('hex');
 function copy(file){
  const full=resolve(root,file),rel=relative(root,full);
  if(rel.startsWith('..')||isAbsolute(rel)||!(/^(experiments|preview)\//.test(rel)))throw Error('RELEASE_PATH '+file);
  if(seen.has(rel))return;
+ // W02 is explicitly synthetic-only; native Earth climate payloads are external to this package.
+ // Exclude only the native data directory's JSON resources, not any executable module.
+ if(/^preview\/engine\/data\/[^/]+\.json$/.test(rel)){excludedNative.add(rel);return;}
  if(!existsSync(full)||!statSync(full).isFile())throw Error('RELEASE_MISSING '+rel);
  seen.add(rel);let data=readFileSync(full);
  if(rel===entry){
@@ -36,6 +39,6 @@ const source=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const readme='World Space Studio — isolated 100-person release candidate\nSource: '+source+'\nRun: python -m http.server 8765 (from extracted directory)\nOpen http://localhost:8765/\nSave format: ws-w11-comparison-v1; W09 energy single-world import supported.\n1000-person long-run blocked; legacy Earth saves stay in original workspace.\nNo PWA/offline installation guarantee, no public deployment, no real device verification.\nVerify: sha256sum -c SHA256SUMS\nRollback: keep prior release files and browser origin, export JSON before switching.\n';
 writeFileSync(join(out,'README.txt'),readme);
 const files=[...seen,'index.html','package.json','README.txt'].sort().map(path=>({path,bytes:statSync(join(out,path)).size,sha256:sha(readFileSync(join(out,path)))}));
-writeFileSync(join(out,'manifest.json'),JSON.stringify({schema:'wss-release-manifest-v1',source,openingPopulationMax:100,stepMicroseconds:'60000000',files},null,2)+'\n');
+writeFileSync(join(out,'manifest.json'),JSON.stringify({schema:'wss-release-manifest-v1',source,openingPopulationMax:100,stepMicroseconds:'60000000',excludedNativeData:[...excludedNative].sort(),files},null,2)+'\n');
 writeFileSync(join(out,'SHA256SUMS'),[...files,{path:'manifest.json',sha256:sha(readFileSync(join(out,'manifest.json')))}].map(x=>x.sha256+'  '+x.path).join('\n')+'\n');
-console.log(JSON.stringify({result:'W12_PACKAGE_PASS',source,files:files.length,bytes:files.reduce((s,x)=>s+x.bytes,0)}));
+console.log(JSON.stringify({result:'W12_PACKAGE_PASS',source,files:files.length,excludedNativeData:[...excludedNative].sort(),bytes:files.reduce((s,x)=>s+x.bytes,0)}));
