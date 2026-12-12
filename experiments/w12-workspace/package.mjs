@@ -22,6 +22,11 @@ function copy(file){
    const old='href="../../preview/unified.html"';
    let s=data.toString('utf8');if(s.split(old).length!==2)throw Error('EARTH_LINK');
    s=s.replace(old,'href="https://shinsihu-09.github.io/world-space-studio/unified.html"').replace('격리 통합 후보','100명 검증 범위 · 배포 후보');
+   // The browser must not allow start before the module graph has initialized.
+   const script='<script type="module" src="./ui.mjs"></script>';
+   if(s.split(script).length!==2||s.split('<button id="start">').length!==2)throw Error('BOOT_ANCHOR');
+   s=s.replace('<button id="start">','<button id="start" disabled>').replace('<p id="status" role="status">대기</p>','<p id="status" role="status">엔진 준비 중</p>');
+   // Scan original module path first; change entry to generated bootstrap afterwards.
    data=Buffer.from(s);
  }
  const text=data.toString('utf8');
@@ -30,9 +35,25 @@ function copy(file){
      const dep=relative(root,resolve(dirname(full),match[1]));copy(dep);
    }
  }
+ if(rel===entry)data=Buffer.from(data.toString('utf8').replace('<script type="module" src="./ui.mjs"></script>','<script type="module" src="./boot.mjs"></script>'));
  const target=join(out,rel);mkdirSync(dirname(target),{recursive:true});writeFileSync(target,data);
 }
 copy(entry);
+const bootPath='experiments/w12-workspace/boot.mjs';
+writeFileSync(join(out,bootPath),`const status=document.getElementById('status');
+document.documentElement.dataset.engineReady='loading';
+try {
+ await import('./ui.mjs');
+ document.documentElement.dataset.engineReady='true';
+ status.textContent='대기';
+} catch(error) {
+ document.documentElement.dataset.engineReady='error';
+ status.textContent='엔진 준비 오류: '+String(error?.message??error);
+ document.getElementById('start').disabled=true;
+ console.error('W12_BOOT_FAILURE',error);
+}
+`);
+seen.add(bootPath);
 writeFileSync(join(out,'index.html'),'<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>World Space Studio</title><meta http-equiv="refresh" content="0; url=experiments/w12-workspace/index.html"><p><a href="experiments/w12-workspace/index.html">자율 세계 작업 공간</a></p></html>');
 writeFileSync(join(out,'package.json'),'{"private":true,"type":"module"}\n');
 const source=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
