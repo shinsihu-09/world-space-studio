@@ -1,0 +1,87 @@
+name: W11 scale ledger recovery
+on:
+  push:
+    branches: [research/w11-scale-ledger-20261212]
+permissions:
+  contents: read
+jobs:
+  boundary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node experiments/w02-renewal/build.mjs
+          node experiments/w09-recovery/build.mjs
+          npm test
+      - name: Repeated waste and sewer transfers with unchanged stock tolerance
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import * as C from './experiments/w09-recovery/city.mjs';
+          import * as V from './experiments/w09-recovery/generated/world.mjs';
+          const w=V.createVillage(1000),c=w.city,z=c.zones.A;
+          // Isolated accumulation stress, not a full world run.
+          // 2 million transfers across repeated minute batches. Charge actual consumed service energy.
+          let oldG=0,oldP=0,oldStock=0,oldFailedAt=null,largest=0;
+          for(let tick=0;tick<20000;tick++){
+            z.services.waste.used=0;z.services.sewer.used=0;
+            for(let j=0;j<100;j++){C.generate(c,'A','eat',.003);C.generate(c,'A','drink',.0003);oldG+=.003;oldStock+=.003;}
+            while(oldStock>0){const x=Math.min(.01,oldStock);oldStock-=x;oldP+=x;}
+            if(oldFailedAt===null&&Math.abs(oldG-oldP)>1e-8+1e-12*Math.max(1,oldG,oldP))oldFailedAt=tick;
+            // External test charge is credited to the exact solar ledger, not the physical world.
+            C.charge(z,'A',720);
+            C.process(c,'A','waste');C.process(c,'A','sewer');
+            largest=Math.max(largest,Math.abs(z.generatedKgC-z.processedKgC-z.wasteKgC),Math.abs(z.generatedM3-z.processedM3-z.sewerM3));
+            C.validate(c,w);
+          }
+          assert.equal(z.generatedKgC,6000);assert(Math.abs(z.generatedM3-600)<1e-10);
+          assert(z.wasteKgC===0&&z.sewerM3===0);
+          assert(largest<1e-8);console.log(JSON.stringify({fixture:'ACCUMULATION_PASS',oldFailedAt,oldResidual:oldG-oldP,newResidual:largest,transfers:2000000}));
+          JS
+  scale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node experiments/w02-renewal/build.mjs
+          node experiments/w09-recovery/build.mjs
+      - name: 1000-person full 90-day paired rerun
+        env:
+          N: '1000'
+          SEED: '1'
+          SCENARIO: normal
+        run: node experiments/w11-integrated/run.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w11-scale-ledger-1000
+          path: w11-evidence/
+  small:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node experiments/w02-renewal/build.mjs
+          node experiments/w09-recovery/build.mjs
+      - name: 100-person exact reference/optimized and persistence
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import * as V from './experiments/w09-recovery/generated/world.mjs';
+          import * as R from './experiments/w09-recovery/generated/reference.mjs';
+          let a=V.createVillage(100),b=R.createVillage(100);
+          for(let i=0;i<120;i++){a=V.advance(a);b=R.advance(b);assert.equal(await V.save(a),await R.save(b));}
+          const cp=await V.save(a);assert.equal(await V.save(await V.restore(cp)),cp);
+          console.log('W11_PRECISION_SMALL_PASS');
+          JS
