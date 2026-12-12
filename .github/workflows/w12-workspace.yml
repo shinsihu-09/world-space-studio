@@ -8,6 +8,9 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,6 +21,36 @@ jobs:
           node experiments/w09-recovery/build.mjs
           python -m pip install playwright
           python -m playwright install --with-deps chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: recovery-normal
+          run-id: 48946337521
+          github-token: ${{ github.token }}
+          path: prior-w09
+      - name: Historical checkpoint admission and exact continuation
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import * as H from './experiments/w09-recovery/generated/world.mjs';
+          import * as N from './experiments/w11-integrated/control.mjs';
+          import {admit,encode,CONTRACT} from './experiments/w12-workspace/checkpoints.mjs';
+          const raw=readFileSync('prior-w09/day-7.json','utf8'), original=await H.restore(raw);
+          const migrated=await admit(raw);
+          assert.equal(migrated.control,null);assert.equal(migrated.human.revision,10080);
+          assert.equal(await H.save(migrated.human),await H.save(original));
+          assert.equal(await H.save(H.advance(migrated.human)),await H.save(H.advance(original)));
+          const wrapped=await encode(migrated.human,null);
+          assert.equal(await H.save((await admit(wrapped)).human),await H.save(original));
+          const h=H.createVillage(100),n=N.opening(h);
+          assert.equal((await admit(await encode(h,n))).control.revision,0);
+          await assert.rejects(admit(await encode(H.advance(h),n)));
+          await assert.rejects(admit(await encode(h,N.opening(H.createVillage(100,'shortage')))));
+          await assert.rejects(admit(await H.save(H.createVillage(1000))));
+          await assert.rejects(admit(JSON.stringify({schema:'legacy-earth'})));
+          const bad=JSON.parse(raw);bad.sha256='0'.repeat(64);await assert.rejects(admit(JSON.stringify(bad)));
+          console.log(JSON.stringify({result:'W12_ADMISSION_PASS',contract:CONTRACT,source:migrated.source,revision:migrated.human.revision,originalHash:JSON.parse(raw).sha256}));
+          JS
       - name: Workspace controls, persistent layout and two-generation restore
         run: |
           mkdir -p w12-evidence
@@ -64,6 +97,10 @@ jobs:
                   page.locator("#load").set_input_files(badpath)
                   expect(page.locator("#status")).to_contain_text("오류")
                   expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  page.locator("#load").set_input_files("prior-w09/day-7.json")
+                  expect(page.locator("#status")).to_have_text("복원 완료")
+                  expect(page.locator("#stats")).to_contain_text('"revision": 10080')
+                  expect(page.locator("#comparison")).to_have_text("무인 대조 없음")
                   page.locator("#showAll").check()
                   expect(page.locator("#stats")).to_be_visible()
                   assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
