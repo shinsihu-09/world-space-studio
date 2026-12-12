@@ -1,7 +1,7 @@
-name: W09 circulation recovery
+name: W09 energy circulation recovery
 on:
   push:
-    branches: [research/w09-circulation-recovery-20261212]
+    branches: [research/w09-energy-recovery-20261212]
 permissions:
   contents: read
 jobs:
@@ -33,6 +33,7 @@ jobs:
           import * as V from './experiments/w09-recovery/generated/world.mjs';
           import * as Ref from './experiments/w09-recovery/generated/reference.mjs';
           import * as M from './experiments/w09-recovery/market.mjs';
+          import * as C from './experiments/w09-recovery/city.mjs';
           const run=process.env.RUN,shock=run==='shock',D=1440,scenario=shock?'shock':'normal';
           const make=()=>V.createVillage(100,'normal','normal','normal','infrastructure','adaptive',scenario,1);
           let w=make(),reference=Ref.createVillage(100,'normal','normal','normal','infrastructure','adaptive',scenario,1);
@@ -46,6 +47,10 @@ jobs:
           assert(e.counts.dividends>0);assert(e.counts.taxRebates>0);assert.equal(e.issued,issued);
           assert(e.firms.A.cash>=60*e.firms.A.wage*50);
           console.log(JSON.stringify({fixture:'pass',dividends:e.counts.dividends,rebates:e.counts.taxRebates,currency:M.metrics(e,f.life).currencyResidual}));
+          // Real charge boundary: zero at night, saturation, finite capacity, outage.
+          const z=structuredClone(f.city.zones.A);assert.equal(C.charge(z,'A',0),0);
+          z.energyJ-=100;z.dissipatedJ+=100;assert.equal(C.charge(z,'A',720),100);assert(z.solar.spilledJ>0);assert.equal(z.energyJ,1e8);assert.equal(z.energyJ+z.dissipatedJ,1e8+z.solar.acceptedJ);
+          z.outage=true;assert.equal(C.charge(z,'A',720),0);
           const rows=[],start=performance.now();let max={water:0,C:0,N:0,P:0},maxRegional={water:0,C:0,N:0,P:0};
           for(let i=0;i<90*D;i++){
             w=V.advance(w);
@@ -55,19 +60,19 @@ jobs:
             assert.equal(w.revision,i+1);assert.equal(m.population,100+m.births-m.deaths);
             assert.equal(e.currencyResidual,0);assert.equal(e.creditResidual,0);assert.equal(m.city.energyResidualJ,0);assert.equal(m.city.materialResidual,0);
             for(const k in max){max[k]=Math.max(max[k],Math.abs(m.balance[k]));assert(Math.abs(m.balance[k])<1e-6);for(const id of ['A','B']){maxRegional[k]=Math.max(maxRegional[k],Math.abs(r.residual[id][k]));assert(Math.abs(r.residual[id][k])<1e-6);}}
-            const day=(i+1)/D,entry={day,run,population:m.population,births:m.births,deaths:m.deaths,moves:m.moves,meanHunger:m.meanHunger,meanThirst:m.meanThirst,harvest:m.production.harvestKgC,trades:e.counts.trades,wages:e.counts.wages,dividends:e.counts.dividends,rebates:e.counts.taxRebates,householdCash:e.householdCash,firmCash:e.firmCash,government:e.government,shipments:r.counts.completed,regions:r.counts,regionalPopulation:Object.fromEntries(Object.entries(r.regions).map(([id,v])=>[id,v.population])),deathCauses:w.life.cognition.people.filter(p=>!p.alive).reduce((a,p)=>{const k=p.h07.deathCause??'unknown';a[k]=(a[k]??0)+1;return a;},{}),balance:m.balance};
+            const day=(i+1)/D,entry={day,run,population:m.population,births:m.births,deaths:m.deaths,moves:m.moves,meanHunger:m.meanHunger,meanThirst:m.meanThirst,harvest:m.production.harvestKgC,trades:e.counts.trades,wages:e.counts.wages,dividends:e.counts.dividends,rebates:e.counts.taxRebates,householdCash:e.householdCash,firmCash:e.firmCash,government:e.government,shipments:r.counts.completed,regions:r.counts,regionalPopulation:Object.fromEntries(Object.entries(r.regions).map(([id,v])=>[id,v.population])),energy:Object.fromEntries(Object.entries(m.city.zones).map(([id,z])=>[id,{stored:z.energyJ,solar:z.solar,waterDenied:z.services.water.denied}])),deathCauses:w.life.cognition.people.filter(p=>!p.alive).reduce((a,p)=>{const k=p.h07.deathCause??'unknown';a[k]=(a[k]??0)+1;return a;},{}),balance:m.balance};
             rows.push(entry);console.log(JSON.stringify(entry));writeFileSync('recovery-evidence/daily.json',JSON.stringify(rows,null,2));
             if([1,7,30,45,90].includes(day)){const cp=await V.save(w);writeFileSync('recovery-evidence/day-'+day+'.json',cp);const restored=await V.restore(cp);assert.equal(await V.save(restored),cp);if(day<90)assert.equal(await V.save(V.advance(restored)),await V.save(V.advance(w)));if(run!=='replay')w=restored;}
-            if(day===7){
+            if([7,45].includes(day)){
               const base=rows[1],checks={dividends:entry.dividends>0,rebates:entry.rebates>0};
               if(!shock)Object.assign(checks,{survival:entry.population>0,householdLiquidity:entry.householdCash>0,continuedTrade:entry.trades>base.trades,continuedProduction:entry.harvest>base.harvest});
               else Object.assign(checks,{closed:entry.regions.closedTicks===2*D,drought:entry.regions.droughtTicks===3*D,actualClosureDenial:rows[3].regions.routeDenied>rows[1].regions.routeDenied,migration:entry.moves>0});
-              console.log(JSON.stringify({gate:'day7',run,checks}));writeFileSync('recovery-evidence/gate.json',JSON.stringify(checks));assert(Object.values(checks).every(Boolean),'RECOVERY_DAY7_GATE');
+              console.log(JSON.stringify({gate:'day'+day,run,checks}));writeFileSync('recovery-evidence/gate.json',JSON.stringify(checks));assert(Object.values(checks).every(Boolean),'RECOVERY_INTERMEDIATE_GATE');
             }
           }
           const end=rows.at(-1),d30=rows[29];
           const checks={clock:w.revision===90*D,history:w.regions.history.length===90,regionalLedger:Object.values(maxRegional).every(v=>v<1e-6),actualTrade:end.shipments>0};
-          if(!shock)Object.assign(checks,{survival:end.population>0,continuedTrade:end.trades>d30.trades,continuedProduction:end.harvest>d30.harvest,liquidity:end.householdCash>0});
+          if(!shock)Object.assign(checks,{survival:end.population>0,continuedTrade:end.trades>d30.trades,continuedProduction:end.harvest>d30.harvest,liquidity:end.householdCash>0,solar:Object.values(end.energy).every(z=>z.solar.acceptedJ>0&&z.stored>0)});
           else Object.assign(checks,{closure:end.regions.closedTicks===2*D,drought:end.regions.droughtTicks===3*D,migration:end.moves>0});
           const summary={run,checks,steps:w.revision,population:end.population,max,maxRegional,wallMs:performance.now()-start,finalHash:JSON.parse(await V.save(w)).sha256};console.log(JSON.stringify(summary));writeFileSync('recovery-evidence/summary.json',JSON.stringify(summary,null,2));assert(Object.values(checks).every(Boolean),'RECOVERY_DAY90_GATE');
           console.log('W09_RECOVERY_PASS');
@@ -123,6 +128,7 @@ jobs:
                   page.locator("#start").click()
                   expect(page.locator("#status")).to_have_text("초기화 완료")
                   expect(page.locator("#economy")).to_contain_text('"dividends": 0')
+                  expect(page.locator("#city")).to_contain_text('"acceptedJ": 0')
                   page.locator("#step").click()
                   expect(page.locator("#stats")).to_contain_text('"revision": 1')
                   with page.expect_download() as d: page.locator("#save").click()
