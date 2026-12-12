@@ -1,0 +1,79 @@
+name: W12 isolated workspace UI
+on:
+  push:
+    branches: [research/w12-workspace-20261212]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node experiments/w02-renewal/build.mjs
+          node experiments/w09-recovery/build.mjs
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Workspace controls, persistent layout and two-generation restore
+        run: |
+          mkdir -p w12-evidence
+          python -m http.server 8765 >/tmp/w12-http.log 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright,expect
+          import json
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              for w,h in [(1280,900),(768,1024),(390,844)]:
+                  page=b.new_page(viewport={"width":w,"height":h},accept_downloads=True)
+                  page.goto("http://127.0.0.1:8765/experiments/w12-workspace/index.html")
+                  page.locator("#start").click()
+                  expect(page.locator("#status")).to_have_text("초기화 완료")
+                  page.locator("#selectB").click()
+                  expect(page.locator("#selection")).to_contain_text("B 지역")
+                  page.locator('[data-panel="economy"]').click()
+                  expect(page.locator("#economy")).to_be_visible()
+                  expect(page.locator("#stats")).to_be_hidden()
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  page.locator("#deviceSave").click()
+                  expect(page.locator("#status")).to_have_text("기기 저장 완료")
+                  with page.expect_download() as d: page.locator("#save").click()
+                  path=f"w12-evidence/save-{w}.json";d.value.save_as(path)
+                  page.locator("#step").click()
+                  page.locator("#deviceSave").click()
+                  expect(page.locator("#status")).to_have_text("기기 저장 완료")
+                  page.reload()
+                  expect(page.locator('[data-panel="economy"]')).to_have_attribute("aria-pressed","true")
+                  page.locator("#deviceRestore").click()
+                  expect(page.locator("#status")).to_have_text("기기 복원 완료")
+                  expect(page.locator("#stats")).to_contain_text('"revision": 2')
+                  page.locator("#devicePrevious").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  page.locator("#run").click()
+                  page.locator("#stop").click()
+                  expect(page.locator("#status")).to_have_text("실행 종료")
+                  page.locator("#load").set_input_files(path)
+                  expect(page.locator("#status")).to_have_text("복원 완료")
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  bad=json.loads(open(path).read());bad["human"]="corrupt"
+                  badpath=f"w12-evidence/bad-{w}.json";open(badpath,"w").write(json.dumps(bad))
+                  page.locator("#load").set_input_files(badpath)
+                  expect(page.locator("#status")).to_contain_text("오류")
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  page.locator("#showAll").check()
+                  expect(page.locator("#stats")).to_be_visible()
+                  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+                  page.screenshot(path=f"w12-evidence/ui-{w}x{h}.png",full_page=True)
+                  page.close()
+              b.close()
+          print("W12_WORKSPACE_PASS")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w12-workspace-evidence
+          path: w12-evidence/
