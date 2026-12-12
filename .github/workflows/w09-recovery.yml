@@ -1,0 +1,144 @@
+name: W09 circulation recovery
+on:
+  push:
+    branches: [research/w09-circulation-recovery-20261212]
+permissions:
+  contents: read
+jobs:
+  recovery:
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [normal, replay, shock]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --check experiments/w09-recovery/market.mjs
+          node --check experiments/w09-recovery/regions.mjs
+          node experiments/w02-renewal/build.mjs
+          node experiments/w09-recovery/build.mjs
+      - name: Seven-day causal recovery gate and 90-day continuation
+        env:
+          RUN: ${{ matrix.run }}
+        run: |
+          mkdir -p recovery-evidence
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {writeFileSync} from 'node:fs';
+          import * as V from './experiments/w09-recovery/generated/world.mjs';
+          import * as Ref from './experiments/w09-recovery/generated/reference.mjs';
+          import * as M from './experiments/w09-recovery/market.mjs';
+          const run=process.env.RUN,shock=run==='shock',D=1440,scenario=shock?'shock':'normal';
+          const make=()=>V.createVillage(100,'normal','normal','normal','infrastructure','adaptive',scenario,1);
+          let w=make(),reference=Ref.createVillage(100,'normal','normal','normal','infrastructure','adaptive',scenario,1);
+          const raw=await V.save(w);assert.equal(await V.save(await V.restore(raw)),raw);assert.equal(await Ref.save(reference),raw);
+          // A controlled transaction test: funds explicitly move from wallets to firms/tax account.
+          const f=make(),e=f.economy,p=f.life.people[0],firm=e.firms.A,issued=e.issued;
+          e.wallets[p.id]-=1000;firm.cash+=1000;e.counts.revenue+=1000;firm.revenue+=1000;
+          for(const member of f.life.people){e.wallets[member.id]-=500;e.government+=500;e.counts.taxes+=500;}
+          f.life.revision=60;
+          M.validate(e,f.life);M.begin(e,f.life,{automaticTransfers:false});M.validate(e,f.life);
+          assert(e.counts.dividends>0);assert(e.counts.taxRebates>0);assert.equal(e.issued,issued);
+          assert(e.firms.A.cash>=60*e.firms.A.wage*50);
+          console.log(JSON.stringify({fixture:'pass',dividends:e.counts.dividends,rebates:e.counts.taxRebates,currency:M.metrics(e,f.life).currencyResidual}));
+          const rows=[],start=performance.now();let max={water:0,C:0,N:0,P:0},maxRegional={water:0,C:0,N:0,P:0};
+          for(let i=0;i<90*D;i++){
+            w=V.advance(w);
+            if(i<120){reference=Ref.advance(reference);assert.equal(await V.save(w),await Ref.save(reference));}
+            if((i+1)%D!==0)continue;
+            const m=V.metrics(w),r=m.regions,e=m.economy;
+            assert.equal(w.revision,i+1);assert.equal(m.population,100+m.births-m.deaths);
+            assert.equal(e.currencyResidual,0);assert.equal(e.creditResidual,0);assert.equal(m.city.energyResidualJ,0);assert.equal(m.city.materialResidual,0);
+            for(const k in max){max[k]=Math.max(max[k],Math.abs(m.balance[k]));assert(Math.abs(m.balance[k])<1e-6);for(const id of ['A','B']){maxRegional[k]=Math.max(maxRegional[k],Math.abs(r.residual[id][k]));assert(Math.abs(r.residual[id][k])<1e-6);}}
+            const day=(i+1)/D,entry={day,run,population:m.population,births:m.births,deaths:m.deaths,moves:m.moves,meanHunger:m.meanHunger,meanThirst:m.meanThirst,harvest:m.production.harvestKgC,trades:e.counts.trades,wages:e.counts.wages,dividends:e.counts.dividends,rebates:e.counts.taxRebates,householdCash:e.householdCash,firmCash:e.firmCash,government:e.government,shipments:r.counts.completed,regions:r.counts,regionalPopulation:Object.fromEntries(Object.entries(r.regions).map(([id,v])=>[id,v.population])),deathCauses:w.life.cognition.people.filter(p=>!p.alive).reduce((a,p)=>{const k=p.h07.deathCause??'unknown';a[k]=(a[k]??0)+1;return a;},{}),balance:m.balance};
+            rows.push(entry);console.log(JSON.stringify(entry));writeFileSync('recovery-evidence/daily.json',JSON.stringify(rows,null,2));
+            if([1,7,30,45,90].includes(day)){const cp=await V.save(w);writeFileSync('recovery-evidence/day-'+day+'.json',cp);const restored=await V.restore(cp);assert.equal(await V.save(restored),cp);if(day<90)assert.equal(await V.save(V.advance(restored)),await V.save(V.advance(w)));if(run!=='replay')w=restored;}
+            if(day===7){
+              const base=rows[1],checks={dividends:entry.dividends>0,rebates:entry.rebates>0};
+              if(!shock)Object.assign(checks,{survival:entry.population>0,householdLiquidity:entry.householdCash>0,continuedTrade:entry.trades>base.trades,continuedProduction:entry.harvest>base.harvest});
+              else Object.assign(checks,{closed:entry.regions.closedTicks===2*D,drought:entry.regions.droughtTicks===3*D,actualClosureDenial:rows[3].regions.routeDenied>rows[1].regions.routeDenied,migration:entry.moves>0});
+              console.log(JSON.stringify({gate:'day7',run,checks}));writeFileSync('recovery-evidence/gate.json',JSON.stringify(checks));assert(Object.values(checks).every(Boolean),'RECOVERY_DAY7_GATE');
+            }
+          }
+          const end=rows.at(-1),d30=rows[29];
+          const checks={clock:w.revision===90*D,history:w.regions.history.length===90,regionalLedger:Object.values(maxRegional).every(v=>v<1e-6),actualTrade:end.shipments>0};
+          if(!shock)Object.assign(checks,{survival:end.population>0,continuedTrade:end.trades>d30.trades,continuedProduction:end.harvest>d30.harvest,liquidity:end.householdCash>0});
+          else Object.assign(checks,{closure:end.regions.closedTicks===2*D,drought:end.regions.droughtTicks===3*D,migration:end.moves>0});
+          const summary={run,checks,steps:w.revision,population:end.population,max,maxRegional,wallMs:performance.now()-start,finalHash:JSON.parse(await V.save(w)).sha256};console.log(JSON.stringify(summary));writeFileSync('recovery-evidence/summary.json',JSON.stringify(summary,null,2));assert(Object.values(checks).every(Boolean),'RECOVERY_DAY90_GATE');
+          console.log('W09_RECOVERY_PASS');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-${{ matrix.run }}
+          path: recovery-evidence/
+  compare:
+    needs: recovery
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: recovery-*
+          path: evidence
+      - run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          a=json.loads(Path('evidence/recovery-normal/summary.json').read_text())
+          b=json.loads(Path('evidence/recovery-replay/summary.json').read_text())
+          assert a['finalHash']==b['finalHash']
+          print('RECOVERY_INDEPENDENT_REPLAY_PASS',a['finalHash'])
+          PY
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node experiments/w02-renewal/build.mjs
+          node experiments/w09-recovery/build.mjs
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Recovery UI and checkpoint
+        run: |
+          mkdir -p recovery-ui
+          python -m http.server 8765 > /tmp/recovery-http.log 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright,expect
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              for w,h in [(1280,900),(768,1024),(390,844)]:
+                  page=b.new_page(viewport={"width":w,"height":h},accept_downloads=True)
+                  page.goto("http://127.0.0.1:8765/experiments/w09-recovery/index.html")
+                  page.locator("#n").select_option("100")
+                  page.locator("#start").click()
+                  expect(page.locator("#status")).to_have_text("초기화 완료")
+                  expect(page.locator("#economy")).to_contain_text('"dividends": 0')
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  with page.expect_download() as d: page.locator("#save").click()
+                  path=f"recovery-ui/checkpoint-{w}.json";d.value.save_as(path)
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 2')
+                  page.locator("#load").set_input_files(path)
+                  expect(page.locator("#status")).to_have_text("복원 완료")
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+                  page.screenshot(path=f"recovery-ui/ui-{w}x{h}.png",full_page=True);page.close()
+              b.close()
+          print("RECOVERY_UI_PASS")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-ui
+          path: recovery-ui/
