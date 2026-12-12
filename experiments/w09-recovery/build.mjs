@@ -8,7 +8,7 @@ mkdirSync(out,{recursive:true});
 copyFileSync(src+'/life.mjs',out+'/life.mjs');
 for(const file of ['reference.mjs','world.mjs']){
  let s=readFileSync(src+'/'+file,'utf8');
- for(const [a,b] of [["'../../w07-society/market.mjs'","'../market.mjs'"],["'../../w09-regions/regions.mjs'","'../regions.mjs'"],['ws-w10-world-v1','ws-w09-recovery-world-v1']]){
+ for(const [a,b] of [["'../../w07-society/market.mjs'","'../market.mjs'"],["'../../w09-regions/regions.mjs'","'../regions.mjs'"],["'../../w07-society/city.mjs'","'../city.mjs'"],['ws-w10-world-v1','ws-w09-energy-world-v1']]){
   if(s.split(a).length!==2)throw Error('RECOVERY_ANCHOR '+a);s=s.replace(a,b);
  }
  writeFileSync(out+'/'+file,s);
