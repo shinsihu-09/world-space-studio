@@ -1,0 +1,110 @@
+name: W12 static release candidate
+on:
+  push:
+    branches: [research/w12-release-candidate-20261212]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm test
+          node experiments/w02-renewal/build.mjs
+          node experiments/w09-recovery/build.mjs
+          node experiments/w12-workspace/package.mjs
+          cd w12-release
+          sha256sum -c SHA256SUMS
+      - uses: actions/download-artifact@v4
+        with:
+          name: recovery-normal
+          run-id: 48946337521
+          github-token: ${{ github.token }}
+          path: prior-w09
+      - name: Actual archived checkpoint compatibility and rollback
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import * as Old from './experiments/w09-recovery/generated/world.mjs';
+          import * as New from './w12-release/experiments/w09-recovery/generated/world.mjs';
+          import {admit,encode} from './w12-release/experiments/w12-workspace/checkpoints.mjs';
+          const raw=readFileSync('prior-w09/day-7.json','utf8'), a=await Old.restore(raw), b=(await admit(raw)).human;
+          assert.equal(await Old.save(a),await New.save(b));
+          const next=New.advance(b), prior=await Old.restore(await New.save(next));
+          assert.equal(await Old.save(prior),await New.save(next));
+          assert.equal(await Old.save(Old.advance(a)),await New.save(next));
+          assert.equal((await admit(await encode(b,null))).human.revision,10080);
+          const original=await Old.save(a);
+          assert.equal(original,await Old.save(await Old.restore(original)));
+          console.log('W12_PACKAGE_ROLLBACK_PASS');
+          JS
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Serve package alone and exercise browser
+        run: |
+          mkdir -p w12-release-evidence
+          python -m http.server 8765 --directory w12-release >/tmp/w12-release-http.log 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright,expect
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              for w,h in [(1280,900),(768,1024),(390,844)]:
+                  page=b.new_page(viewport={"width":w,"height":h},accept_downloads=True)
+                  errors=[]
+                  page.on("pageerror",lambda e:errors.append(str(e)))
+                  page.on("response",lambda r:errors.append(str(r.status)+" "+r.url) if r.status>=400 and "favicon.ico" not in r.url else None)
+                  page.goto("http://127.0.0.1:8765/")
+                  expect(page.locator("#start")).to_be_visible()
+                  page.locator("#start").click()
+                  expect(page.locator("#status")).to_have_text("초기화 완료")
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  page.locator("#deviceSave").click()
+                  expect(page.locator("#status")).to_have_text("기기 저장 완료")
+                  page.locator("#load").set_input_files("prior-w09/day-7.json")
+                  expect(page.locator("#status")).to_have_text("복원 완료")
+                  expect(page.locator("#stats")).to_contain_text('"revision": 10080')
+                  page.locator("#deviceRestore").click()
+                  expect(page.locator("#status")).to_have_text("기기 복원 완료")
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  page.locator('[data-panel="economy"]').click()
+                  expect(page.locator("#economy")).to_be_visible()
+                  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+                  assert not errors,errors
+                  page.screenshot(path=f"w12-release-evidence/ui-{w}x{h}.png",full_page=True)
+                  page.close()
+              b.close()
+          print("W12_STANDALONE_BROWSER_PASS")
+          PY
+      - name: Create reproducible candidate archive
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile,ZipInfo,ZIP_DEFLATED
+          import hashlib
+          with ZipFile('w12-release.zip','w',compression=ZIP_DEFLATED,compresslevel=9) as z:
+              for p in sorted(Path('w12-release').rglob('*')):
+                  if p.is_file():
+                      i=ZipInfo(str(p.relative_to('w12-release')),(2026,12,12,0,0,0))
+                      i.compress_type=ZIP_DEFLATED
+                      i.external_attr=0o100644<<16
+                      z.writestr(i,p.read_bytes())
+          p=Path('w12-release.zip')
+          result=hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name
+          Path('w12-release-evidence/archive.sha256').write_text(result+'\n')
+          print(result,p.stat().st_size)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: w12-release-candidate
+          path: |
+            w12-release.zip
+            w12-release-evidence/
