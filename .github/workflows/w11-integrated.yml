@@ -1,0 +1,129 @@
+name: W11 integrated world acceptance
+on:
+  push:
+    branches: [research/w11-integrated-20261212]
+permissions:
+  contents: read
+jobs:
+  integrated:
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [1, 17, 101]
+        scenario: [normal, shortage, shock]
+        n: [100]
+        include:
+          - seed: 1
+            scenario: normal
+            n: 1000
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node experiments/w02-renewal/build.mjs
+          node experiments/w09-recovery/build.mjs
+          node --check experiments/w11-integrated/control.mjs
+      - name: 90-day paired world and no-human control
+        env:
+          N: ${{ matrix.n }}
+          SEED: ${{ matrix.seed }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: node experiments/w11-integrated/run.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w11-${{ matrix.n }}-${{ matrix.scenario }}-${{ matrix.seed }}
+          path: w11-evidence/
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node experiments/w02-renewal/build.mjs
+          node experiments/w09-recovery/build.mjs
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Paired comparison UI
+        run: |
+          mkdir -p w11-ui
+          python -m http.server 8765 > /tmp/w11-http.log 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright,expect
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              for w,h in [(1280,900),(768,1024),(390,844)]:
+                  page=b.new_page(viewport={"width":w,"height":h},accept_downloads=True)
+                  page.goto("http://127.0.0.1:8765/experiments/w11-integrated/index.html")
+                  page.locator("#seed").select_option("17")
+                  page.locator("#start").click()
+                  expect(page.locator("#status")).to_have_text("초기화 완료")
+                  expect(page.locator("#comparison")).to_contain_text('"population": 0')
+                  page.locator("#step").click()
+                  expect(page.locator("#comparison")).to_contain_text('"revision": 1')
+                  with page.expect_download() as d: page.locator("#save").click()
+                  path=f"w11-ui/checkpoint-{w}.json";d.value.save_as(path)
+                  page.locator("#step").click()
+                  expect(page.locator("#stats")).to_contain_text('"revision": 2')
+                  page.locator("#load").set_input_files(path)
+                  expect(page.locator("#status")).to_have_text("복원 완료")
+                  expect(page.locator("#comparison")).to_contain_text('"revision": 1')
+                  expect(page.locator("#stats")).to_contain_text('"revision": 1')
+                  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+                  page.screenshot(path=f"w11-ui/ui-{w}x{h}.png",full_page=True)
+                  page.close()
+              b.close()
+          print("W11_UI_PASS")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w11-ui
+          path: w11-ui/
+  aggregate:
+    needs: integrated
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: w11-*
+          path: evidence
+      - name: Three-seed outcome ranges and attribution evidence
+        run: |
+          mkdir -p w11-summary
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(p.read_text()) for p in Path('evidence').glob('*/summary.json')]
+          expected={(100,s,c) for s in (1,17,101) for c in ('normal','shortage','shock')}|{(1000,1,'normal')}
+          actual={(r['n'],r['seed'],r['scenario']) for r in rows}
+          out={'missing':sorted(expected-actual),'runs':rows,'ranges':{}}
+          for c in ('normal','shortage','shock'):
+              x=[r for r in rows if r['n']==100 and r['scenario']==c]
+              if x: out['ranges'][c]={k:[min(r[k] for r in x),max(r[k] for r in x)] for k in ('population','moves','harvest','trades','shipments','innovations')}
+          Path('w11-summary/summary.json').write_text(json.dumps(out,indent=2))
+          print(json.dumps({'missing':out['missing'],'ranges':out['ranges']}))
+          assert actual==expected and all(all(r['checks'].values()) for r in rows)
+          print('W11_MATRIX_PASS')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w11-matrix-summary
+          path: w11-summary/
