@@ -31,6 +31,10 @@ function log(w,kind,v){const r=w.regions;r.last.push({minute:w.revision,kind,...
 export function disruption(w,id){return w.regions.scenario==='shock'&&id==='A'&&w.revision>=2*D&&w.revision<5*D?'drought':'none';}
 export function begin(w){
  const r=w.regions,t=w.revision;if(disruption(w,'A')==='drought'){r.counts.droughtTicks++;if(t<4*D){r.counts.closedTicks++;const bridge=w.city.edges.find(e=>e.id==='bridge');bridge.closed=true;}}
+ naturalExchange(w);
+}
+export function naturalExchange(w){
+ const r=w.regions,t=w.revision;
  // A natural downstream water exchange: no human road or currency dependency.
  if(t%60===0){const a=w.cells.A.state.food.bgc.heat.planet.water,b=w.cells.B.state.food.bgc.heat.planet.water,delta=Math.max(0,(a.river-b.river)*.01),q=Math.min(.005,a.river,delta);if(q>0){a.river-=q;b.river+=q;r.flows.A.riverM3+=q;log(w,'river',{from:'A',to:'B',waterM3:q});}}
 }
