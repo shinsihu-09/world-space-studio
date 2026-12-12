@@ -18,6 +18,8 @@ export async function admit(raw){
   check(h.revision===n.revision&&h.regions.seed===n.regions.seed&&h.regions.scenario===n.regions.scenario,'대조군 시간·시드·시나리오 불일치');
   const initial=H.createVillage(h.life.initial.population,h.mode,h.economy.scenario,h.city.scenario,h.society.mode,h.technology.mode,h.regions.scenario,h.regions.seed);
   const expected=N.opening(initial);
+  // At opening, also verify the exact distribution, not just conserved totals.
+  if(n.revision===0)check(await N.save(n)===await N.save(expected),'대조군 초기 분포 불일치');
   for(const id of ['A','B'])for(const key of ['water','C','N','P'])check(n.initial[id][key]===expected.initial[id][key],'대조군 초기 자연 자원 불일치');
  }
  return {human:h,control:n,source};
