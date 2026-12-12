@@ -1,11 +1,20 @@
 name: W12 static release candidate
 on:
   push:
-    branches: [research/w12-release-candidate-20261212]
+    branches: [research/w12-release-readiness-20261212]
 permissions:
   contents: read
   actions: read
 jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
   package:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -15,7 +24,6 @@ jobs:
         with:
           node-version: '22'
       - run: |
-          npm test
           node experiments/w02-renewal/build.mjs
           node experiments/w09-recovery/build.mjs
           node experiments/w12-workspace/package.mjs
@@ -61,8 +69,17 @@ jobs:
                   errors=[]
                   page.on("pageerror",lambda e:errors.append(str(e)))
                   page.on("response",lambda r:errors.append(str(r.status)+" "+r.url) if r.status>=400 and "favicon.ico" not in r.url else None)
+                  page.on("requestfailed",lambda r:errors.append("request failed "+r.url+" "+str(r.failure)))
+                  page.on("console",lambda m:errors.append("console "+m.text) if m.type=="error" and "favicon.ico" not in m.text else None)
                   page.goto("http://127.0.0.1:8765/")
-                  expect(page.locator("#start")).to_be_visible()
+                  try:
+                      expect(page.locator("html")).to_have_attribute("data-engine-ready","true",timeout=15000)
+                      expect(page.locator("#start")).to_be_enabled()
+                  except Exception:
+                      print("BOOT_DIAGNOSTIC",page.url,page.locator("#status").inner_text(),errors,flush=True)
+                      page.screenshot(path=f"w12-release-evidence/boot-failure-{w}x{h}.png",full_page=True)
+                      raise
+                  print("BOOT_READY",w,h,flush=True)
                   page.locator("#start").click()
                   expect(page.locator("#status")).to_have_text("초기화 완료")
                   page.locator("#step").click()
@@ -78,7 +95,8 @@ jobs:
                   page.locator('[data-panel="economy"]').click()
                   expect(page.locator("#economy")).to_be_visible()
                   assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
-                  assert not errors,errors
+                  print("BROWSER_DIAGNOSTICS",w,h,errors,flush=True)
+                  assert not [x for x in errors if "favicon" not in x.lower()],errors
                   page.screenshot(path=f"w12-release-evidence/ui-{w}x{h}.png",full_page=True)
                   page.close()
               b.close()
@@ -102,7 +120,11 @@ jobs:
           Path('w12-release-evidence/archive.sha256').write_text(result+'\n')
           print(result,p.stat().st_size)
           PY
+      - name: Print HTTP diagnostics
+        if: always()
+        run: cat /tmp/w12-release-http.log || true
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: w12-release-candidate
           path: |
