@@ -1,0 +1,63 @@
+name: P04 R01 exact redundant proposal removal
+on:
+  push:
+    branches: [research/mvp15-p04-r01-exact-proposal-20261213]
+    paths: ['experiments/mvp15-p04/r01-*','.github/workflows/mvp15-p04-r01.yml']
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build pinned P03 and R01 candidate
+        run: |
+          bash experiments/mvp15-p04/build.sh
+          node experiments/mvp15-p04/r01-build.mjs
+          node --check experiments/mvp15-p02-soa/out-p04-r01/policy-c02.mjs
+          node --check experiments/mvp15-p02-soa/out-p04-r01/cognition.mjs
+      - name: Exact full state comparisons
+        run: |
+          node --max-old-space-size=1536 experiments/mvp15-p04/prepare.mjs
+          for c in 100-normal 100-shortage 100-shock 1000-normal; do
+            node --max-old-space-size=1536 experiments/mvp15-p04/r01-verify.mjs exact "$c"
+          done
+      - name: Paired independent process benchmark
+        run: |
+          for c in 100-normal 100-shortage 100-shock 1000-normal; do
+            for pair in 1 2 3; do
+              order="reference candidate"
+              if [ "$pair" = 2 ]; then order="candidate reference"; fi
+              for engine in $order; do
+                timeout 180s node --max-old-space-size=1536 experiments/mvp15-p04/r01-verify.mjs bench "$c" "$engine" "$pair"
+              done
+            done
+          done
+          python - <<'PY'
+          import json,statistics,pathlib
+          p=pathlib.Path('p04-r01-evidence')
+          rows=[]
+          for c in ['100-normal','100-shortage','100-shock','1000-normal']:
+              a=[json.loads((p/f'{c}-{i}-reference.json').read_text()) for i in range(1,4)]
+              b=[json.loads((p/f'{c}-{i}-candidate.json').read_text()) for i in range(1,4)]
+              assert all(x['final']==y['final'] and x['next']==y['next'] for x,y in zip(a,b))
+              med=lambda z,k:statistics.median(x[k] for x in z)
+              base=med(a,'wall');new=med(b,'wall')
+              wins=sum(y['wall']<x['wall'] for x,y in zip(a,b))
+              p95=med(b,'p95')/med(a,'p95');rss=max(x['maxRSS'] for x in b)/max(x['maxRSS'] for x in a)
+              sampled=max(x['peak'] for x in b)/max(x['peak'] for x in a)
+              rows.append(dict(case=c,referenceMs=base,candidateMs=new,reduction=1-new/base,wins=wins,p95Ratio=p95,peakRSSRatio=rss,sampledRSSRatio=sampled,exact=True,serialGate=wins>=2 and new<=base*.95 and p95<=1.1 and rss<=1.1 and sampled<=1.1))
+          result={'schema':'P04_R01_SERIAL_EVIDENCE','rows':rows,'p04Accepted':False}
+          (p/'summary.json').write_text(json.dumps(result,indent=2))
+          print(json.dumps(result))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p04-r01-evidence
+          path: p04-r01-evidence/
+          if-no-files-found: warn
