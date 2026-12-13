@@ -1,0 +1,73 @@
+name: D04 independent fault audit
+on:
+  push:
+    branches: [research/mvp15-independent-validation-20261213]
+    paths: ['.github/workflows/mvp15-independent-validation-fault.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fault:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        scenario: [fresh, day90]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5aa3cffd6e78b3154f8802ea5a8162fbed5509a1
+          path: engine
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build pinned reference and optimized engine
+        working-directory: engine
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "5aa3cffd6e78b3154f8802ea5a8162fbed5509a1"
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          git diff --exit-code
+      - name: Retrieve verified day90 checkpoint
+        if: matrix.scenario == 'day90'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p archived
+          curl --fail --silent --show-error --location --max-time 60 --max-filesize 10000000 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/16668382477/zip" -o archived/p03.zip
+          echo "f373209e01a3c7aabf19653ae74d31777fce8d61e2bbdd4db14d80883aa995bd  archived/p03.zip" | sha256sum -c
+          python3 - <<'PY'
+          import zipfile,pathlib,hashlib
+          with zipfile.ZipFile('archived/p03.zip') as z:
+              assert z.testzip() is None
+              names=[n for n in z.namelist() if pathlib.Path(n).name=='human-90.json']
+              assert len(names)==1
+              b=z.read(names[0])
+              assert hashlib.sha256(b).hexdigest()=='acc5e8dc7da92d4f0f1c573ac573982db8846eae6dded3cb1b91830c55761c4f'
+              pathlib.Path('archived/human-90.json').write_bytes(b)
+          PY
+      - name: Independent fault and recovery audit
+        env:
+          D_ENGINE_ROOT: engine
+          D_DAY90: archived/human-90.json
+        run: |
+          set -euo pipefail
+          timeout 120s node --max-old-space-size=1280 experiments/mvp15-independent-validation/fault-audit.mjs "${{ matrix.scenario }}"
+          git -C engine diff --exit-code
+          git rev-parse HEAD > d04-evidence/d-head.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d04-${{ matrix.scenario }}
+          path: |
+            d04-evidence/
+            experiments/mvp15-independent-validation/fault-audit.mjs
+            .github/workflows/mvp15-independent-validation-fault.yml
+          if-no-files-found: error
