@@ -1,0 +1,51 @@
+name: R1 million-person actual regional computation and common state
+on:
+  push:
+    branches: [integration/mvp15-r1]
+    paths: ['experiments/mvp15-r1-integrated/region-*','experiments/mvp15-r1-integrated/scale-*','experiments/mvp15-r1-integrated/generation-pages.mjs','.github/workflows/mvp15-r1-scale.yml']
+permissions:
+  contents: read
+jobs:
+  scale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scenario: normal
+            seed: 37
+          - scenario: shortage
+            seed: 29
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build pinned native and region engine; real 1m execution
+        run: |
+          set -euo pipefail
+          mkdir -p p07-evidence
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          node experiments/mvp15-p07-parallel/build-causal.mjs
+          node experiments/mvp15-p07-parallel/build-belief.mjs
+          node experiments/mvp15-p08/build.mjs
+          node experiments/mvp15-p09/build.mjs
+          node experiments/mvp15-p10/build.mjs
+          node experiments/mvp15-p11/build.mjs
+          node experiments/mvp15-a2-event/build.mjs
+          node experiments/mvp15-r1-integrated/region-build.mjs
+          cpus=$(python -c 'import os; print(",".join(map(str,sorted(os.sched_getaffinity(0))[:4])))')
+          UV_THREADPOOL_SIZE=1 taskset -c "$cpus" timeout 360s node --v8-pool-size=1 --max-old-space-size=1024 experiments/mvp15-r1-integrated/scale-verify.mjs ${{ matrix.scenario }} ${{ matrix.seed }}
+      - name: Browser
+        if: matrix.scenario == 'normal'
+        run: |
+          pip install playwright
+          python -m playwright install chromium
+          python experiments/mvp15-r1-integrated/scale-browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-scale-${{ matrix.scenario }}
+          path: r1-scale-evidence/
+          retention-days: 7
