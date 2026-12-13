@@ -1,3 +1,4 @@
+import {lookup} from '../mvp15-p04-r05/identity-index.mjs';
 // P11 voluntary, local, conditional work sponsorship. No separate asset authority.
 // The world draft is owned by the coordinator. Only the original W07 privateTransfer settles.
 // Offers/acceptance are model policies; no claim of human consent or real contracts.
@@ -20,7 +21,7 @@ function validate(s,w){
  return freeze(s)
 }
 export function initializeContracts(w,{influence=true}={}){return validate({schema:SCHEMA,worldId:w.life.cognition.worldId,revision:w.revision,started:w.revision,influence,people:w.life.cognition.people.map(init).sort((a,b)=>cmp(a.id,b.id)),offers:[],history:[]},w)}
-export function contractContext(s,id,r){ok(s.revision===r,'CLOCK');const p=s.people.find(x=>x.id===id);ok(p?.alive,'ALIVE');const offer=s.offers.find(o=>o.worker===id)??null;return freeze({revision:r,influence:s.influence,offer,trust:p.trust})}
+export function contractContext(s,id,r){ok(s.revision===r,'CLOCK');const p=lookup(s.people,id);ok(p?.alive,'ALIVE');const offer=lookup(s.offers,id,'worker')??null;return freeze({revision:r,influence:s.influence,offer,trust:p.trust})}
 // First score an offer using the same current feasible candidates; the P09 planner sees this
 // incentive as part of its opportunity cost. After planning, finalize consent against the actual
 // winner. Never change a selected P09 trace, never modify essential scores or action amounts.
@@ -70,6 +71,6 @@ export function advanceContracts(s,previous,next,learned,settled){
  }
  return validate({...s,revision:next.revision,people:[...people.values()].sort((a,b)=>cmp(a.id,b.id)),offers,history:[...s.history,...settled.rows].slice(-HISTORY)},next)
 }
-export function contractView(s,id){const p=s.people.find(p=>p.id===id);ok(p,'ID');return freeze({...copy(p),offers:copy(s.offers.filter(o=>o.sponsor===id||o.worker===id))})}
+export function contractView(s,id){const p=lookup(s.people,id);ok(p,'ID');return freeze({...copy(p),offers:copy(s.offers.filter(o=>o.sponsor===id||o.worker===id))})}
 export function saveContracts(raw,w,s){validate(s,w);const payload=JSON.stringify({worldSha:hash(raw),state:s}),v=JSON.stringify({payload,sha256:hash(payload)});ok(Buffer.byteLength(v)<=MAX_BYTES,'SIZE');return v}
 export function restoreContracts(raw,w,v){ok(typeof v==='string'&&Buffer.byteLength(v)<=MAX_BYTES,'SIZE');const e=JSON.parse(v);ok(typeof e.payload==='string'&&hash(e.payload)===e.sha256,'HASH');const p=JSON.parse(e.payload);ok(p.worldSha===hash(raw),'PAIR');return validate(p.state,w)}

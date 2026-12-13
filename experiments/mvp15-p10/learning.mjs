@@ -1,3 +1,4 @@
+import {lookup} from '../mvp15-p04-r05/identity-index.mjs';
 // P10 own receipt learning + bounded public demonstration observation.
 // No hidden peer reward, skill, wallet, intention or private memory is copied.
 import {createHash} from 'node:crypto';
@@ -24,14 +25,14 @@ function validate(s,w){
  return freeze(s)
 }
 export function initializeLearning(w,{seed=1,influence=true,trainTicks=24,holdoutTicks=12}={}){return validate({schema:SCHEMA,worldId:w.life.cognition.worldId,revision:w.revision,seed,influence,started:w.revision,trainTicks,holdoutTicks,people:w.life.cognition.people.map(m=>init(m,w.revision)).sort((a,b)=>cmp(a.id,b.id))},w)}
-function get(s,id){const p=s.people.find(x=>x.id===id);ok(p,'ID');return p}
+function get(s,id){const p=lookup(s.people,id);ok(p,'ID');return p}
 function estimate(p,cell,kind,r){
  const own=p.estimates[cell+':'+kind]??initial(),h=p.hints.filter(v=>v.cell===cell&&v.kind===kind&&r-v.revision<=TTL);
  const weight=h.length?Math.min(.15,.08*h.reduce((a,v)=>a+(p.peers[v.actor]?.trust??.5)*v.confidence,0)/h.length)/(1+own.n*.1):0;
  return {p:own.p*(1-weight)+weight,q:own.q,n:own.n,socialWeight:weight}
 }
 export function learningContext(s,psyche,id,cell,r){
- ok(s.revision===r&&psyche.revision===r,'CLOCK');const p=get(s,id),m=psyche.people.find(x=>x.id===id);ok(p.alive&&m?.alive,'ALIVE');
+ ok(s.revision===r&&psyche.revision===r,'CLOCK');const p=get(s,id),m=lookup(psyche.people,id);ok(p.alive&&m?.alive,'ALIVE');
  const estimates=Object.fromEntries(ACTIONS.map(k=>[k,estimate(p,cell,k,r)]));
  return freeze({revision:r,phase:phase(s,r),influence:s.influence,probe:phase(s,r)!=='holdout'&&parseInt(hash(JSON.stringify([s.seed,id,r])).slice(0,8),16)%7===0,estimates})
 }

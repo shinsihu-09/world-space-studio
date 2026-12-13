@@ -1,3 +1,4 @@
+import {lookup} from '../mvp15-p04-r05/identity-index.mjs';
 // Actual P03 paid research receipts authorize a reversible bench loan and an additional energy debit.
 // No new material pool, no new wage, no change to native W08 adoption or harvest.
 import {createHash} from 'node:crypto';
@@ -49,6 +50,6 @@ export function advanceLab(s,previous,next){
  }
  return validate({...q,revision:next.revision,people:[...people.values()].sort((a,b)=>cmp(a.id,b.id))},next)
 }
-export function labView(s,id){const p=s.people.find(p=>p.id===id);ok(p,'ID');return freeze(clone(p))}
+export function labView(s,id){const p=lookup(s.people,id);ok(p,'ID');return freeze(clone(p))}
 export function saveLab(raw,w,s){validate(s,w);const payload=JSON.stringify({worldSha:hash(raw),state:s}),x=JSON.stringify({payload,sha256:hash(payload)});ok(Buffer.byteLength(x)<=MAX_BYTES,'SIZE');return x}
 export function restoreLab(raw,w,x){ok(typeof x==='string'&&Buffer.byteLength(x)<=MAX_BYTES,'SIZE');const e=JSON.parse(x);ok(typeof e.payload==='string'&&hash(e.payload)===e.sha256,'HASH');const p=JSON.parse(e.payload);ok(p.worldSha===hash(raw),'PAIR');return validate(p.state,w)}

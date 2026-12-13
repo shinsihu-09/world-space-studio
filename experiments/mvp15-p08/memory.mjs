@@ -1,3 +1,4 @@
+import {lookup} from '../mvp15-p04-r05/identity-index.mjs';
 // P08 bounded persistent cognition extension. P03/H07 own physiology and receipts.
 // No fabricated autobiographical history: extension starts at the current committed revision.
 import {createHash} from 'node:crypto';
@@ -25,7 +26,7 @@ function validate(s,w){
  return freeze(s)
 }
 export function initializeMind(w,seed=1,influence=true){ok(nat(seed)&&typeof influence==='boolean','OPTIONS');return validate({schema:SCHEMA,worldId:w.life.cognition.worldId,revision:w.revision,seed,influence,initializedAt:w.revision,people:w.life.cognition.people.map(p=>init(p,seed,w.revision)).sort((a,b)=>cmp(a.id,b.id))},w)}
-function get(s,id){const p=s.people.find(x=>x.id===id);ok(p,'IDENTITY');return p}
+function get(s,id){const p=lookup(s.people,id);ok(p,'IDENTITY');return p}
 export function decisionContext(s,id,o,r){
  ok(r===s.revision&&o.id===id,'CONTEXT');const p=get(s,id);ok(p.alive,'DEAD');
  const recall=p.episodes.filter(e=>e.cell===o.cellId&&r-e.revision<=TTL).toSorted((a,b)=>(b.importance-(r-b.revision)/240)-(a.importance-(r-a.revision)/240)||b.revision-a.revision).slice(0,RECALL);

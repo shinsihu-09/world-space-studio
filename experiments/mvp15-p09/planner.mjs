@@ -1,3 +1,4 @@
+import {lookup} from '../mvp15-p04-r05/identity-index.mjs';
 // P09: planning is advisory, the original P03 intent/receipt authority owns all actual effects.
 // Local quote/stock forecasts are conditional, not known future facts.
 import {createHash} from 'node:crypto';
@@ -17,8 +18,8 @@ function validate(s,w){
  }return freeze(s)
 }
 export function initializePlans(w,{influence=true,budget=48}={}){return validate({schema:SCHEMA,worldId:w.life.cognition.worldId,revision:w.revision,influence,budget,people:w.life.cognition.people.map(m=>init(m,w.revision)).sort((a,b)=>cmp(a.id,b.id))},w)}
-function get(s,id){const p=s.people.find(x=>x.id===id);ok(p,'IDENTITY');return p}
-export function planContext(s,psyche,id,r){ok(s.revision===r&&psyche.revision===r,'CLOCK');const p=get(s,id),m=psyche.people.find(x=>x.id===id);ok(p.alive&&m?.alive,'DEAD');
+function get(s,id){const p=lookup(s.people,id);ok(p,'IDENTITY');return p}
+export function planContext(s,psyche,id,r){ok(s.revision===r&&psyche.revision===r,'CLOCK');const p=get(s,id),m=lookup(psyche.people,id);ok(p.alive&&m?.alive,'DEAD');
  return freeze({revision:r,influence:s.influence,budget:s.budget,goal:p.goal,blocked:p.blocked,semantic:m.semantic,trait:m.trait})}
 function current(p,o){return {cash:o.cash??0,food:lots(o.foodKgC,.0002),water:lots(o.waterM3,.0001),skill:Math.floor(p.skill*10000+1e-9),localFood:lots(o.localFoodKgC,.0002),localWater:lots(o.localWaterM3,.0001)}}
 function achieved(s,g){return g.type==='reserve'?s.cash>=g.target:s[g.type==='study'?'skill':g.type]>=g.target}

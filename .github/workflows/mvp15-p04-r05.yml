@@ -1,0 +1,43 @@
+name: R05 exact cognitive generation index evidence
+on:
+  push:
+    branches: [research/mvp15-p04-r05-cognitive-index-20261214]
+    paths: ['experiments/mvp15-p04-r05/**','experiments/mvp15-p08/**','experiments/mvp15-p09/**','experiments/mvp15-p10/**','experiments/mvp15-p11/**','experiments/mvp15-p12/**','.github/workflows/mvp15-p04-r05.yml']
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {n: 100, ticks: 48, scenario: shortage, seed: 29}
+          - {n: 1000, ticks: 12, scenario: normal, seed: 37}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: c47b884da3a7d4dd16dc6d17a9c68a7fe33f0d9d
+          path: baseline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build both pinned trees and verify index
+        run: |
+          set -euo pipefail
+          mkdir -p r05-evidence
+          for root in . baseline; do
+            (cd "$root"; mkdir -p p07-evidence; for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done; node experiments/mvp15-p07-parallel/build-causal.mjs; node experiments/mvp15-p07-parallel/build-belief.mjs; node experiments/mvp15-p08/build.mjs; node experiments/mvp15-p09/build.mjs; node experiments/mvp15-p10/build.mjs; node experiments/mvp15-p11/build.mjs)
+          done
+          node --test experiments/mvp15-p04-r05/index.test.mjs | tee r05-evidence/unit.log
+      - name: Same host alternating independent process pairs
+        run: |
+          set -euo pipefail
+          node experiments/mvp15-p04-r05/bench.mjs ${{ matrix.n }} ${{ matrix.ticks }} ${{ matrix.scenario }} ${{ matrix.seed }} | tee r05-evidence/runtime.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r05-${{ matrix.n }}
+          path: r05-evidence/
