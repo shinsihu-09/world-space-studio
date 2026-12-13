@@ -24,6 +24,11 @@ with sync_playwright() as p:
   assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
   assert not errors
   page.screenshot(path=f'p07-evidence/causal-ui-{width}.png',full_page=True)
+  page.locator('#file').set_input_files('p07-evidence/belief-memory.json')
+  page.wait_for_function("document.querySelector('#memory').children.length===6")
+  assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+  assert not errors
+  page.screenshot(path=f'p07-evidence/memory-ui-{width}.png',full_page=True)
   page.locator('#file').set_input_files({'name':'invalid.json','mimeType':'application/json','buffer':b'{}'})
   page.wait_for_function("document.querySelector('#status').textContent==='입력 오류'")
   assert page.locator('#obs p').count()==0
