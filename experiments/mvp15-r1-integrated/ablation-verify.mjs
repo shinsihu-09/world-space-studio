@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import {createHash} from 'node:crypto';
+import {create} from '../mvp15-cloud-dispatch/session.mjs';import {sourceBundle} from '../mvp15-a2-native-input/profiles.mjs';
+import * as Original from '../mvp15-a3-hocf/engine.mjs';import * as E from './ablation.generated.mjs';
+const scenario=process.argv[2],seed=Number(process.argv[3]),mode=process.argv[4],trial=Number(process.argv[5]),out='r1-ablation-evidence';fs.mkdirSync(out,{recursive:true});assert(os.availableParallelism()<=4&&['group','individual'].includes(mode));
+const native=await create({n:100,scenario,seed}),a=await native.save();for(let i=0;i<24;i++)native.advance(i);const bundle=await sourceBundle(a,await native.save());
+const small=Original.opening(100,scenario,seed,bundle);assert.equal(E.save(E.advance(small,60,'scan',{expanded:true}).state),Original.save(Original.advance(small,60,'scan').state));
+assert.throws(()=>E.advance(small,60,'scan',{expanded:true,fail:true}),/D12_TIME_INJECTED/);assert.equal(small.time,0);
+const start=performance.now(),opening=E.opening(1000000,scenario,seed,bundle),initialized=performance.now();
+const result=E.advance(opening,1440,'scan',{expanded:mode==='individual'}),advanced=performance.now(),raw=E.save(result.state),saved=performance.now();
+const v=E.summary(result.state),s=result.stats;assert.equal(v.active,1000000);assert.equal(s.personActions,v.counts.accepted+v.counts.denied);
+assert.equal(s.transitionCalls,mode==='individual'?s.personActions:s.groupTransitions+s.individualTransitions);
+assert.equal(E.save(E.restore(raw)),raw);if(mode==='group'&&trial===1)assert.equal(raw,Original.save(Original.advance(opening,1440,'scan').state),'PINNED_ORIGINAL');
+const r={status:'D12_ABLATION_PASS',scenario,seed,mode,trial,population:v.population,active:v.active,logicalActions:s.personActions,transitionCalls:s.transitionCalls,atomicPreflights:s.atomicPreflights,individualStateBytes:s.individualStateBytes,individualAudit:s.individualAudit,openingMs:initialized-start,advanceMs:advanced-initialized,saveMs:saved-advanced,totalMs:saved-start,saveBytes:Buffer.byteLength(raw),sha:createHash('sha256').update(raw).digest('hex'),ledger:v.ledger,counts:v.counts,cpu:os.availableParallelism(),peakRSS:process.resourceUsage().maxRSS*1024,scope:'same D12 low-detail rules, same event dispatch, same atomic group settlement, independent numeric person records and one transition call per logical action; not full native AI or independent per-person scheduler; common canonical compressed output'};
+fs.writeFileSync(out+'/'+mode+'-'+trial+'.json',JSON.stringify(r));console.log(JSON.stringify(r));

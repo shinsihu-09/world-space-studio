@@ -1,0 +1,53 @@
+name: D12 million-person controlled individual vs group ablation
+on:
+  push:
+    branches: [integration/mvp15-r1]
+    paths: ['experiments/mvp15-r1-integrated/ablation-*','.github/workflows/mvp15-r1-ablation.yml']
+permissions:
+  contents: read
+jobs:
+  ablation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scenario: normal
+            seed: 37
+          - scenario: shortage
+            seed: 29
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build original and controlled comparison
+        run: |
+          set -euo pipefail
+          mkdir -p p07-evidence
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          node experiments/mvp15-p07-parallel/build-causal.mjs
+          node experiments/mvp15-p07-parallel/build-belief.mjs
+          node experiments/mvp15-p08/build.mjs
+          node experiments/mvp15-p09/build.mjs
+          node experiments/mvp15-p10/build.mjs
+          node experiments/mvp15-p11/build.mjs
+          node experiments/mvp15-r1-integrated/ablation-build.mjs
+      - name: Three paired full-scale trials with alternating order
+        run: |
+          set -euo pipefail
+          cpus=$(python -c 'import os; print(",".join(map(str,sorted(os.sched_getaffinity(0))[:4])))')
+          for trial in 1 2 3; do
+            if [ "$trial" = 2 ]; then modes="individual group"; else modes="group individual"; fi
+            for mode in $modes; do
+              UV_THREADPOOL_SIZE=1 taskset -c "$cpus" timeout 180s node --v8-pool-size=1 --max-old-space-size=1024 experiments/mvp15-r1-integrated/ablation-verify.mjs ${{ matrix.scenario }} ${{ matrix.seed }} "$mode" "$trial"
+            done
+          done
+          node experiments/mvp15-r1-integrated/ablation-report.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d12-ablation-${{ matrix.scenario }}
+          path: r1-ablation-evidence/
+          retention-days: 7

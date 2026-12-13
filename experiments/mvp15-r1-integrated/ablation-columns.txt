@@ -1,0 +1,28 @@
+
+// Individual numeric records persist across the entire simulated day.
+// Metadata (immutable profile, class/control membership) and event dispatcher are shared in both modes.
+// Atomic reservation is identical to original group execution, including group denial during scarcity.
+const dynamic=[...fields,'region','studyEvents','lastKind'];
+const names=[null,...actions];
+class IndividualColumns{
+ constructor(s){this.cols=dynamic.map(()=>new Float64Array(s.population));this.calls=0;this.preflights=0;this.bytes=this.cols.reduce((a,c)=>a+c.byteLength,0);for(const g of s.groups)for(let j=0;j<dynamic.length;j++){const k=dynamic[j],v=k==='lastKind'?names.indexOf(g[k]):g[k];ok(Number.isFinite(v)&&v>=0,'EXPAND_VALUE');this.cols[j].fill(v,g.lo,g.hi)}}
+ override(g,t){this.cols[dynamic.indexOf('next')].fill(t,g.lo,g.hi)}
+ read(p,i){for(let j=0;j<dynamic.length;j++){const k=dynamic[j],v=this.cols[j][i];p[k]=k==='lastKind'?names[v]:v}}
+ write(p,i){for(let j=0;j<dynamic.length;j++){const k=dynamic[j],v=k==='lastKind'?names.indexOf(p[k]):p[k];this.cols[j][i]=v}}
+ execute(s,g,t){
+  if(size(g)===1){this.read(g,g.lo);transition(s,g,t);this.write(g,g.lo);this.calls++;return}
+  ok(low(g)&&!g.detail,'EXPAND_GROUP');
+  // Original transition itself decides the group reservation against a detached region/counter draft.
+  // No real assets or counters change in this preflight.
+  const preview={...g},trial={regions:s.regions.map(r=>({...r})),counts:{...s.counts}};
+  transition(trial,preview,t);this.preflights++;const deny=preview.denied>g.denied;
+  const p={...g};let first=null;
+  for(let i=g.lo;i<g.hi;i++){
+   p.lo=i;p.hi=i+1;this.read(p,i);
+   transition(s,p,t,deny);this.calls++;this.write(p,i);
+   if(first===null)first=dynamic.map(k=>p[k]);
+  }
+  for(let j=0;j<dynamic.length;j++){const k=dynamic[j];ok(first[j]===preview[k],'EXPAND_PREVIEW_'+k);g[k]=first[j]}
+ }
+ audit(s){let n=0;for(const g of s.groups){for(let j=0;j<dynamic.length;j++){const k=dynamic[j],expected=k==='lastKind'?names.indexOf(g[k]):g[k],c=this.cols[j];for(let i=g.lo;i<g.hi;i++)ok(c[i]===expected,'EXPAND_FINAL_'+k)}n+=size(g)}ok(n===s.population,'EXPAND_COVERAGE')}
+}
