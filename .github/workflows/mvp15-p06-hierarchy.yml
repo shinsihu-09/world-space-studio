@@ -1,0 +1,54 @@
+name: P06 synthetic hierarchy actual execution
+on:
+  push:
+    branches: [research/mvp15-p06-hierarchy-20261214]
+    paths: ['experiments/mvp15-p06-hierarchy/**','.github/workflows/mvp15-p06-hierarchy.yml']
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {mode: oracle, n: 1000, ticks: 240}
+          - {mode: scale, n: 10000, ticks: 1440}
+          - {mode: scale, n: 1000000, ticks: 60}
+          - {mode: scale, n: 100000000, ticks: 60}
+          - {mode: bench, n: 10000, ticks: 60}
+    env:
+      N: ${{ matrix.n }}
+      TICKS: ${{ matrix.ticks }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/checkout@v4
+        with:
+          ref: a904e8010f15d1c3a09a2273d67a2b009b9d1d37
+          path: b007
+          persist-credentials: false
+          sparse-checkout: experiments/mvp15-p05-parallel
+      - name: Run actual hierarchy
+        run: |
+          set -euo pipefail
+          mkdir -p p06-hierarchy-evidence
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-p06-hierarchy/verify.mjs ${{ matrix.mode }} | tee p06-hierarchy-evidence/runtime.log
+      - name: Browser
+        if: matrix.mode == 'scale' && matrix.n == 10000
+        run: |
+          set -euo pipefail
+          pip install playwright
+          python -m playwright install chromium
+          python experiments/mvp15-p06-hierarchy/browser.py | tee p06-hierarchy-evidence/browser.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p06-hierarchy-${{ matrix.mode }}-${{ matrix.n }}
+          path: |
+            p06-hierarchy-evidence/
+            experiments/mvp15-p06-hierarchy/
+            .github/workflows/mvp15-p06-hierarchy.yml
