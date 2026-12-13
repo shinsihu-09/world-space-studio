@@ -1,0 +1,44 @@
+name: D06 independent C007 oracle
+on:
+  push:
+    branches: [research/mvp15-independent-validation-20261213]
+    paths: ['.github/workflows/mvp15-independent-validation-c.yml','experiments/mvp15-independent-validation/c-oracle.mjs']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: d1a9d45fcfd8e487924f8a08dd29e54b99dcaf5d
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build pinned P03
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          git diff --exit-code
+      - name: Independent privacy and cognition oracle
+        run: |
+          set -euo pipefail
+          mkdir -p d06-evidence
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-independent-validation/c-oracle.mjs | tee d06-evidence/oracle.log
+          git -C candidate diff --exit-code
+          git rev-parse HEAD > d06-evidence/d-head.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d06-c007-audit
+          path: |
+            d06-evidence/
+            experiments/mvp15-independent-validation/c-oracle.mjs
+            .github/workflows/mvp15-independent-validation-c.yml
