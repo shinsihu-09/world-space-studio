@@ -1,0 +1,18 @@
+{
+ "reference":"26b19404b734f56aa63e232a20dc6fe65d5b4734",
+ "files":{
+ "world-p02.mjs":"3a9a853f672051ded26a420fcbe054f0915e7d1f9bc0283572d648684b151851",
+ "life-c02.mjs":"b4576af3cd35e703388e609305d0073466f7ec5fff5a4114b62090510e3033d6",
+ "policy-c02.mjs":"d54746846d3a94079ddf4a1dde0ce81a1a47248eb9bb7f7c21cfba40acc299e9",
+ "cognition.mjs":"1043a0866c4ee25471adac4bbc3f615d87baa181d703335441fd30235029bd44"},
+ "inputs":{
+ "100-normal":"999b56543728a9affde5754d9efb2933a0501e17a263891fea4e6c17bc9fd469",
+ "100-shock":"a39bb40b421edbc98a797d0bc5c4513415511bfeb71d99410543643086c67545",
+ "100-shortage":"a39ca6da13240ed11e93a61fc36f47f9d0e2ae372792d44ef747a6767d7d96c5",
+ "1000-normal":"8fb1a4e79bf6b7e6b5db10e66344d868a05f636b217849dfa0d5198af64d9c72"},
+ "columns":{"body":{"waterM3":"m3","foodKgC":"kg_C"},"mind":{"hunger":"ratio","thirst":"ratio","fatigue":"ratio","health":"ratio","skill":"ratio"}},
+ "storage":"Float64 finite, signed zero retained until legacy JSON. No null/missing/NaN. Stable append by body ID, separate cognition order. Double to 2048, no reuse. Death retains historical ID. Opaque generation tokens expire on commit.",
+ "ownership":"Single synchronous private writer, checked numeric accessors, undo via before images. Body noncolumns and cognition memories, beliefs, decisions, relations and receipts have one native owner. Snapshot only at external boundaries. Cohort uses native prior-state fallback. No shared schema edits.",
+ "dirty":"First write and net column masks. Side records tracked by actor and by section including wallets, trust, edges, receipts and history. Conservative sections may include unchanged records.",
+ "acceptance":{"seed":1,"warmup":{"shock":2880,"other":60},"consecutive":60,"prefix":[1,2,7,12,24,60],"block":12,"ticks":240,"paired":3,"hash":[240,241],"minWins":2,"minWallReduction":0.05,"maxP95OrRssRegression":0.10,"npmMin":196,"node":22}
+}
