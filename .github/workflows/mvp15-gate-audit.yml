@@ -1,0 +1,55 @@
+name: P05 P07 independent gate audit
+on:
+  push:
+    branches: [research/mvp15-gate-audit-20261214]
+    paths: ['experiments/mvp15-gate-audit/**','.github/workflows/mvp15-gate-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [native, synthetic, p07]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/checkout@v4
+        with:
+          ref: a904e8010f15d1c3a09a2273d67a2b009b9d1d37
+          path: b007
+          sparse-checkout: experiments/mvp15-p05-parallel
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: matrix.mode == 'native'
+        with:
+          run-id: '49087356353'
+          name: p03-soa-1000-90day
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: archived
+      - name: Run independent gate audit
+        run: |
+          set -euo pipefail
+          mkdir -p gate-evidence p07-evidence
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          node experiments/mvp15-p07-parallel/build-causal.mjs
+          node experiments/mvp15-p07-parallel/build-belief.mjs
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-gate-audit/verify.mjs ${{ matrix.mode }} | tee gate-evidence/runtime.log
+      - name: Existing B007 authority, storage and process-crash tests
+        if: matrix.mode == 'synthetic'
+        run: |
+          set -euo pipefail
+          timeout 120s node --max-old-space-size=1024 --test b007/experiments/mvp15-p05-parallel/{authority,dynamic,partition,social,guarded-store}.test.mjs | tee gate-evidence/b007.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gate-audit-${{ matrix.mode }}
+          path: |
+            gate-evidence/
+            experiments/mvp15-gate-audit/
+            .github/workflows/mvp15-gate-audit.yml
