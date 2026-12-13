@@ -1,0 +1,56 @@
+name: Q4 panel
+on:
+  push:
+    branches: [integration/mvp15-r1]
+    paths: ['.github/workflows/q-panel.yml']
+jobs:
+  panel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: q4
+          run-id: 49180200998
+          github-token: ${{ github.token }}
+          path: paired
+      - uses: actions/download-artifact@v4
+        with:
+          name: q-columns
+          run-id: 49180385027
+          github-token: ${{ github.token }}
+          path: checks
+      - uses: actions/download-artifact@v4
+        with:
+          name: q-nature
+          run-id: 49180454540
+          github-token: ${{ github.token }}
+          path: modules
+      - uses: actions/download-artifact@v4
+        with:
+          name: q-blocks
+          run-id: 49180580350
+          github-token: ${{ github.token }}
+          path: blocks
+      - name: Test research and native reports across three viewports
+        run: |
+          set -euo pipefail
+          python experiments/mvp15-r1-integrated/q-report.py paired checks modules report.json blocks
+          pip install playwright
+          python -m playwright install chromium
+          if ! fc-list :lang=ko | grep -q . ; then
+            sudo apt-get update -qq
+            sudo apt-get install -y fonts-noto-cjk
+          fi
+          cpus=$(python -c 'import os; print(",".join(map(str,sorted(os.sched_getaffinity(0))[:4])))')
+          taskset -c "$cpus" python experiments/mvp15-r1-integrated/d12-browser.py report.json ui-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: q-ui
+          path: ui-evidence/
+          retention-days: 7

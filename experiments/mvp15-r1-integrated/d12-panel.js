@@ -61,18 +61,18 @@ function showD12(data){
 }
 
 function showV2(data){
- const third=data.format==='W-D12-03',mode=third?'third':'second'
+ const fourth=data.format==='W-D12-04',third=data.format==='W-D12-03'||fourth,mode=fourth?'fourth':third?'third':'second'
  const out=document.getElementById('out'),status=document.getElementById('status')
  if(data.goal!==100000||data.cases.length!==4||data.checkpoints.length!==3)throw Error()
  const fmt=(n,p=0)=>{if(!Number.isFinite(n)||n<0)throw Error();return n.toLocaleString('ko-KR',{minimumFractionDigits:p,maximumFractionDigits:p})}
  for(const [i,x] of data.cases.entries()){
   if(x.profile!==(i<2?'approved':'legacy')||x.seed!==(i%2?29:37)||x.summary.active!==1000000||x.stats.personActions!==x.summary.counts.accepted+x.summary.counts.denied)throw Error()
   for(const k of ['compute','total','durable','withInput']){
-   if(third&&(x.v2[k]!==x.results.second[k].median/x.results.third[k].median||
-     x.gain.full!==x.results.individual.full.median/x.results.third.full.median||
+   if(third&&(x.v2[k]!==x.results.second[k].median/x.results[mode][k].median||
+     x.gain.full!==x.results.individual.full.median/x.results[mode].full.median||
      x.stats.layeredCalls+x.stats.privateSteps!==x.stats.groupTransitions+x.stats.individualTransitions))throw Error()
    if(x.gain[k]!==x.results.individual[k].median/x.results[mode][k].median||
-    x.algorithm[k]!==x.results.first[k].median/x.results[mode][k].median)throw Error()
+    x.algorithm[k]!==x.results[fourth?'third':'first'][k].median/x.results[mode][k].median)throw Error()
   }
  }
  function el(p,k,t='',c=''){const v=document.createElement(k);v.textContent=t;v.className=c;p.append(v);return v}
@@ -87,8 +87,8 @@ function showV2(data){
   const a=sec('100만 명 · 24시간')
   el(a,'div',fmt(x.gain.compute,2)+'배','gain')
   el(a,'p','개인별 계산 대비 · 표준 저장 포함 '+fmt(x.gain.total,2)+'배')
-  line(a,'같은 분포의 1차 대비',fmt(x.algorithm.compute,3)+'배')
-  for(const [k,t] of [['individual','개인별'],['first','1차 계층'],['second','2차 연산'],...(third?[['third','3차 수학 전이']]:[])]){
+  line(a,fourth?'같은 분포의 3차 대비':'같은 분포의 1차 대비',fmt(x.algorithm.compute,3)+'배')
+  for(const [k,t] of [['individual','개인별'],...(fourth?[]:[['first','1차 계층']]),['second','2차 연산'],...(third?[['third','3차 수학 전이']]:[]),...(fourth?[['fourth','4차 동치 열']]:[])]){
    const ms=x.results[k].compute.median
    line(a,t,fmt(ms,2)+' ms')
    el(el(a,'div','','track'),'div','','fill').style.width=100*ms/x.results.individual.compute.median+'%'
@@ -111,7 +111,7 @@ function showV2(data){
    line(a,'입력부터 복원까지',fmt(x.gain.full,2)+'배')
    const ir=sec('수학 전이와 경계')
    line(ir,'전체 실행',fmt(r.full.median,1)+' ms')
-   line(ir,'1차 대비',fmt(x.algorithm.compute,3)+'배')
+   line(ir,fourth?'3차 대비':'1차 대비',fmt(x.algorithm.compute,3)+'배')
    line(ir,'기존 전이 호출',fmt(s.layeredCalls))
    line(ir,'구간식으로 줄인 반복',fmt(s.powers))
    line(ir,'전용 처리 / 조건 검사',fmt(s.privateSteps)+' / '+fmt(s.guards))
@@ -120,9 +120,21 @@ function showV2(data){
    line(ir,'위험 / 목표 / 불확실성', [s.risk,s.goals,s.uncertain].map(n=>fmt(n)).join(' / '))
    el(ir,'p','처리 경로 선택 시점의 신호 누계입니다. 개인 등급과 역할은 보존합니다.')
    const md=sec('독립 모듈 실측')
+   if(fourth){
+    line(ir,'일괄 처리 행 / 묶음',fmt(s.vectorRows)+' / '+fmt(s.vectorBatches))
+    line(ir,'최대 폭',fmt(s.maxWidth))
+    line(ir,'공통 값 / 조회',fmt(s.compiledValues)+' / '+fmt(s.featureLookups))
+    line(ir,'계산 CPU 시간',fmt(r.cpuMs.median,2)+' ms')
+    el(ir,'p','한 번의 전진에서만 동치 열을 사용합니다. 행동 후 개인별 시간 차이를 다시 씁니다. 조회 횟수는 생략된 행동 수와 다릅니다.')
+    for(const k of ['water','bio'])line(md,k==='water'?'물순환':'물질 장부',fmt(m[k].base,1)+' → '+fmt(m[k].compiled,1)+' ms')
+    line(md,'지역 연산 1·2·4',[1,2,4].map(k=>fmt(m.workers[k],0)).join(' / ')+' ms')
+    line(md,'독립 구간',fmt(m.blocks))
+    el(md,'p','별도 신규 분포 연구 실행입니다. 작업자 시작과 전송을 포함하며 전체 배율에 합산하지 않습니다.')
+   }else{
    for(const k of ['P09','P10'])line(md,k+' 기존 / 후보',fmt(m[k].base,2)+' / '+fmt(m[k].candidate,2)+' ms')
    line(md,'W02 실행 스레드 1·2·4',[1,2,4].map(k=>fmt(w[k],1)).join(' / ')+' ms')
    el(md,'p','W02는 24개 시간 구간의 생태계 계산입니다. 작업자 시작과 전달을 포함하며 인구 전체 배율에 합산하지 않습니다.')
+   }
   }
   const c=sec('등급별 활동 인구')
   const table=el(c,'table'),h=el(table,'tr')
@@ -142,5 +154,5 @@ function showV2(data){
  for(const [i,title] of ['신규 정상','신규 부족','기존 정상','기존 부족'].entries()){
   const b=el(tabs,'button',title);b.onclick=()=>render(i)
  }
- render(0);status.textContent=third?'3차 실측 · 동일 호스트 48회 대조':'2차 실측 · 동일 호스트 36회 대조'
+ render(0);status.textContent=fourth?'4차 연구판 · 동일 호스트 48회 대조':third?'3차 실측 · 동일 호스트 48회 대조':'2차 실측 · 동일 호스트 36회 대조'
 }
