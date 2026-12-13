@@ -1,0 +1,50 @@
+name: MVP1.5 P03 archived balance diagnostic
+on:
+  push:
+    branches: [research/mvp15-p03-balance-diagnostic-20261213]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node experiments/w02-renewal/build.mjs
+          node experiments/w09-recovery/build.mjs
+          node experiments/mvp15-p03/build.mjs
+          node --check experiments/mvp15-p03/replay.mjs
+          timeout 120s node experiments/mvp15-p03/replay.mjs smoke
+  replay:
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Retrieve exact archived checkpoint and original daily evidence
+        uses: actions/download-artifact@v4
+        with:
+          run-id: '48963044727'
+          name: w11-scale-ledger-1000
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: archived
+      - name: Restore source and replay only to first failure or day 25
+        run: |
+          node experiments/w02-renewal/build.mjs
+          node experiments/w09-recovery/build.mjs
+          node experiments/mvp15-p03/build.mjs
+          node --max-old-space-size=1536 experiments/mvp15-p03/replay.mjs archived
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p03-diagnostic-evidence
+          path: p03-evidence/
+          if-no-files-found: warn
