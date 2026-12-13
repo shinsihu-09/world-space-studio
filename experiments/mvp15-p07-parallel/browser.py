@@ -1,5 +1,7 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
+import subprocess
+assert 'Noto Sans CJK KR' in subprocess.check_output(['fc-list',':','family'],text=True), 'Korean font missing'
 with sync_playwright() as p:
  b=p.chromium.launch(headless=True)
  for width,height in [(1280,900),(768,1024),(390,844)]:
@@ -12,6 +14,9 @@ with sync_playwright() as p:
   assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
   assert not errors
   page.screenshot(path=f"p07-evidence/ui-{width}.png",full_page=True)
+  page.locator('#file').set_input_files({'name':'invalid.json','mimeType':'application/json','buffer':b'{}'})
+  page.wait_for_function("document.querySelector('#status').textContent==='입력 오류'")
+  assert page.locator('#obs p').count()==0
   page.close()
  b.close()
 print("P07_UI_3_VIEWPORT_PASS")
