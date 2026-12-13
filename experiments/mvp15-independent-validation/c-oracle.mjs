@@ -18,7 +18,7 @@ mkdirSync('d06-evidence',{recursive:true});
 const rows=[],findings=[],start=performance.now();let peak=0;
 const guard=()=>{peak=Math.max(peak,process.memoryUsage.rss());assert(peak<Math.min(1.5*2**30,.7*os.freemem()));assert(performance.now()-start<100000)};
 function test(name,f){f();rows.push({name,status:'PASS'});guard()}
-const obs=(r,cell='A',neighbor={cellId:'B',risk:.2})=>({worldId:'w',revision:r,people:[{id:'a',cellId,neighbor}]});
+const obs=(r,cell='A',neighbor={cellId:'B',risk:.2})=>({worldId:'w',revision:r,people:[{id:'a',cellId:cell,neighbor}]});
 test('belief exact confidence and expiry at age 3',()=>{let p=prepare(obs(0),null);for(let r=1;r<=3;r++){p=prepare(obs(r),p.belief,{hideA:true});assert.equal(p.diagnostics[0].selected?.confidence??null,r<3?.8**r:null);assert.equal(p.observation.people[0].neighbor?.risk??null,r<3?.2:null)}});
 test('low-trust report not converted to confident action input',()=>{let p=prepare(obs(0),null);for(let r=1;r<=3;r++)p=prepare(obs(r),p.belief,{hideA:true});p=prepare(obs(4),p.belief,{hideA:true,reports:[{agentId:'a',cellId:'A',neighborId:'B',risk:0,revision:4,source:'unverifiedReport'}]});assert.equal(p.observation.people[0].neighbor,null);assert.equal(p.diagnostics[0].selected,null)});
 test('foreign route, stale report, unknown actor rejected',()=>{const p=prepare(obs(0),null);for(const x of [{neighborId:'C'},{revision:0},{agentId:'foreign'}])assert.throws(()=>prepare(obs(1),p.belief,{hideA:true,reports:[{agentId:'a',cellId:'A',neighborId:'B',risk:0,revision:1,source:'coordinatorReport',...x}]}))});
