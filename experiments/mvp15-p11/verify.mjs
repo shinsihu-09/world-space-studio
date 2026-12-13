@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import {mkdirSync,writeFileSync,readFileSync,readdirSync} from 'node:fs';import {join} from 'node:path';import os from 'node:os';import * as B from '../w09-recovery/generated/world-p03.mjs';
-import {openSession} from '../mvp15-p07-session/session.mjs';import {privateTransfer} from '../w07-society/society.mjs';import {contractOptions} from './contracts.mjs';
+import {openSession} from '../mvp15-p07-session/session.mjs';import {privateTransfer} from '../w07-society/society.mjs';import {contractBid,contractOptions} from './contracts.mjs';
 const out='p11-evidence';mkdirSync(out,{recursive:true});const start=performance.now(),mode=process.argv[2],rows=[];
 const num=p=>{try{const x=readFileSync(p,'utf8').trim();return /^\d+$/.test(x)?Number(x):Infinity}catch{return Infinity}};
 const cg=num('/sys/fs/cgroup/memory.max'),used=num('/sys/fs/cgroup/memory.current'),cap=Math.min(2**31,Math.floor(.7*os.freemem()),Number.isFinite(cg)&&Number.isFinite(used)?Math.floor(.7*(cg-used)):Infinity);let peak=0;function guard(){peak=Math.max(peak,process.memoryUsage().rss);assert(peak<Math.min(cap,1.5*2**30)&&process.resourceUsage().maxRSS*1024<cap);assert(performance.now()-start<115000)}
@@ -16,6 +16,12 @@ function audit(prev,next,w,old,learned){const oldOffers=new Map(prev.offers.map(
  ledger(w);return {paid,settled,offers:next.offers.length,declined:outcomes.filter(x=>x.status==='declined').length,failed:outcomes.filter(x=>x.status==='failed').length}
 }
 if(mode==='live'){
+ const person={id:'H2',alive:true,health:1,hunger:.2,thirst:.2},offer={id:'H1:H2:0',sponsor:'H1',worker:'H2',cell:'A',issued:0,expires:1,price:1,task:'work',source:'public-demonstration'},obs={id:'H2',cellId:'A',risk:0,ageDays:8000,p11:{revision:0,influence:true,offer,trust:.5}},choices=[{kind:'rest',score:.5,amount:0,unit:null},{kind:'work',score:.25,amount:0,unit:null}];
+ const low=contractOptions(contractBid(choices,person,obs),person,obs).find(a=>a.p11);
+ const highObs={...obs,p11:{...obs.p11,offer:{...offer,price:3}}},high=contractOptions(contractBid(choices,person,highObs),person,highObs).find(a=>a.p11);
+ assert.equal(low.kind,'rest');assert(!low.p11.accepted);assert.equal(high.kind,'work');assert(high.p11.accepted);
+ const dangerous={...highObs,risk:.9},guarded=contractOptions(contractBid(choices,person,dangerous),person,dangerous).find(a=>a.p11);assert.equal(guarded.kind,'rest');assert(!guarded.p11.accepted);assert.deepEqual(choices,[{kind:'rest',score:.5,amount:0,unit:null},{kind:'work',score:.25,amount:0,unit:null}]);
+ console.log('P11_PRICE_CONSENT_BOUNDARY_PASS');
  for(const [n,seed,ticks,scenario,society] of [[100,17,64,'normal','infrastructure'],[100,29,64,'shortage','welfare'],[100,37,64,'normal','fragmented']]){
   const w=B.createVillage(n,scenario,'normal','normal',society,'adaptive','normal',seed),raw=await B.save(w),o=opts(seed),base=await openSession(raw,o),neutral=await openSession(raw,{...o,cooperation:{initialize:true,influence:false}}),active=await openSession(raw,{...o,cooperation:{initialize:true}});
   let prev=decode(await active.save()),old=w,paid=0,settled=0,offered=0,declined=0,failed=0,changed=0,baseWall=0,activeWall=0,example=null;const h=active.bind(key(w,w.life.people[0].id));

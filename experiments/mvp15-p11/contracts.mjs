@@ -21,13 +21,24 @@ function validate(s,w){
 }
 export function initializeContracts(w,{influence=true}={}){return validate({schema:SCHEMA,worldId:w.life.cognition.worldId,revision:w.revision,started:w.revision,influence,people:w.life.cognition.people.map(init).sort((a,b)=>cmp(a.id,b.id)),offers:[],history:[]},w)}
 export function contractContext(s,id,r){ok(s.revision===r,'CLOCK');const p=s.people.find(x=>x.id===id);ok(p?.alive,'ALIVE');const offer=s.offers.find(o=>o.worker===id)??null;return freeze({revision:r,influence:s.influence,offer,trust:p.trust})}
-export function contractOptions(options,p,o){
+// First score an offer using the same current feasible candidates; the P09 planner sees this
+// incentive as part of its opportunity cost. After planning, finalize consent against the actual
+// winner. Never change a selected P09 trace, never modify essential scores or action amounts.
+export function contractBid(options,p,o){
  const c=o.p11;if(!c?.influence||!c.offer)return options;const f=c.offer;ok(validOffer(f,c.revision)&&f.worker===p.id&&o.cellId===f.cell,'CONTEXT');
  const top=[...options].sort((a,b)=>b.score-a.score||cmp(a.kind,b.kind))[0],work=options.find(a=>a.kind==='work'),guard=(o.risk??.5)>=.5||p.health<.5||p.hunger>=.7||p.thirst>=.7||options.some(a=>!['work','rest','study','observe'].includes(a.kind)&&a.score>=1.4),gap=work?Math.max(0,top.score-work.score):null,utility=.12*f.price+.10*c.trust;
- // Worker independently accepts only if currently eligible and the payment compensates modeled opportunity.
- const accepted=!guard&&o.ageDays>=6570&&!!work&&top.kind==='work'&&gap<=utility;
- const winner=accepted?work:top,trace=freeze({id:f.id,revision:c.revision,worker:p.id,accepted,baseline:top.kind,gap,utility,reason:accepted?'consent':guard?'critical':!work?'unavailable':'opportunity'});
- return options.map(a=>a.kind===winner.kind?{...a,score:accepted&&a.kind!==top.kind?top.score+1e-6:a.score,p11:trace}:a)
+ const eligible=!guard&&o.ageDays>=6570&&!!work&&gap<=utility;
+ const bid=freeze({id:f.id,revision:c.revision,worker:p.id,eligible,baseline:top.kind,gap,utility,reason:eligible?'eligible':guard?'critical':!work?'unavailable':'opportunity'});
+ // One immutable offer and one bounded incentive, with an auditable original score.
+ return options.map(a=>({...a,score:a.score+(a.kind==='work'&&eligible?utility:0),p11Bid:bid}))
+}
+export function contractOptions(options,p,o){
+ const c=o.p11;if(!c?.influence||!c.offer)return options;
+ const top=[...options].sort((a,b)=>b.score-a.score||cmp(a.kind,b.kind))[0],bid=top.p11Bid;
+ ok(bid?.id===c.offer.id&&bid.worker===p.id,'BID');
+ const accepted=bid.eligible&&top.kind==='work';
+ const trace=freeze({id:bid.id,revision:c.revision,worker:p.id,accepted,baseline:bid.baseline,gap:bid.gap,utility:bid.utility,reason:accepted?'consent':bid.eligible?'plan-conflict':bid.reason});
+ return options.map(a=>a.kind===top.kind?{...a,p11:trace}:a)
 }
 export function settleContracts(s,previous,next){
  validate(s,previous);ok(next.revision===previous.revision+1,'CLOCK');

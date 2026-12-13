@@ -1,7 +1,7 @@
 name: P11 cooperation and contract acceptance candidate
 on:
   push:
-    branches: [research/mvp15-p11-contracts-20261214]
+    branches: [research/mvp15-p11-negotiation-20261214]
     paths: ['experiments/mvp15-p11/**','experiments/mvp15-p07-session/**','.github/workflows/mvp15-p11.yml']
 permissions:
   contents: read
