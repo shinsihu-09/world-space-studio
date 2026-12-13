@@ -51,3 +51,6 @@ audit=swap(audit,'./v3-runtime.generated.mjs','./v3-resident.generated.mjs')
 audit=swap(audit,'s=r.state',`assert.equal(r.stats.layeredCalls+r.stats.privateSteps,r.stats.individualTransitions+r.stats.groupTransitions)
  s=r.state`)
 emit('audit',audit)
+const trial=swap(read('v3-trial.generated'),':V.advance(s,t)',":mode==='second'?Second.advance(s,t):V.advance(s,t)")
+emit('trial',"import * as Second from './v2-layers-runtime.generated.mjs'\n"+trial+
+ "\nassert(['individual','first','second','third'].includes(mode));assert.equal('layeredCalls' in stats,mode==='third')\n")

@@ -1,4 +1,4 @@
-name: D12 third paired trials
+name: D12 third verified dispatch
 on:
   push:
     branches: [integration/mvp15-r1]
@@ -38,5 +38,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: third
+          name: third-verified
           path: results/*.json
