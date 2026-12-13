@@ -1,0 +1,45 @@
+name: Q4 column audit and factorial
+on:
+  push:
+    branches: [integration/mvp15-r1]
+    paths: ['.github/workflows/q-columns.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          set -euo pipefail
+          R=experiments/mvp15-r1-integrated
+          c=$(python -c 'import os;print(",".join(map(str,sorted(os.sched_getaffinity(0))[:4])))')
+          export UV_THREADPOOL_SIZE=1
+          mkdir results
+          taskset -c "$c" bash $R/layers-build.sh
+          node $R/v2-build.mjs
+          node $R/v3-build.mjs
+          node $R/v3-fields.mjs
+          node $R/q-build.mjs
+          node $R/q-store.mjs
+          node $R/q-ablate.mjs
+          for seed in 37 29 53;do taskset -c "$c" timeout 180 node $R/q-audit.generated.mjs $seed > results/$seed.json;done
+          for s in normal shortage;do
+            for i in 1 2 3;do
+              sequence='ref table clock joint'
+              if [ "$i" = 2 ];then sequence='joint clock table ref';fi
+              for m in $sequence;do
+                taskset -c "$c" timeout 180 node --v8-pool-size=1 --max-old-space-size=1024 $R/q-$m-trial.generated.mjs $s approved $m $i
+              done
+            done
+            python -c "import glob,json;a=[json.load(open(p)) for p in glob.glob('results/$s-*.json')];assert len(a)==12 and all(len({r[k] for r in a})==1 for k in ['initial','final','next','host'])"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: q-columns
+          path: results/*.json
