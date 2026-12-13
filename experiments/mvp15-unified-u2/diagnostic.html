@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>세계 제작실 통합 진단</title>
+<style>
+body { margin: 0; background: #f5f7fa; color: #152133; font: 16px/1.55 system-ui, sans-serif; }
+main { max-width: 42rem; margin: 2rem auto; padding: 0 1rem; }
+h1 { margin-bottom: 1rem; font-size: clamp(1.5rem, 4vw, 2rem); }
+dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .75rem 1rem;
+     padding: 1rem; background: white; border: 1px solid #d4dce7; border-radius: .5rem; }
+[hidden] { display: none; }
+dt, dd { margin: 0; overflow-wrap: anywhere; }
+dd { font-variant-numeric: tabular-nums; }
+</style>
+<script type="module" src="/diagnostic.js"></script>
+</head>
+<body>
+<main>
+  <h1>세계 제작실 통합 진단</h1>
+  <p role="status" id="status">저장본을 읽는 중입니다.</p>
+  <dl id="summary" hidden>
+    <dt>세계 ID</dt><dd id="worldId"></dd>
+    <dt>저장 세대</dt><dd id="revision"></dd>
+    <dt>시뮬레이션 시각 (µs)</dt><dd id="tickUs"></dd>
+    <dt>활동 인구</dt><dd id="population"></dd>
+    <dt>지역별 인구</dt><dd id="byCell"></dd>
+    <dt>전체 가구</dt><dd id="households"></dd>
+    <dt>지역 횡단 가구</dt><dd id="crossRegionHouseholds"></dd>
+    <dt>좌표·거리·시야</dt><dd id="metricGeometry"></dd>
+  </dl>
+</main>
+</body>
+</html>
