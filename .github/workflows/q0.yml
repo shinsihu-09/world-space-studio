@@ -1,0 +1,57 @@
+name: D12 Q0 regression and control
+on:
+  push:
+    branches: [integration/mvp15-r1]
+    paths: ['.github/workflows/q0.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Original decision oracle, native recovery and ecosystem integration
+        run: |
+          set -euo pipefail
+          R=experiments/mvp15-r1-integrated
+          cpus=$(python -c 'import os; print(",".join(map(str,sorted(os.sched_getaffinity(0))[:4])))')
+          taskset -c "$cpus" bash $R/layers-build.sh
+          node $R/v2-build.mjs
+          node $R/v3-build.mjs
+          mkdir linked-evidence
+          taskset -c "$cpus" node $R/v3-heat.mjs >linked-evidence/heat22.log
+          for seed in 37 29 53; do taskset -c "$cpus" timeout 180 node $R/v3-audit.generated.mjs "$seed" >linked-evidence/$seed.json; done
+          taskset -c "$cpus" node $R/v2-native.mjs
+          for s in shortage normal; do taskset -c "$cpus" timeout 180 node $R/v3-eco.mjs "$s" >linked-evidence/$s.log; done
+      - uses: actions/setup-node@v4
+        if: always()
+        with:
+          node-version: '24.24.0'
+      - if: always()
+        run: |
+          cpus=$(python -c 'import os; print(",".join(map(str,sorted(os.sched_getaffinity(0))[:4])))')
+          taskset -c "$cpus" node experiments/mvp15-r1-integrated/v3-heat.mjs >linked-evidence/heat24.log
+          taskset -c "$cpus" node experiments/mvp15-r1-integrated/v2-native.mjs >linked-evidence/runtime.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: q0-audit
+          path: linked-evidence/
+          retention-days: 7
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Bounded groups of original regression tests
+        run: |
+          set -euo pipefail
+          cpus=$(python -c 'import os; print(",".join(map(str,sorted(os.sched_getaffinity(0))[:4])))')
+          taskset -c "$cpus" bash experiments/mvp15-r1-integrated/linked-regression.sh
