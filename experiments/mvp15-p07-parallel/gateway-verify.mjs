@@ -7,7 +7,7 @@ const start=performance.now(),out='p07-gateway-evidence';mkdirSync(out,{recursiv
 const rows=[];let example=null,peak=0;
 const num=p=>{try{let x=readFileSync(p,'utf8').trim();return /^\d+$/.test(x)?Number(x):Infinity}catch{return Infinity}};
 const cg=num('/sys/fs/cgroup/memory.max'),used=num('/sys/fs/cgroup/memory.current'),cap=Math.min(2**31,Math.floor(.7*os.freemem()),Number.isFinite(cg)&&Number.isFinite(used)?Math.floor(.7*(cg-used)):Infinity);
-const guard=()=>{peak=Math.max(peak,process.memoryUsage().rss());assert(peak<Math.min(cap,1.5*2**30));assert(performance.now()-start<115000)};
+const guard=()=>{peak=Math.max(peak,process.memoryUsage().rss);assert(peak<Math.min(cap,1.5*2**30));assert(performance.now()-start<115000)};
 function ledger(w){const m=B.metrics(w);assert.equal(m.population,w.life.initial.population+m.births-m.deaths);for(const v of Object.values(m.balance))assert(Math.abs(v)<1e-6);assert.equal(m.economy.currencyResidual,0);assert.equal(m.economy.creditResidual,0);assert.equal(m.city.materialResidual,0);assert.equal(m.city.energyResidualJ,0)}
 const key=(g,id)=>({namespace:'P03_NATIVE',worldId:g.summary().worldId,agentId:id});
 for(const [n,scenario,seed,ticks] of [[100,'normal',1,12],[100,'shortage',2,12],[100,'shortage',3,12],[100,'shock',1,12],[1000,'shortage',2,8]]){
