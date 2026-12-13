@@ -4,6 +4,7 @@ import {createAuthorityChannel} from './channel.mjs';
 import {createSocialChannel} from './social.mjs';
 import {project,beliefs} from './observation.mjs';
 import {admitGeometry,geometryDescriptor} from './geometry.mjs';
+import {buildPopulation} from '../mvp15-p05-native-integration/population-index.mjs';
 const check=(x,k)=>{if(!x)throw Error('P07_GATEWAY_'+k)};
 const freeze=x=>{if(x&&typeof x==='object'&&!Object.isFrozen(x)){Object.values(x).forEach(freeze);Object.freeze(x)}return x};
 export async function openGateway(raw,{maxObservers=128,limit=32,geometryProvider=null}={}){
@@ -14,7 +15,7 @@ export async function openGateway(raw,{maxObservers=128,limit=32,geometryProvide
  let living=live(world);
  check(geometryProvider===null||typeof geometryProvider==='function','GEOMETRY_PROVIDER');
  const geometryFor=w=>admitGeometry(w,geometryProvider===null?null:geometryProvider(geometryDescriptor(w)));
- let geometry=geometryFor(world);
+ let geometry=geometryFor(world),population=buildPopulation(world);
  function view(id,obs,prior,feedback,social,frame){
   const geo=frame.observe(id);const observation=geo.position===null?obs:freeze({...obs,spatialResolution:'explicit synthetic metric model',facts:[...obs.facts,...geo.facts]});
   return freeze({identity:{namespace:'P03_NATIVE',worldId,agentId:id},revision:obs.revision,tick:obs.tick,region:{id:obs.cellId,resolution:'cell'},metricPosition:geo.position,metricDistance:null,lineOfSight:geo.position===null?'unknown':'modeled',geometry:geo,observation,belief:beliefs(prior,observation),feedback,social,sourceScope:geo.position===null?'trusted coordinator; regional visibility fixture; not metric sight or authentication':'trusted coordinator; explicit synthetic geometry; regional social events are not metric sight'});
@@ -40,7 +41,7 @@ export async function openGateway(raw,{maxObservers=128,limit=32,geometryProvide
   const caps=new Map([...active.keys()].map(id=>[id,[native.bind(id),social.bind(id)]]));
   const next=B.advance(world),nextLiving=live(next);
   native.advance(next);social.advance(next);
-  const nextGeometry=geometryFor(next);
+  const nextGeometry=geometryFor(next),nextPopulation=buildPopulation(next);
   const staged=new Map();
   for(const [id,record] of active){
    if(!nextLiving.has(id))continue;
@@ -49,10 +50,11 @@ export async function openGateway(raw,{maxObservers=128,limit=32,geometryProvide
    staged.set(id,view(id,a.observation,record.view.belief,a.feedback,b,nextGeometry));
   }
   // No caller callback or mutable receipt object crosses this boundary.
-  world=next;living=nextLiving;geometry=nextGeometry;
+  world=next;living=nextLiving;geometry=nextGeometry;population=nextPopulation;
   for(const [id,r] of active){if(!staged.has(id)){active.delete(id);handles.delete(r.handle)}else r.view=staged.get(id)}
   return summary();
  }
  function summary(){return freeze({worldId,revision:world.revision,population:living.size,activeObservers:active.size,maxObservers,metricGeometry:geometry.mode,beliefPersistence:'session-only; new capability after restore'})}
- return Object.freeze({open,close,advanceOne,summary,save:()=>B.save(world)});
+ // Population queries belong exclusively to the trusted coordinator, never an agent handle.
+ return Object.freeze({open,close,advanceOne,summary,save:()=>B.save(world),population:()=>population.summary(),person:key=>population.person(key),household:key=>population.household(key),region:key=>population.region(key),cohorts:()=>population.cohorts()});
 }
