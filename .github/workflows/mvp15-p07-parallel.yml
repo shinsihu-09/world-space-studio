@@ -17,9 +17,14 @@ jobs:
         run: |
           mkdir -p p07-evidence
           set -o pipefail
-          timeout 120s node --test experiments/mvp15-p07-parallel/observation.test.mjs | tee p07-evidence/unit.log
+          timeout 120s node --test experiments/mvp15-p07-parallel/*.test.mjs | tee p07-evidence/unit.log
           for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
           timeout 120s node --max-old-space-size=1024 experiments/mvp15-p07-parallel/integration.mjs | tee p07-evidence/integration.log
+      - name: Multitick feedback and regression
+        run: |
+          set -o pipefail
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-p07-parallel/feedback.mjs | tee p07-evidence/feedback.log
+          npm test | tee p07-evidence/regression.log
       - name: Browser
         run: |
           sudo apt-get update -qq
