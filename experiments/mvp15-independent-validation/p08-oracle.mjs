@@ -28,7 +28,9 @@ for(const [seed,scenario] of [[61,'normal'],[73,'normal'],[89,'shortage']]){
    // current pre-tick regional risk may differ, so establish eligibility from winning non-essential
    // score and known alternative score shift via an isolated no-memory counterfactual below.
    const critical=r.alternatives.some(x=>essential.includes(x.kind)&&x.score>=.8);
-   if(!critical&&r.cellId==='B'&&scenario==='normal'){
+   assert.equal(choose(r.alternatives),r.kind);
+   const actualRisk=world.life.sites.find(site=>site.id===r.cellId).risk;
+   if(!critical&&actualRisk<.5&&r.cellId==='B'&&scenario==='normal'){
     eligible++;
     const noMemory={work:(p.trait.industry-.5)*.9-p.affect.stress*.1,rest:(p.trait.restPreference-.5)*.9+p.affect.stress*.1,study:(p.trait.studyPreference-.5)*.9-p.affect.stress*.1,observe:(p.trait.curiosity-.5)*.5};
     const noHistory=r.alternatives.map(x=>({...x,score:flex.includes(x.kind)?x.score-q.work.bias[x.kind]+clamp(noMemory[x.kind],-.6,.6):x.score}));
