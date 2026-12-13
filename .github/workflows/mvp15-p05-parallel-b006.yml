@@ -28,3 +28,7 @@ jobs:
             timeout --kill-after=5s 120s node --max-old-space-size=1024 "$script"
           done
           python -m py_compile p03-audit.py p03-audit.test.py
+      - name: Portable native view contract (synthetic fixture only)
+        run: |
+          python -m py_compile native-view.py native-view.test.py native-view-smoke.test.py
+          timeout --kill-after=5s 120s python native-view-smoke.test.py
