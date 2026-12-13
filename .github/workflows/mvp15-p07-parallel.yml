@@ -38,6 +38,10 @@ jobs:
         run: |
           set -o pipefail
           timeout 120s node --max-old-space-size=1024 experiments/mvp15-p07-parallel/fusion-experiment.mjs | tee p07-evidence/fusion.log
+      - name: Social visibility and private-state noninterference
+        run: |
+          set -o pipefail
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-p07-parallel/social-experiment.mjs | tee p07-evidence/social.log
       - name: Existing regression suite
         run: |
           set -o pipefail
