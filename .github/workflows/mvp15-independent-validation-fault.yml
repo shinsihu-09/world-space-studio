@@ -2,7 +2,7 @@ name: D04 independent fault audit
 on:
   push:
     branches: [research/mvp15-independent-validation-20261213]
-    paths: ['.github/workflows/mvp15-independent-validation-fault.yml']
+    paths: ['.github/workflows/mvp15-independent-validation-fault.yml', 'experiments/mvp15-independent-validation/fault-audit.mjs']
 permissions:
   contents: read
   actions: read
