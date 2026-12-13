@@ -1,0 +1,33 @@
+name: P12 independent working-baseline and native experiment audit
+on:
+  push:
+    branches: [research/mvp15-p12-independent-20261214]
+    paths: ['experiments/mvp15-p12/functional.mjs','experiments/mvp15-p12/functional-audit.py','.github/workflows/mvp15-p12-independent.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: '49134700911'
+          pattern: p12-native-*
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: prior
+      - run: |
+          set -euo pipefail
+          mkdir -p p12-evidence
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-p12/functional.mjs | tee p12-evidence/functional.log
+          python experiments/mvp15-p12/functional-audit.py | tee p12-evidence/audit.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p12-independent
+          path: p12-evidence/
