@@ -1,0 +1,38 @@
+name: A2 D12 native decision kernel bridge
+on:
+  push:
+    branches: [research/mvp15-a2-d12-detail-20261214]
+    paths: ['experiments/mvp15-a2-detail/**','.github/workflows/mvp15-a2-detail.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scenario: normal
+            seed: 37
+          - scenario: shortage
+            seed: 29
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Actual detail decisions and million-person comparison
+        run: UV_THREADPOOL_SIZE=1 timeout 120s node --v8-pool-size=1 --max-old-space-size=1024 experiments/mvp15-a2-detail/verify.mjs ${{ matrix.scenario }} ${{ matrix.seed }}
+      - name: Browser
+        if: matrix.scenario == 'normal'
+        run: |
+          pip install playwright
+          python -m playwright install chromium
+          python experiments/mvp15-a2-detail/browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d12-detail-${{ matrix.scenario }}
+          path: d12-detail-evidence/
+          retention-days: 7
