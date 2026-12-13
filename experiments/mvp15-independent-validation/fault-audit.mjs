@@ -19,7 +19,7 @@ const num=p=>{try{const v=Number(fs.readFileSync(p,'utf8').trim());return Number
 const limits=limitFiles.map(num).filter(x=>x!==null),cap=Math.min(2**31,.7*os.freemem(),...limits.map(x=>.7*x));
 let peak=0,peakGroup=null;
 function guard(){const rss=process.memoryUsage.rss();peak=Math.max(peak,rss);assert(rss<cap,'D04_RSS');for(const p of usageFiles){const v=num(p);if(v!==null){peakGroup=Math.max(peakGroup??0,v);if(limits.length)assert(v<.7*Math.min(...limits),'D04_CGROUP')}}assert(performance.now()-start<110000,'D04_TIME')}
-function envelope(raw,change){const x=JSON.parse(raw),s=JSON.parse(x.payload);change(s);const payload=JSON.stringify(s);return JSON.stringify({...x,payload,sha256:sha(payload)})}
+function envelope(raw,change){const x=JSON.parse(raw),s=JSON.parse(x.payload);const encodedLife=typeof s.life==='string';if(encodedLife)s.life=JSON.parse(s.life);change(s);if(encodedLife)s.life=JSON.stringify(s.life);const payload=JSON.stringify(s);return JSON.stringify({...x,payload,sha256:sha(payload)})}
 const write=(status,error=null)=>fs.writeFileSync(path.join(out,name+'.json'),JSON.stringify({base,name,status,error,rows,findings,resource:{node:process.version,cpu:os.availableParallelism(),cap,peak,peakGroup,cgroupLimits:limits,wallMs:performance.now()-start}},null,2));
 try{
  let raw=name==='day90'?fs.readFileSync(process.env.D_DAY90,'utf8'):await B.save(B.createVillage(100,'normal','normal','normal','infrastructure','adaptive','normal',3));
@@ -53,7 +53,7 @@ try{
  // Different transaction boundaries and repeated failure/recovery. Not a throughput benchmark.
  let ref=await B.restore(raw);
  for(const count of [2,5,9]){
-  const opening=await k.save(),sum=k.summary(),dirty=k.dirty(),id=k.snapshot().life.people[0].id,h=k.handle(id),value=k.read(h,'waterM3');
+  const opening=await k.save(),id=k.snapshot().life.people[0].id,h=k.handle(id),value=k.read(h,'waterM3'),sum=k.summary(),dirty=k.dirty();
   for(const at of [...new Set([1,Math.ceil(count/2),count])]){
    assert.throws(()=>k.run(count,at),/SOA_INJECTED/);
    assert.equal(await k.save(),opening);assert.deepEqual(k.summary(),sum);assert.deepEqual(k.dirty(),dirty);assert.equal(k.read(h,'waterM3'),value);
