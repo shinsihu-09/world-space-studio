@@ -1,0 +1,25 @@
+name: P04 isolated exact and regression
+on:
+  push:
+    branches: [research/mvp15-p04-scheduler-work-20261213]
+    paths: ['.github/workflows/mvp15-p04.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and verify
+        run: |
+          D=experiments/mvp15-p04
+          bash "$D/build.sh"
+          timeout 120 node "$D/prepare.mjs"
+          timeout 120 node "$D/smoke.mjs"
+          node "$D/faults.mjs"
+          node --test experiments/mvp15-p02-soa/test.mjs
+          node --test --test-concurrency=1 standalone/*.test.mjs tests/*.test.mjs
