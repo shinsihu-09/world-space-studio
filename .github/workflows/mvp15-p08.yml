@@ -1,0 +1,76 @@
+name: P08 memory personality affect integration
+on:
+  push:
+    branches: [research/mvp15-p08-memory-20261214]
+    paths: ['experiments/mvp15-p08/**','experiments/mvp15-p07-session/**','.github/workflows/mvp15-p08.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [live, archive, lifecycle]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        if: matrix.mode == 'archive'
+        with:
+          run-id: '49087356353'
+          name: p03-soa-1000-90day
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: archived
+      - name: Build and run
+        run: |
+          set -euo pipefail
+          mkdir -p p08-evidence p07-evidence
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          node experiments/mvp15-p07-parallel/build-causal.mjs
+          node experiments/mvp15-p07-parallel/build-belief.mjs
+          node experiments/mvp15-p08/build.mjs
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-p08/verify.mjs ${{ matrix.mode }} | tee p08-evidence/runtime.log
+      - name: Browser
+        if: matrix.mode == 'live'
+        run: |
+          set -euo pipefail
+          pip install playwright
+          python -m playwright install chromium
+          python experiments/mvp15-p08/browser.py | tee p08-evidence/browser.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p08-${{ matrix.mode }}
+          path: |
+            p08-evidence/
+            experiments/mvp15-p08/
+            experiments/mvp15-p07-session/session.mjs
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Existing P07 regression
+        run: |
+          set -euo pipefail
+          mkdir -p p08-evidence p07-evidence p07-space-evidence p07-session-evidence
+          timeout 120s node --test experiments/mvp15-p07-parallel/*.test.mjs | tee p08-evidence/unit.log
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          node experiments/mvp15-p07-parallel/build-causal.mjs
+          node experiments/mvp15-p07-parallel/build-belief.mjs
+          node experiments/mvp15-p08/build.mjs
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-p07-space/verify.mjs live | tee p08-evidence/space.log
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-p07-session/verify.mjs causal | tee p08-evidence/causal.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p08-regression
+          path: p08-evidence/
