@@ -1,0 +1,30 @@
+name: D12 third real module comparison
+on:
+  push:
+    branches: [integration/mvp15-r1]
+    paths: ['.github/workflows/d12-modules.yml']
+permissions:
+  contents: read
+jobs:
+  modules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          set -euo pipefail
+          R=experiments/mvp15-r1-integrated
+          cpus=$(python -c 'import os;print(",".join(map(str,sorted(os.sched_getaffinity(0))[:4])))')
+          lscpu
+          taskset -c "$cpus" bash $R/layers-build.sh
+          node $R/v2-build.mjs
+          node $R/v3-build.mjs
+          taskset -c "$cpus" bash $R/v3-verify.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: module-results
+          path: third-results
