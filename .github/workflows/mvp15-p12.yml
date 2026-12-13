@@ -1,0 +1,97 @@
+name: P12 fictional invention and native research integration
+on:
+  push:
+    branches: [research/mvp15-p12-invention-20261214]
+    paths: ['experiments/mvp15-p12/**','experiments/mvp15-p07-session/**','.github/workflows/mvp15-p12.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [17,29,37,archive]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        if: matrix.seed == 'archive'
+        with:
+          run-id: '49087356353'
+          name: p03-soa-1000-90day
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: archived
+      - name: Build and verify
+        run: |
+          set -euo pipefail
+          mkdir -p p12-evidence p07-evidence
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          node experiments/mvp15-p07-parallel/build-causal.mjs
+          node experiments/mvp15-p07-parallel/build-belief.mjs
+          node experiments/mvp15-p08/build.mjs
+          node experiments/mvp15-p09/build.mjs
+          node experiments/mvp15-p10/build.mjs
+          node experiments/mvp15-p11/build.mjs
+          if [ "${{ matrix.seed }}" = archive ]; then timeout 120s node --max-old-space-size=1024 experiments/mvp15-p12/verify.mjs archive | tee p12-evidence/runtime.log; else timeout 120s node --max-old-space-size=1024 experiments/mvp15-p12/verify.mjs live ${{ matrix.seed }} | tee p12-evidence/runtime.log; fi
+      - name: Browser
+        if: matrix.seed == 17
+        run: |
+          set -euo pipefail
+          pip install playwright
+          python -m playwright install chromium
+          python experiments/mvp15-p12/browser.py | tee p12-evidence/browser.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p12-native-${{ matrix.seed }}
+          path: |
+            p12-evidence/
+            experiments/mvp15-p12/
+            experiments/mvp15-p07-session/session.mjs
+  heldout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          set -euo pipefail
+          mkdir -p p12-evidence
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-p12/heldout.mjs | tee p12-evidence/heldout.log
+          python experiments/mvp15-p12/independent.py | tee p12-evidence/independent.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p12-heldout
+          path: p12-evidence/
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          set -euo pipefail
+          mkdir -p p12-evidence p07-evidence p11-evidence
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          node experiments/mvp15-p07-parallel/build-causal.mjs
+          node experiments/mvp15-p07-parallel/build-belief.mjs
+          node experiments/mvp15-p08/build.mjs
+          node experiments/mvp15-p09/build.mjs
+          node experiments/mvp15-p10/build.mjs
+          node experiments/mvp15-p11/build.mjs
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-p11/verify.mjs live | tee p12-evidence/regression.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p12-regression
+          path: p12-evidence/
