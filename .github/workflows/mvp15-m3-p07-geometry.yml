@@ -1,0 +1,42 @@
+name: M3 P07 explicit spatial contract and regression
+on:
+  push:
+    branches: [research/mvp15-m3-p07-gateway-20261213]
+    paths: ['experiments/mvp15-p07-parallel/geometry*','.github/workflows/mvp15-m3-p07-geometry.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Existing unit and new explicit geometry
+        run: |
+          set -euo pipefail
+          mkdir -p p07-spatial-evidence
+          timeout 120s node --test experiments/mvp15-p07-parallel/*.test.mjs | tee p07-spatial-evidence/unit.log
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-p07-parallel/geometry-verify.mjs | tee p07-spatial-evidence/runtime.log
+      - name: Full previously accepted gateway regression
+        run: |
+          set -euo pipefail
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-p07-parallel/gateway-verify.mjs | tee p07-spatial-evidence/gateway-regression.log
+      - name: Browser
+        run: |
+          set -euo pipefail
+          pip install playwright
+          python -m playwright install chromium
+          python experiments/mvp15-p07-parallel/geometry-browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p07-spatial-evidence
+          path: |
+            p07-spatial-evidence/
+            experiments/mvp15-p07-parallel/geometry*
+            experiments/mvp15-p07-parallel/gateway.mjs
+            .github/workflows/mvp15-m3-p07-geometry.yml
