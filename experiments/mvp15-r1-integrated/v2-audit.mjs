@@ -44,7 +44,10 @@ for(const t of [417,418,720,1440,1500]){
  s=r.state
  if(t===418){
   assert.throws(()=>db.commit(s,'wrong'),/STALE/)
-  assert.throws(()=>db.commit(s,head,null,true),/BEFORE_HEAD/)
+  const fault=store(root+'/fault')
+  const token=fault.commit(db.restore(head),null).id
+  assert.throws(()=>fault.commit(s,token,null,true),/BEFORE_HEAD/)
+  assert.equal(fault.recover().id,token)
   assert.equal(db.recover().id,head)
  }
  save(r.stats.controlEvents||seed===53?null:r.stats.dirty)
