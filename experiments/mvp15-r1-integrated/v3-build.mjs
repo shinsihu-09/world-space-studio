@@ -34,3 +34,20 @@ for(const name of ['trial','audit']){
  if(name==='audit')s=swap(s,'./v2-pages.mjs','./v3-pages.generated.mjs')
  emit(name,s)
 }
+// Optional resident storage path. Independent of canonical benchmark.
+let pages=read('v2-pages','9a0d88c6d97dc8d1f7166078881d35cd9c011d85')
+pages="import {attach,rangesFor} from './v3-index.mjs'\n"+swap(pages,'return validate(state)','attach(state,id,m.refs);return validate(state)')
+pages=swap(pages,'const marked=dirty&&new Set(dirty.map(page))','const index=rangesFor(s,expected),marked=index?.dirty')
+pages=swap(pages,'for(const g of s.groups){const k=page(g.lo);',`if(index){
+    for(const [key,l,h] of index.ranges)buckets.set(key,marked.has(key)?s.groups.slice(l,h):null)
+   }else for(const g of s.groups){const k=page(g.lo);`)
+pages=swap(pages,'const prev=old.get(key),lo=',`if(!rows){assert(old.has(key));refs.push(old.get(key));reused++;continue}
+    const prev=old.get(key),lo=`)
+pages=swap(pages,'return {id,changed,reused,bytes:', 'return {id,resident:!!index,changed,reused,bytes:')
+emit('pages',pages)
+emit('resident',"import {track} from './v3-index.mjs'\n"+swap(run,'return {state:s,stats};','track(previous,s,dirty,stats.controlEvents);return {state:s,stats};'))
+let audit=read('v3-audit.generated')
+audit=swap(audit,'./v3-runtime.generated.mjs','./v3-resident.generated.mjs')
+audit=swap(audit,'s=r.state',`assert.equal(r.stats.layeredCalls+r.stats.privateSteps,r.stats.individualTransitions+r.stats.groupTransitions)
+ s=r.state`)
+emit('audit',audit)
