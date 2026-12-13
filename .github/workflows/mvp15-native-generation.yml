@@ -1,0 +1,56 @@
+name: Native exact partitioned generation evidence
+on:
+  push:
+    branches: [research/mvp15-native-generation-20261214]
+    paths: ['experiments/mvp15-native-generation/**','.github/workflows/mvp15-native-generation.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {mode: live, seed: 17, n: 100, scenario: normal}
+          - {mode: live, seed: 29, n: 100, scenario: shortage}
+          - {mode: live, seed: 37, n: 1000, scenario: normal}
+          - {mode: archive, seed: 17, n: 1000, scenario: normal}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        if: matrix.mode == 'archive'
+        with:
+          run-id: '49087356353'
+          name: p03-soa-1000-90day
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: archived
+      - name: Build and run actual session generation tests
+        run: |
+          set -euo pipefail
+          mkdir -p native-generation-evidence p07-evidence
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          node experiments/mvp15-p07-parallel/build-causal.mjs
+          node experiments/mvp15-p07-parallel/build-belief.mjs
+          node experiments/mvp15-p08/build.mjs
+          node experiments/mvp15-p09/build.mjs
+          node experiments/mvp15-p10/build.mjs
+          node experiments/mvp15-p11/build.mjs
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-native-generation/verify.mjs ${{ matrix.mode }} ${{ matrix.seed }} ${{ matrix.n }} ${{ matrix.scenario }} | tee native-generation-evidence/runtime.log
+      - name: Browser
+        if: matrix.mode == 'live' && matrix.seed == 17
+        run: |
+          set -euo pipefail
+          pip install playwright
+          python -m playwright install chromium
+          python experiments/mvp15-native-generation/browser.py | tee native-generation-evidence/browser.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-generation-${{ matrix.mode }}-${{ matrix.seed }}
+          path: native-generation-evidence/
