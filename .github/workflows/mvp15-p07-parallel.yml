@@ -34,6 +34,10 @@ jobs:
           set -o pipefail
           node experiments/mvp15-p07-parallel/build-belief.mjs
           timeout 120s node --max-old-space-size=1024 experiments/mvp15-p07-parallel/belief-experiment.mjs | tee p07-evidence/belief-memory.log
+      - name: Multisensory conflict and correction
+        run: |
+          set -o pipefail
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-p07-parallel/fusion-experiment.mjs | tee p07-evidence/fusion.log
       - name: Existing regression suite
         run: |
           set -o pipefail
