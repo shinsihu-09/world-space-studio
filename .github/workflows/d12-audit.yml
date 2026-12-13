@@ -1,0 +1,54 @@
+name: D12 V2 disk and ecology audit
+on:
+  push:
+    branches: [integration/mvp15-r1]
+    paths: ['experiments/mvp15-r1-integrated/v2-audit.mjs','.github/workflows/d12-audit.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Original decision oracle, native recovery and ecosystem integration
+        run: |
+          set -euo pipefail
+          R=experiments/mvp15-r1-integrated
+          cpus=$(python -c 'import os; print(",".join(map(str,sorted(os.sched_getaffinity(0))[:4])))')
+          taskset -c "$cpus" bash $R/layers-build.sh
+          node $R/v2-build.mjs
+          mkdir linked-evidence
+          for seed in 37 29 53; do taskset -c "$cpus" timeout 180 node $R/v2-audit.mjs "$seed" >linked-evidence/$seed.json; done
+          taskset -c "$cpus" node $R/v2-native.mjs
+          for s in shortage normal; do taskset -c "$cpus" timeout 180 node $R/v2-eco.mjs "$s" >linked-evidence/$s.log; done
+      - uses: actions/setup-node@v4
+        if: always()
+        with:
+          node-version: '24.24.0'
+      - if: always()
+        run: |
+          cpus=$(python -c 'import os; print(",".join(map(str,sorted(os.sched_getaffinity(0))[:4])))')
+          taskset -c "$cpus" node experiments/mvp15-r1-integrated/v2-native.mjs >linked-evidence/runtime.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d12-audit-and-ecology
+          path: linked-evidence/
+          retention-days: 7
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Bounded groups of original regression tests
+        run: |
+          set -euo pipefail
+          cpus=$(python -c 'import os; print(",".join(map(str,sorted(os.sched_getaffinity(0))[:4])))')
+          taskset -c "$cpus" bash experiments/mvp15-r1-integrated/linked-regression.sh
