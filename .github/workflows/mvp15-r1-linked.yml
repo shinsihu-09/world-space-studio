@@ -1,0 +1,42 @@
+name: R1 D12 independent checks, checkpoints and W02 control
+on:
+  push:
+    branches: [integration/mvp15-r1]
+    paths: ['experiments/mvp15-r1-integrated/linked-*.mjs','.github/workflows/mvp15-r1-linked.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Original decision oracle, native recovery and ecosystem integration
+        run: |
+          set -euo pipefail
+          R=experiments/mvp15-r1-integrated
+          cpus=$(python -c 'import os; print(",".join(map(str,sorted(os.sched_getaffinity(0))[:4])))')
+          taskset -c "$cpus" bash $R/layers-build.sh
+          taskset -c "$cpus" bash $R/linked-check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d12-audit-and-ecology
+          path: linked-evidence/
+          retention-days: 7
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Bounded groups of original regression tests
+        run: |
+          set -euo pipefail
+          cpus=$(python -c 'import os; print(",".join(map(str,sorted(os.sched_getaffinity(0))[:4])))')
+          taskset -c "$cpus" bash experiments/mvp15-r1-integrated/linked-regression.sh
