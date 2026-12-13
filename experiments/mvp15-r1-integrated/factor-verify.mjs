@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import {createHash} from 'node:crypto';
+import {create} from '../mvp15-cloud-dispatch/session.mjs';import {sourceBundle} from '../mvp15-a2-native-input/profiles.mjs';import * as O from '../mvp15-a3-hocf/engine.mjs';import * as F from './factor-engine.generated.mjs';
+const scenario=process.argv[2],seed=Number(process.argv[3]),mode=process.argv[4],trial=Number(process.argv[5]),out='r1-factor-evidence';fs.mkdirSync(out,{recursive:true});assert(os.availableParallelism()<=4);
+const native=await create({n:100,scenario,seed}),a=await native.save();for(let i=0;i<24;i++)native.advance(i);const bundle=await sourceBundle(a,await native.save());
+const E=mode==='factor'?F:O;const start=performance.now(),opening=E.opening(1000000,scenario,seed,bundle),init=performance.now(),before=F.factorReport(),result=E.advance(opening,1440,'scan'),end=performance.now(),raw=E.save(result.state),saved=performance.now();
+const v=E.summary(result.state);assert.equal(v.active,1000000);assert.equal(result.stats.personActions,v.counts.accepted+v.counts.denied);
+const after=F.factorReport(),rank=Object.fromEntries(Object.keys(after).map(k=>[k,after[k]-before[k]]));
+if(mode==='factor')assert(rank.calls>0&&rank.oracle>0);
+const small=O.opening(100,scenario,seed,bundle);assert.equal(F.save(F.advance(small,1440,'scan').state),O.save(O.advance(small,1440,'scan').state));const next=E.advance(E.restore(raw),1500,'scan'),nextSha=createHash('sha256').update(E.save(next.state)).digest('hex');
+const r={status:'D12_FACTOR_TRIAL',scenario,seed,mode,trial,active:v.active,personActions:result.stats.personActions,groupTransitions:result.stats.groupTransitions,individualTransitions:result.stats.individualTransitions,rank,advanceMs:end-init,totalMs:saved-start,saveMs:saved-end,sha:createHash('sha256').update(raw).digest('hex'),nextSha,peakRSS:process.resourceUsage().maxRSS*1024,cpu:os.availableParallelism(),ledger:v.ledger,counts:v.counts,saveBytes:Buffer.byteLength(raw)};
+fs.writeFileSync(out+'/'+mode+'-'+trial+'.json',JSON.stringify(r));console.log(JSON.stringify(r));
