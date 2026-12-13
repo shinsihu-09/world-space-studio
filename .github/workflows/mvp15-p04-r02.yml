@@ -1,0 +1,64 @@
+name: P04 R02 shared decision generation
+on:
+  push:
+    branches: [research/mvp15-p04-r02-shared-proposal-20261213]
+    paths: ['experiments/mvp15-p04/r02-*','.github/workflows/mvp15-p04-r02.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify pinned build and capture actual decision generations
+        run: |
+          bash experiments/mvp15-p04/build.sh
+          node --max-old-space-size=1536 experiments/mvp15-p04/prepare.mjs
+          node --max-old-space-size=1536 experiments/mvp15-p04/r02-capture.mjs
+      - name: Exact proposal and fault tests
+        run: |
+          for c in 100-normal 100-shortage 100-shock 1000-normal; do
+            for n in 1 2 4; do
+              timeout 120s node --max-old-space-size=1536 experiments/mvp15-p04/r02-shared.mjs exact "$c" "$n"
+            done
+          done
+      - name: Same host paired actual proposal timings
+        run: |
+          for c in 100-normal 1000-normal; do
+            for pair in 1 2 3; do
+              if [ "$pair" = 2 ]; then order="4 2 1 0"; else order="0 1 2 4"; fi
+              for n in $order; do
+                timeout 120s node --max-old-space-size=1536 experiments/mvp15-p04/r02-shared.mjs bench "$c" "$n" "$pair"
+              done
+            done
+          done
+          python - <<'PY'
+          import pathlib,json,statistics
+          p=pathlib.Path('p04-r02-evidence')
+          med=statistics.median
+          rows=[]
+          for c in ['100-normal','1000-normal']:
+              ref=[json.loads((p/f'{c}-{i}-0.json').read_text()) for i in range(1,4)]
+              for n in [1,2,4]:
+                  a=[json.loads((p/f'{c}-{i}-{n}.json').read_text()) for i in range(1,4)]
+                  b=med(x['wall'] for x in ref);v=med(x['wall'] for x in a)
+                  p95=med(x['p95'] for x in a)/med(x['p95'] for x in ref)
+                  rss=max(x['maxRSS'] for x in a)/max(x['maxRSS'] for x in ref)
+                  sampled=max(x['peak'] for x in a)/max(x['peak'] for x in ref)
+                  wins=sum(x['wall']<y['wall'] for x,y in zip(a,ref))
+                  phases={k:med(sum(z.get(k,0) for z in x['rows']) for x in a) for k in ['partitionMs','packMs','dispatchMs','joinMs','workerActive']}
+                  rows.append(dict(case=c,n=n,referenceMs=b,workerMs=v,reduction=1-v/b,p95Ratio=p95,peakRSSRatio=rss,sampledRSSRatio=sampled,wins=wins,phaseMedianMs=phases,sharedBytes=med(z['bytes'] for x in a for z in x['rows']),researchGate=wins>=2 and v<=b*.95 and p95<=1.1 and rss<=1.1 and sampled<=1.1))
+          result=dict(schema='P04_R02_PROPOSAL_RESEARCH',scope='not full world',rows=rows,p04Accepted=False)
+          (p/'summary.json').write_text(json.dumps(result,indent=2))
+          print(json.dumps(result))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p04-r02-evidence
+          path: p04-r02-evidence/
+          if-no-files-found: warn
