@@ -25,6 +25,11 @@ jobs:
           set -o pipefail
           timeout 120s node --max-old-space-size=1024 experiments/mvp15-p07-parallel/feedback.mjs | tee p07-evidence/feedback.log
           npm test | tee p07-evidence/regression.log
+      - name: Isolated causal observation experiment
+        run: |
+          set -o pipefail
+          node experiments/mvp15-p07-parallel/build-causal.mjs
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-p07-parallel/causal.mjs | tee p07-evidence/causal.log
       - name: Browser
         run: |
           sudo apt-get update -qq
