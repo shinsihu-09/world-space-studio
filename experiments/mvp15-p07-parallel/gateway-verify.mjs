@@ -11,7 +11,10 @@ const guard=()=>{peak=Math.max(peak,process.memoryUsage().rss);assert(peak<Math.
 function ledger(w){const m=B.metrics(w);assert.equal(m.population,w.life.initial.population+m.births-m.deaths);for(const v of Object.values(m.balance))assert(Math.abs(v)<1e-6);assert.equal(m.economy.currencyResidual,0);assert.equal(m.economy.creditResidual,0);assert.equal(m.city.materialResidual,0);assert.equal(m.city.energyResidualJ,0)}
 const key=(g,id)=>({namespace:'P03_NATIVE',worldId:g.summary().worldId,agentId:id});
 for(const [n,scenario,seed,ticks] of [[100,'normal',1,12],[100,'shortage',2,12],[100,'shortage',3,12],[100,'shock',1,12],[1000,'shortage',2,8]]){
- let w=B.createVillage(n,scenario,'normal','normal','infrastructure','adaptive','normal',seed),raw=await B.save(w),g=await openGateway(raw,{maxObservers:Math.min(n,128),limit:5});
+ let w=B.createVillage(n,scenario==='shortage'?'shortage':'normal','normal','normal','infrastructure','adaptive',scenario==='shock'?'shock':'normal',seed);
+ // Follow the pinned P03 shock fixture: reach the actual shock activation boundary.
+ if(scenario==='shock')for(let i=0;i<2880;i++){w=B.advance(w);if(i%60===0)guard()}
+ const raw=await B.save(w),g=await openGateway(raw,{maxObservers:Math.min(n,128),limit:5});
  const ids=w.life.people.slice(0,Math.min(n,128)).map(p=>p.id),caps=new Map(ids.map(id=>[id,g.open(key(g,id))]));
  const id=ids[0],h=caps.get(id);
  assert.deepEqual(Object.keys(h),['read']);assert.throws(()=>g.open({...key(g,id),worldId:'foreign'}));assert.throws(()=>g.open({...key(g,id),namespace:'P05_RESEARCH'}));assert.throws(()=>g.open({...key(g,id),receipt:{}}));assert.throws(()=>g.open(key(g,id)));assert.throws(()=>g.advanceOne(-1));assert.equal(await g.save(),raw);
