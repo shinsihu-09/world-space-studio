@@ -1,0 +1,84 @@
+name: W12 public site verification
+on:
+  push:
+    branches: [research/w12-public-verification-20261213]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  public:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: w12-release-candidate
+          run-id: 48973103010
+          repository: shinsihu-09/world-space-studio
+          github-token: ${{ github.token }}
+          path: verified
+      - name: Verify public bytes against previously accepted archive
+        run: |
+          python - <<'PY'
+          import concurrent.futures, hashlib, json, urllib.request, zipfile
+          from pathlib import Path
+          base='https://world-space-studio-w12-trial.vercel.app/'
+          archive=Path('verified/w12-release.zip').read_bytes()
+          assert hashlib.sha256(archive).hexdigest()=='21edfefd2667aa20d8287c5ae7f99c93440bc96490dd31c086e4e3216733654f'
+          with zipfile.ZipFile('verified/w12-release.zip') as z:
+              files={name:z.read(name) for name in z.namelist() if not name.endswith('/')}
+          def verify(item):
+              path,expected=item
+              with urllib.request.urlopen(base+path,timeout=20) as r:
+                  assert r.status==200 and r.read()==expected,path
+              return path
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+              checks=list(pool.map(verify,files.items()))
+          assert len(checks)==113
+          print('W12_PUBLIC_ARCHIVE_EXACT_PASS',len(checks))
+          PY
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Public browser controls and restore on three viewports
+        run: |
+          mkdir -p public-evidence
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright,expect
+          import json
+          results=[]
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              for w,h in [(1280,900),(768,1024),(390,844)]:
+                  page=b.new_page(viewport={'width':w,'height':h},accept_downloads=True)
+                  errors=[]
+                  page.on('pageerror',lambda e:errors.append(str(e)))
+                  page.on('response',lambda r:errors.append(str(r.status)+' '+r.url) if r.status>=400 and 'favicon.ico' not in r.url else None)
+                  page.goto('https://world-space-studio-w12-trial.vercel.app/')
+                  expect(page.locator('html')).to_have_attribute('data-engine-ready','true',timeout=20000)
+                  page.locator('#start').click()
+                  expect(page.locator('#status')).to_have_text('초기화 완료')
+                  page.locator('#step').click()
+                  expect(page.locator('#stats')).to_contain_text('"revision": 1')
+                  page.locator('#deviceSave').click()
+                  expect(page.locator('#status')).to_have_text('기기 저장 완료')
+                  page.locator('#step').click()
+                  page.locator('#deviceRestore').click()
+                  expect(page.locator('#stats')).to_contain_text('"revision": 1')
+                  expect(page.locator('#status')).to_have_text('기기 복원 완료')
+                  page.locator('[data-panel="economy"]').click()
+                  expect(page.locator('#economy')).to_be_visible()
+                  assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+                  assert not errors,errors
+                  page.screenshot(path=f'public-evidence/{w}x{h}.png',full_page=True)
+                  results.append({'viewport':[w,h],'url':page.url,'revision':1,'errors':errors})
+                  page.close()
+              b.close()
+          open('public-evidence/results.json','w').write(json.dumps(results,indent=2))
+          print('W12_PUBLIC_BROWSER_PASS',json.dumps(results))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w12-public-evidence
+          path: public-evidence/
