@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import {createHash} from 'node:crypto';import {opening,advance,summary,person,save,restore,CLASSES,CAPS} from './engine.mjs';
+const start=performance.now(),out='d12-time-evidence';fs.mkdirSync(out,{recursive:true});
+const number=p=>{try{const x=fs.readFileSync(p,'utf8').trim();return /^\d+$/.test(x)?Number(x):Infinity}catch{return Infinity}},cg=number('/sys/fs/cgroup/memory.max'),used=number('/sys/fs/cgroup/memory.current'),cap=Math.min(2**31,Math.floor(.7*os.freemem()),Number.isFinite(cg)&&Number.isFinite(used)?Math.floor(.7*(cg-used)):Infinity);
+function guard(){assert(process.resourceUsage().maxRSS*1024<cap,'MEMORY_CAP');assert(performance.now()-start<115000,'TIME_CAP')}
+const actual=fs.readFileSync('experiments/mvp15-a1-d12/d12.mjs','utf8');assert(actual.includes("['B','M','S'].flatMap(s=>['L','LE','I','VI'].map(t=>s+'-'+t))"));assert(actual.includes('['+CLASSES.map(k=>CAPS[k]).join(',')+'][i]'));
+const mode=process.argv[2]??'scale',scenario=process.argv[3]??'normal',seed=Number(process.argv[4]??37),rows=[];
+function run(n,sc,method){const a=performance.now(),s=opening(n,sc,seed),b=performance.now(),x=advance(s,1440,method),c=performance.now(),raw=save(x.state),d=performance.now();guard();return {x,raw,initialMs:b-a,advanceMs:c-b,saveMs:d-c,totalMs:d-a}}
+function row(n,sc,method,z){return {n,scenario:sc,method,initialMs:z.initialMs,advanceMs:z.advanceMs,saveMs:z.saveMs,totalMs:z.totalMs,bytes:Buffer.byteLength(z.raw),sha256:createHash('sha256').update(z.raw).digest('hex'),stats:z.x.stats,summary:summary(z.x.state)}}
+function audit(n,a,b){assert.equal(a.raw,b.raw,'SCHEDULER_ORACLE');const s=a.x.state,v=summary(s);assert.equal(v.active,n);assert.equal(v.population,n);assert(CLASSES.every(k=>v.classes[k].population>0));assert(v.counts.moves>0&&v.counts.foodConsumed>0&&v.counts.waterConsumed>0&&v.counts.focus===1&&v.counts.release===1&&v.counts.shocks===2);assert(v.counts.work>0&&v.counts.study>0);assert.equal(person(s,5).cls,'B-L');assert.equal(person(s,5).id,5);assert(a.x.stats.groupTransitions>0&&a.x.stats.individualTransitions>0);assert(a.x.stats.personActions>a.x.stats.groupTransitions+a.x.stats.individualTransitions);
+ assert.equal(a.x.stats.personActions,b.x.stats.personActions);assert.equal(a.x.stats.groupTransitions,b.x.stats.groupTransitions);assert.equal(a.x.stats.individualTransitions,b.x.stats.individualTransitions);
+ const restored=restore(a.raw);assert.equal(save(restored),a.raw);const nextA=advance(restored,restored.time+60),nextB=advance(s,s.time+60,'scan');assert.equal(save(nextA.state),save(nextB.state));
+ assert.throws(()=>restore(a.raw.replace(/"sha256":"./,'sha256":"x')));assert.throws(()=>advance(s,s.time));assert.throws(()=>advance(s,s.time+1,'heap',{fail:true}),/INJECTED/);assert.equal(save(s),a.raw);guard()
+}
+if(mode==='scale'){
+ for(const n of [1000,10000,100000]){const a=run(n,scenario,'heap'),b=run(n,scenario,'scan');audit(n,a,b);rows.push({scale:n,heap:row(n,scenario,'heap',a),scan:row(n,scenario,'scan',b),exact:true,nextExact:true,faults:3})}
+ for(let i=0;i<3;i++){let a,b;if(i%2){b=run(1000000,scenario,'scan');a=run(1000000,scenario,'heap')}else{a=run(1000000,scenario,'heap');b=run(1000000,scenario,'scan')}audit(1000000,a,b);rows.push({scale:1000000,repeat:i+1,heap:row(1000000,scenario,'heap',a),scan:row(1000000,scenario,'scan',b),exact:true,nextExact:true,faults:3})}
+}else if(mode==='boundary'){
+ const s=opening(1000,scenario,seed),a=advance(s,179),b=advance(a.state,180),c=advance(b.state,359),d=advance(c.state,360),e=advance(d.state,720),f=advance(e.state,1440),whole=advance(s,1440);
+ assert.equal(person(a.state,5).cls,'B-L');assert.equal(person(b.state,5).cls,'S-VI');assert.equal(person(e.state,5).cls,'B-L');assert.equal(d.state.regions[0].risk,9);assert.equal(save(f.state),save(whole.state));assert.equal(save(advance(restore(save(b.state)),1440).state),save(whole.state));assert.equal(s.time,0);guard();
+ rows.push({boundary:true,exact:true,checkpoints:[179,180,359,360,720,1440],summary:summary(whole.state)})
+}else throw Error('MODE');
+const report={status:'D12_EVENTTIME_RESEARCH_PASS',mode,scenario,seed,rows,wallMs:performance.now()-start,peakRSS:process.resourceUsage().maxRSS*1024,memoryCap:cap,logicalCPU:os.availableParallelism(),cpuMax:(()=>{try{return fs.readFileSync('/sys/fs/cgroup/cpu.max','utf8').trim()}catch{return 'unavailable'}})(),scope:'Same-rule heap vs minute scan; synthetic integer resource model, not full native human AI. Actual activity, no whole-world target claim.'};
+fs.writeFileSync(out+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));
