@@ -1,0 +1,30 @@
+name: D12 exact state sharing and million-person paired benchmark
+on:
+  push:
+    branches: [integration/mvp15-r1]
+    paths: ['experiments/mvp15-r1-integrated/layers-*.mjs', '.github/workflows/mvp15-r1-layers.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build pinned source and run both scenarios on one runner
+        run: |
+          set -euo pipefail
+          R=experiments/mvp15-r1-integrated
+          cpus=$(python -c 'import os; print(",".join(map(str,sorted(os.sched_getaffinity(0))[:4])))')
+          taskset -c "$cpus" bash $R/layers-build.sh
+          taskset -c "$cpus" timeout 120s node $R/layers-smoke.mjs
+          taskset -c "$cpus" bash $R/layers-measure.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d12-exact-measurements
+          path: layers-evidence/
+          retention-days: 7
