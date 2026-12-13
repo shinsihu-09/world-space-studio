@@ -1,0 +1,40 @@
+name: D audit handoff package
+on:
+  push:
+    branches: [research/mvp15-independent-validation-20261213]
+    paths: ['.github/workflows/mvp15-independent-validation-handoff.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Package verified local observations and handoff
+        run: |
+          mkdir -p d-handoff
+          cat > d-handoff/ledger.md <<'EOF'
+          # WS-MVP15-D-001 독립 검증 원장
+          2026-12-13 KST. 계약 WS-MVP15-PARALLEL-001, D팀 전용. P03 base 5aa3cffd6e78b3154f8802ea5a8162fbed5509a1; D 자동 감사 HEAD 9898654488dc93f10cb8c837d0c15000e6179b84. 다른 팀 브랜치 및 main 변경 없음. 공식 완료 3/16 유지. 총괄만 정식 수락.
+          ## 원본 감사
+          P03 CI 49087356353 7/7 success. raw ZIP 2338985B f373209e01a3c7aabf19653ae74d31777fce8d61e2bbdd4db14d80883aa995bd, CRC 및 8 checkpoint hash 재검증. daily 90/90 revision 및 인구 장부 재계산, 최종 1001명/5133085거래/129600틱. wall 5421344.182322ms, peak sampled RSS 312168448B. max water 1.313455868512392e-7 m3, C 5.791662260890007e-9 kg, N 6.411937647499144e-11 kg, P 5.7411853049416095e-12 kg. 장기 전체 새 실행 아님, P03 수락 근거 유지. 최종 day90 다음 tick 원래 미검증, 실제 기기/통합 UI 별도.
+          R01 CI 49106586785 success, 4 exact records and 24 benchmark records. 12/12 paired wins and final/next hashes equal. 100-normal -3.49193256%, shortage -3.10829899%, shock -2.84426513%, 1000-normal -2.35446558%; 5% gate all fail. Median of paired ratios versus ratio of medians are different estimators; both recorded in historical.json; A ledger estimator definition and any RSS summary discrepancy must be reconciled before R04 formal acceptance; never choose post hoc. No impact on R01 rejection.
+          R02 CI 49108087373 latest job151061575283 failure R02_CPU, 4 workers not run; E0-E6 external retry exhausted 1/1. Two ZIP hashes/CRC match, parsed 6 records identical across attempts; each 48 capture records, 24 proposal comparisons, 12 fault checks recorded. No retry or new CPU claim. Remaining scenarios, 4 workers and timings unverified.
+          R03 source commit a3279af1743e4a8d9927e261a580e845404ee075, source Git blob1901eb0f3ebc202a871bcf58e54fcc987aa148ec and SHA256 1f5afe97ae2547ffccbeea53551388594fd168dff812c15da4f87338b85a553f, raw ZIP 65801B SHA256 518a2b1ab974b873ec7c256d27db3d2e8a2b1b23dfc38412f29e96370bebb9c0 CRC pass 51 members, Drive original 1gPjp_lsgaZesjW6UyUzhA5-C2L21_JZZ. Local independent Python recomputation of 36 raw trials, 24 capture records and 864 reported exact comparisons; all timing sums and p95 index verified, all 12 median wall match, 0/27 worker wins. Median ms serial/SAB/clone/V8: 100 early 60.042426/241.414621/214.861200/283.327401; 1000 early 384.025768/1765.097476/1568.672528/1579.669553; day90 364.388398/1688.495516/1519.567526/1718.406479. No new real workload execution, input snapshots not in archive; proposal-only, not full world. Supports distinct resident replica hypothesis, not proof of R04 speed.
+          ## D automatic audit
+          New audit.py and workflow: first run 49111082843 job151070764935 success, local same archive code independently ran selftest and historical modes successfully. 21 synthetic evaluator checks, positive plus missing/corrupt/CPU/rollback-fault evidence/invalid timings/p95/RSS/performance cases. Four original CI ZIP raw SHA and CRC verified in CI and local; R03 fifth ZIP local. D output ZIP 6835B f235efa988435434bedd51ad126d951af165cfbe448b1747200af2392be434b8, Drive 132jKdUWVg5wVU9t7b4zJlBnF5QcFpTOi, metadata readback match. D folder 1a_DQf0mavLuisOkpHHccPow9jMGC8cYq. Reproduction: python3 experiments/mvp15-independent-validation/audit.py selftest; python3 experiments/mvp15-independent-validation/audit.py historic archived; python3 experiments/mvp15-independent-validation/audit.py r04 evidence.json. Historical audit pass is not engine acceptance.
+          ## R04 remaining
+          D evidence evaluator v1 is not a full runtime harness; requires independent execution adapter, pinned candidate and artifact provenance, actual host/quota >=5 effective CPUs, memory cap/peak cgroup accounting, same-host isolated benchmark, 1/2/4 worker exact, 4 workloads and 60 consecutive + six prefixes, 240 ticks x3 pairs, day90 next/restore, seven fault classes and authority unchanged, regression 205, PC/iPad/mobile and stop/save/load/fault. v1 requires both paired-median and ratio-of-medians memory/p95 <=1.10 as conservative screening; original gate not amended; total performance 5% and 2/3 wins unchanged. Candidate scope, environment fingerprints and raw evidence authenticity still must be checked independently; 1/2/4 timing matrix and per-fault rollback hashes still need adapter; evaluator cannot prove assertions from synthetic data. Do not use R04 gate pass as formal acceptance without actual raw independent validation and A review. No P04 merge, no UI changes, no production deploy, no fresh 4worker trial. No new paid resources.
+          ## Next
+          A R04 pinned implementation available and host resource verified: D independent checkout/adapter; run isolated bounded checks, no duplicate full 90-day run, preserve logs/hash and D Drive archive; report acceptance recommendation to A. No user approval needed for D read-only audits within reservation; new resource or scope change goes to A/user. No change to central documents.
+          EOF
+          cp experiments/mvp15-independent-validation/audit.py d-handoff/audit.py
+          git rev-parse HEAD > d-handoff/package-head.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: d-handoff
+          path: d-handoff/
+          if-no-files-found: error
