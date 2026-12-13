@@ -1,0 +1,53 @@
+name: A2 D12 native action execution
+on:
+  push:
+    branches: [research/mvp15-a2-d12-action-20261214]
+    paths: ['experiments/mvp15-a2-d12/**','.github/workflows/mvp15-a2-d12.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - n: 100
+            scenario: shortage
+            seed: 29
+          - n: 1000
+            scenario: normal
+            seed: 37
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Original and D12 exact action comparison
+        run: |
+          set -euo pipefail
+          mkdir -p p07-evidence
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          node experiments/mvp15-p07-parallel/build-causal.mjs
+          node experiments/mvp15-p07-parallel/build-belief.mjs
+          node experiments/mvp15-p08/build.mjs
+          node experiments/mvp15-p09/build.mjs
+          node experiments/mvp15-p10/build.mjs
+          node experiments/mvp15-p11/build.mjs
+          node experiments/mvp15-a2-d12/build.mjs
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-a2-d12/verify.mjs ${{ matrix.n }} ${{ matrix.scenario }} ${{ matrix.seed }}
+      - name: Browser
+        if: matrix.n == 100
+        run: |
+          pip install playwright
+          python -m playwright install chromium
+          python experiments/mvp15-a2-d12/browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d12-action-${{ matrix.n }}
+          path: |
+            d12-action-evidence/
+            p07-evidence/
+          retention-days: 7
