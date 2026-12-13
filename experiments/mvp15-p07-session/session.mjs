@@ -10,6 +10,7 @@ import {createAuthorityChannel} from '../mvp15-p07-parallel/channel.mjs';
 import {createSocialChannel} from '../mvp15-p07-parallel/social.mjs';
 import {project} from '../mvp15-p07-parallel/observation.mjs';
 import {buildPopulation} from '../mvp15-p05-native-integration/population-index.mjs';
+import {initializeSpace,restoreSpace,saveSpace,advanceSpace,spaceFrame,ownPosition,visibleSocial} from '../mvp15-p07-space/space.mjs';
 const ok=(v,k)=>{if(!v)throw Error('P07_SESSION_'+k)},nat=x=>Number.isSafeInteger(x)&&x>=0;
 const ratio=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=1;
 const str=x=>typeof x==='string'&&x.length>0&&x.length<=128;
@@ -51,19 +52,21 @@ function decode(raw,world,sidecar,mode){
  for(const m of p.entries){memoryValid(m,world.revision);ok(alive.has(m.id)&&cells.get(m.id)===m.cellId&&!mem.has(m.id),'ENTRY');mem.set(m.id,clone(m))}
  return mem;
 }
-export async function openSession(raw,{mode='legacy',provider=null,sidecar=null,maxObservers=128}={}){
+export async function openSession(raw,{mode='legacy',provider=null,sidecar=null,maxObservers=128,spatial=null}={}){
  ok(modes.has(mode)&& (provider===null||typeof provider==='function')&&nat(maxObservers)&&maxObservers>=1&&maxObservers<=MAX,'OPTIONS');
  let world=await B.restore(raw),memory=decode(raw,world,sidecar,mode),alive=living(world),population=buildPopulation(world),last=new Map();
+ ok(spatial===null||mode==='sensed'&&provider===null,'SPATIAL_OPTIONS');
+ let space=spatial===null?null:spatial.initialize===true?initializeSpace(world,spatial.seed):restoreSpace(raw,world,spatial.save);
  const handles=new Map(),reverse=new WeakMap();let busy=false;
  const worldId=world.life.cognition.worldId;
  const available=()=>ok(!busy,'BUSY');
- function read(id){available();ok(alive.has(id),'DEAD');return last.get(id)??freeze({identity:{namespace:'P03_NATIVE',worldId,agentId:id},revision:world.revision,current:project(world,id),decisionEvidence:null,feedback:null,social:null})}
+ function read(id){available();ok(alive.has(id),'DEAD');return last.get(id)??freeze({identity:{namespace:'P03_NATIVE',worldId,agentId:id},revision:world.revision,current:project(world,id),...(space?{currentSpace:ownPosition(space,id)}:{}),decisionEvidence:null,feedback:null,social:null})}
  function bind(key){available();ok(key&&Object.keys(key).length===3&&key.namespace==='P03_NATIVE'&&key.worldId===worldId&&alive.has(key.agentId)&&!handles.has(key.agentId)&&handles.size<maxObservers,'BIND');const id=key.agentId;const h=Object.freeze({read(){ok(handles.get(id)===h,'REVOKED');return read(id)}});handles.set(id,h);reverse.set(h,id);return h}
  function revoke(h){available();const id=reverse.get(h);ok(handles.get(id)===h,'REVOKED');handles.delete(id);reverse.delete(h);last.delete(id)}
  function advance(expectedRevision){
   available();ok(expectedRevision===world.revision,'STALE');busy=true;
   try{
-   const frame=frameFor(world,provider===null?null:provider(descriptor(world)));
+   const frame=frameFor(world,space?spaceFrame(space,world):provider===null?null:provider(descriptor(world)));
    const authority=createAuthorityChannel(world,{maxObservers}),social=createSocialChannel(world,{maxObservers,limit:32});
    const caps=new Map([...handles.keys()].map(id=>[id,[authority.bind(id),social.bind(id)]]));
    const staged=new Map(),evidence=new Map();let calls=0;
@@ -72,7 +75,7 @@ export async function openSession(raw,{mode='legacy',provider=null,sidecar=null,
     const people=o.people.map(p=>{
      if(!alive.has(p.id))return p;
      const g=frame.geo.observe(p.id),r=frame.routes.get(p.cellId),prior=memory.get(p.id),known=p.neighbor?.cellId;
-     const source=mode==='legacy'?'legacy-regional':'synthetic-sensed';
+     const source=mode==='legacy'?'legacy-regional':space?'owned-modeled-space':'synthetic-sensed';
      let result;
      if(mode==='legacy')result={status:'direct',risk:p.neighbor?.risk??null,confidence:known?1:0,conflict:false,corrected:false,evidenceCount:0};
      else if(known&&g.position!==null&&r?.neighborId===known){
@@ -92,17 +95,17 @@ export async function openSession(raw,{mode='legacy',provider=null,sidecar=null,
     return {...o,people};
    });
    ok(calls===1,'TRANSFORM');authority.advance(next);social.advance(next);
-   const nextAlive=living(next),nextPop=buildPopulation(next),nextCells=new Map(next.life.people.map(p=>[p.id,p.cellId])),views=new Map();
+   const nextAlive=living(next),nextPop=buildPopulation(next),nextCells=new Map(next.life.people.map(p=>[p.id,p.cellId])),views=new Map(),nextSpace=space?advanceSpace(space,world,next):null;
    for(const [id,m] of staged)if(!nextAlive.has(id)||nextCells.get(id)!==m.cellId)staged.delete(id);
-   for(const [id,[a,s]] of caps){if(!nextAlive.has(id))continue;const ar=a.read(),sr=s.read(),ev=evidence.get(id);ok(ar.revision===next.revision&&sr.revision===next.revision&&ev?.revision===world.revision,'GENERATION');views.set(id,freeze({identity:{namespace:'P03_NATIVE',worldId,agentId:id},revision:next.revision,current:ar.observation,decisionEvidence:ev,feedback:ar.feedback,social:sr}))}
+   for(const [id,[a,s]] of caps){if(!nextAlive.has(id))continue;const ar=a.read(),sr=s.read(),ev=evidence.get(id);ok(ar.revision===next.revision&&sr.revision===next.revision&&ev?.revision===world.revision,'GENERATION');views.set(id,freeze({identity:{namespace:'P03_NATIVE',worldId,agentId:id},revision:next.revision,current:ar.observation,...(nextSpace?{currentSpace:ownPosition(nextSpace,id)}:{}),decisionEvidence:ev,feedback:ar.feedback,social:space?visibleSocial(space,id,sr):sr}))}
    const counts={};for(const e of evidence.values())counts[e.status]=(counts[e.status]??0)+1;
    const result=freeze({revision:next.revision,population:nextAlive.size,observed:evidence.size,counts,memories:staged.size,modelId:frame.modelId,mode});
    // Single synchronous commit after validation of world, receipts, spatial and population state.
-   world=next;memory=staged;alive=nextAlive;population=nextPop;last=views;
+   world=next;memory=staged;alive=nextAlive;population=nextPop;last=views;space=nextSpace;
    for(const [id,h] of handles)if(!alive.has(id)){handles.delete(id);reverse.delete(h)}
    return result;
   }finally{busy=false}
  }
- async function save(){available();busy=true;try{const raw=await B.save(world);return freeze({world:raw,sidecar:encode(raw,world,mode,memory)})}finally{busy=false}}
+ async function save(){available();busy=true;try{const raw=await B.save(world);return freeze({world:raw,sidecar:encode(raw,world,mode,memory),...(space?{spatial:saveSpace(raw,world,space)}:{})})}finally{busy=false}}
  return Object.freeze({bind,revoke,advance,save,population(){available();return population.summary()},person(key){available();return population.person(key)},summary(){available();return freeze({worldId,revision:world.revision,mode,memories:memory.size,activeObservers:handles.size,scope:'P03 authority; modeled sensory input; not actual native coordinates'})}});
 }
