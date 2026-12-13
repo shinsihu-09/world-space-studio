@@ -1,0 +1,41 @@
+name: Q4 causal blocks
+on:
+  push:
+    branches: [integration/mvp15-r1]
+    paths: ['.github/workflows/q-blocks.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          set -euo pipefail
+          R=experiments/mvp15-r1-integrated
+          c=$(python -c 'import os;print(",".join(map(str,sorted(os.sched_getaffinity(0))[:4])))')
+          export UV_THREADPOOL_SIZE=1
+          mkdir results
+          taskset -c "$c" bash $R/layers-build.sh
+          node $R/v2-build.mjs
+          node $R/v3-build.mjs
+          node $R/q-build.mjs
+          for s in normal shortage;do
+            for i in 1 2 3;do
+              order='1 2 4'
+              if [ "$i" = 2 ];then order='4 2 1';fi
+              for n in $order;do
+                cpus=$(python -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:$n])))")
+                taskset -c "$cpus" timeout 180 node $R/q-islands.mjs $s $n >>results/$s.log
+              done
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: q-blocks
+          path: results
