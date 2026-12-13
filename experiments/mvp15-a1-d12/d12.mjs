@@ -19,17 +19,22 @@ const seal=x=>{const payload=JSON.stringify(x);check(Buffer.byteLength(payload)<
 const unseal=raw=>{check(typeof raw==='string'&&Buffer.byteLength(raw)<MAX_SAVE,'SIZE');const x=JSON.parse(raw);check(typeof x.payload==='string'&&hash(x.payload)===x.sha256,'HASH');return JSON.parse(x.payload)};
 function parseId(s){const m=/^(.*?)([0-9]+)$/.exec(s);if(!m||m[2].length>15)return null;const start=Number(m[2]);return nat(start)?{prefix:m[1],width:m[2].length,start}:null}
 export function encodeIds(ids){
- const out=[];for(const id of ids){check(validId(id),'ID');const p=parseId(id),last=out.at(-1);
-  if(p&&last?.kind==='range'&&last.prefix===p.prefix&&last.width===p.width&&last.start+last.count===p.start){last.count++;continue}
-  if(p)out.push({kind:'range',...p,count:1});else if(last?.kind==='literal')last.ids.push(id);else out.push({kind:'literal',ids:[id]})
+ const out=[];const literal=id=>{const last=out.at(-1);if(last?.kind==='literal')last.ids.push(id);else out.push({kind:'literal',ids:[id]})};
+ for(let i=0;i<ids.length;){const id=ids[i];check(validId(id),'ID');const p=parseId(id),q=i+1<ids.length?parseId(ids[i+1]):null;let end=i+1;
+  if(p&&q&&p.prefix===q.prefix&&p.width===q.width&&q.start>p.start){const step=q.start-p.start;end=i+2;
+   while(end<ids.length){const z=parseId(ids[end]);if(!z||z.prefix!==p.prefix||z.width!==p.width||z.start!==p.start+(end-i)*step)break;end++}
+   const range={kind:'range',...p,step,count:end-i};
+   if(end-i>=3&&JSON.stringify(range).length<JSON.stringify(ids.slice(i,end)).length){out.push(range);i=end;continue}
+  }
+  for(;i<end;i++){check(validId(ids[i]),'ID');literal(ids[i])}
  }return out
 }
 export function decodeIds(parts){
  check(Array.isArray(parts),'ID_CODEC');const out=[],seen=new Set();
  const put=id=>{check(validId(id)&&!seen.has(id)&&out.length<MAX,'ID_CODEC');seen.add(id);out.push(id)};
  for(const p of parts){if(p.kind==='literal'){check(Array.isArray(p.ids)&&p.ids.length>0,'ID_CODEC');p.ids.forEach(put)}
- else{check(p.kind==='range'&&typeof p.prefix==='string'&&nat(p.width)&&p.width>=1&&p.width<=15&&nat(p.start)&&nat(p.count)&&p.count>0&&p.count<=MAX-out.length&&nat(p.start+p.count-1),'ID_CODEC');
- for(let j=0;j<p.count;j++){const s=String(p.start+j);check(s.length<=p.width,'ID_WIDTH');put(p.prefix+s.padStart(p.width,'0'))}}
+ else{check(p.kind==='range'&&typeof p.prefix==='string'&&nat(p.width)&&p.width>=1&&p.width<=15&&nat(p.start)&&nat(p.step)&&p.step>0&&nat(p.count)&&p.count>0&&p.count<=MAX-out.length&&nat(p.start+(p.count-1)*p.step),'ID_CODEC');
+ for(let j=0;j<p.count;j++){const s=String(p.start+j*p.step);check(s.length<=p.width,'ID_WIDTH');put(p.prefix+s.padStart(p.width,'0'))}}
  }check(eq(encodeIds(out),parts),'NONCANONICAL_IDS');return out
 }
 function add(ranges,n){
@@ -71,7 +76,7 @@ function summary(s,ix,n){
 export async function open(save,raw=null){
  let n=await source(save),s,ix;
  if(raw!==null){s=unseal(raw);ix=verify(s,n)}
- else{const ids=[...n.m.keys()].sort(cmp),map=new Map();for(let i=0;i<ids.length;i++){const p=n.live.get(ids[i]);if(!p)continue;const k=bucketKey(p.cellId,'B-L','citizen');if(!map.has(k))map.set(k,[]);add(map.get(k),i)}
+ else{const ids=[...n.m.keys()].sort((a,b)=>{const region=cmp(n.live.get(a)?.cellId??'',n.live.get(b)?.cellId??'');if(region)return region;const x=parseId(a),y=parseId(b);if(x&&y)return cmp(x.prefix,y.prefix)||x.width-y.width||x.start-y.start;return Number(!!x)-Number(!!y)||cmp(a,b)}),map=new Map();for(let i=0;i<ids.length;i++){const p=n.live.get(ids[i]);if(!p)continue;const k=bucketKey(p.cellId,'B-L','citizen');if(!map.has(k))map.set(k,[]);add(map.get(k),i)}
  s={schema:SCHEMA,worldId:n.worldId,revision:n.revision,worldSha:n.worldSha,sessionSha:n.sessionSha,generation:0,ids:encodeIds(ids),buckets:canonicalBuckets(map)};ix=verify(s,n)}
  function person(id){const i=ix.byId.get(id);if(i===undefined)return null;const native=n.p.person(nativeKey(n.worldId,'person',id)),key=ix.lookup.get(i);return {ordinal:i,assignment:key?JSON.parse(key):null,native}}
  function commit(draft,next){const v=verify(draft,next);s=draft;ix=v;n=next;return summary(s,ix,n)}
