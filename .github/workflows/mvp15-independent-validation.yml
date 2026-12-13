@@ -1,0 +1,46 @@
+name: D independent evidence audit
+on:
+  push:
+    branches: [research/mvp15-independent-validation-20261213]
+    paths: ['experiments/mvp15-independent-validation/**', '.github/workflows/mvp15-independent-validation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate synthetic gate fixtures
+        run: |
+          mkdir -p d-evidence archived
+          timeout 120s python3 experiments/mvp15-independent-validation/audit.py selftest | tee d-evidence/selftest.json
+        shell: bash
+      - name: Retrieve immutable CI archives
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for item in p03:16668382477 r01:16672952259 r02a:16674205079 r02b:16674160127; do
+            name=${item%:*}; id=${item#*:}
+            curl --fail --silent --show-error --location --max-time 60 --max-filesize 10000000 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/$id/zip" -o "archived/$name.zip"
+          done
+          sha256sum archived/*.zip | tee d-evidence/archive-sha256.txt
+      - name: Audit historical evidence without engine execution
+        run: |
+          set -euo pipefail
+          timeout 120s python3 experiments/mvp15-independent-validation/audit.py historic archived | tee d-evidence/historical.json
+          git rev-parse HEAD > d-evidence/auditor-head.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d-independent-audit
+          path: |
+            d-evidence/
+            experiments/mvp15-independent-validation/audit.py
+            .github/workflows/mvp15-independent-validation.yml
+          if-no-files-found: error
