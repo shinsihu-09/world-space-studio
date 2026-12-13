@@ -1,0 +1,75 @@
+name: M1 independent U2 audit and full regression
+on:
+  push:
+    branches: [research/mvp15-m1-independent-u2-20261213]
+    paths: ['.github/workflows/mvp15-m1-independent-u2.yml','experiments/mvp15-independent-validation/m1-u2-oracle.mjs']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  oracle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [checkpoints, lifecycle]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 9093816c57583e334bd95f8c005b707c87ec80ac
+          path: candidate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        if: matrix.mode == 'checkpoints'
+        with:
+          run-id: '49087356353'
+          name: p03-soa-1000-90day
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: archived
+      - name: Build pinned candidate
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          git fetch origin a5e1269855832528403a11c0aee2cd9b3e60795b
+          timeout 180s bash experiments/mvp15-unified-u2/prepare.sh
+          git diff --exit-code
+      - name: Independent audit
+        run: |
+          set -euo pipefail
+          mkdir -p m1-evidence
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-independent-validation/m1-u2-oracle.mjs ${{ matrix.mode }} | tee m1-evidence/${{ matrix.mode }}.log
+          git -C candidate diff --exit-code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m1-u2-${{ matrix.mode }}
+          path: |
+            m1-evidence/
+            experiments/mvp15-independent-validation/m1-u2-oracle.mjs
+            .github/workflows/mvp15-m1-independent-u2.yml
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9093816c57583e334bd95f8c005b707c87ec80ac
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Existing whole regression plus SoA
+        run: |
+          set -euo pipefail
+          mkdir -p m1-regression
+          timeout 180s bash experiments/mvp15-p02-soa/prepare.sh
+          timeout 180s node --max-old-space-size=1024 --test experiments/mvp15-p02-soa/test.mjs | tee m1-regression/soa.log
+          timeout 900s env NODE_OPTIONS=--max-old-space-size=1024 npm test | tee m1-regression/full.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m1-u2-regression
+          path: m1-regression/
