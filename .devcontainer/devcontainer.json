@@ -1,0 +1,9 @@
+{
+  "name": "World Space Studio P04 resource verification",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "hostRequirements": {
+    "cpus": 8,
+    "memory": "8gb",
+    "storage": "32gb"
+  }
+}
