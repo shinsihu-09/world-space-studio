@@ -17,7 +17,18 @@ for(const [n,seed,ticks] of [[100,17,12],[100,29,12],[1000,37,8]]){
  const w=B.createVillage(n,'shortage','normal','normal','infrastructure','adaptive','normal',seed),raw=await B.save(w),s=await openSession(raw,{mode:'sensed',spatial:{initialize:true,seed},maxObservers:128}),initial=await s.save();
  let previous=decode(initial),oldWorld=w,checks=0,blocked=0,distant=0,visibleCount=0,events=0,filtered=0,moves=0,denied=0,nearActions=0,farActions=0,noiseChecks=0;
  // All for 100; stratified 128 for 1000. No use of position data inside agent API except own.
- const ids=previous.positions.slice(0,Math.min(n,128)).map(p=>p.id),handles=new Map(ids.map(id=>[id,s.bind(key(w,id))]));
+ // E2: first 128 lexicographic IDs missed *positive* social visibility in n=1000
+ // although all observed negative/filtered assertions were exact. Select extra
+ // witnesses from an independently run same-state first-tick receipt fixture.
+ // Retain the per-seed positive and negative coverage requirements unchanged.
+ let targeted=[];
+ if(n>128){
+  const preview=await openSession(raw,{mode:'sensed',spatial:{initialize:true,seed}});preview.advance(0);
+  const candidate=await B.restore((await preview.save()).world),old=new Map(previous.positions.map(p=>[p.id,p])),now=new Map(candidate.life.people.map(p=>[p.id,p.cellId]));
+  targeted=previous.positions.filter(p=>now.get(p.id)===p.cellId&&candidate.life.last.filter(q=>q.accepted&&q.kind==='move'&&q.cellId===p.cellId&&q.agentId!==p.id).sort((u,v)=>u.agentId<v.agentId?-1:u.agentId>v.agentId?1:0).slice(0,32).some(q=>visible(p.position,old.get(q.agentId).position))).slice(0,32).map(p=>p.id);
+  assert(targeted.length>0,'POSITIVE_WITNESS_FIXTURE');
+ }
+ const ids=[...new Set([...targeted,...previous.positions.map(p=>p.id)])].slice(0,Math.min(n,128)),handles=new Map(ids.map(id=>[id,s.bind(key(w,id))]));
  for(let t=0;t<ticks;t++){
   const old=new Map(previous.positions.map(p=>[p.id,p])),r=s.advance(t),saved=await s.save(),next=decode(saved),world=await B.restore(saved.world),newMap=new Map(next.positions.map(p=>[p.id,p])),receipts=world.life.last,by=new Map(receipts.map(q=>[q.agentId,q]));
   ledger(world);assert.equal(next.positions.length,world.life.cognition.people.filter(m=>m.alive).length);
