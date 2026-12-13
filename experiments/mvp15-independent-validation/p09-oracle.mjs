@@ -1,6 +1,6 @@
 // Independent native audit: baseline forks use identical P08/P07 state.
 // No import from P09 planner or search implementation.
-import assert from 'node:assert/strict';import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';import os from 'node:os';
+import assert from 'node:assert/strict';import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';import os from 'node:os';import {createHash} from 'node:crypto';
 import * as B from '../w09-recovery/generated/world-p03.mjs';import {openSession} from '../mvp15-p07-session/session.mjs';
 const out='p09-independent-evidence';mkdirSync(out,{recursive:true});const start=performance.now(),rows=[];
 const num=p=>{try{const x=readFileSync(p,'utf8').trim();return /^\d+$/.test(x)?Number(x):Infinity}catch{return Infinity}};
@@ -45,7 +45,7 @@ for(const [seed,scenario] of [[61,'normal'],[73,'shortage'],[89,'normal']]){
    }
   }
   if(t===4){const budget=await openSession(saved.world,{...opts(saved),planning:{initialize:true,budget:0}});budget.advance(t);const bs=await budget.save(),bw=await B.restore(bs.world);assert(base);for(const r of bw.life.last){assert.equal(r.kind,baseR.get(r.agentId).kind);assert.equal(r.alternatives[0].p09.selected,r.alternatives[0].p09.baseline);budgetCases+=Number(r.alternatives[0].p09.status==='budget')} // strip only trace, verify complete underlying world bytes
-   for(const r of bw.life.last)for(const v of r.alternatives)delete v.p09;assert.equal(await B.save(bw),await B.save(base));assert.equal(bs.psychology,(await (async()=>{const fork=await openSession(saved.world,opts(saved));fork.advance(t);return fork.save()})()).psychology);
+   for(const r of bw.life.last)for(const v of r.alternatives)delete v.p09;assert.equal(await B.save(bw),await B.save(base));const baseSave=await (async()=>{const fork=await openSession(saved.world,opts(saved));fork.advance(t);return fork.save()})();const digest=x=>createHash('sha256').update(x).digest('hex');const memory=(side,raw)=>{const envelope=JSON.parse(side);assert.equal(digest(envelope.payload),envelope.sha256);const payload=JSON.parse(envelope.payload);assert.equal(payload.worldSha,digest(raw));return payload.state};assert.deepEqual(memory(bs.psychology,bs.world),memory(baseSave.psychology,baseSave.world));
   }
   ledger(world);saved=a;prior=next;oldWorld=world;guard();
  }
