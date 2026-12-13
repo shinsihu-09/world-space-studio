@@ -39,6 +39,11 @@ with sync_playwright() as p:
   assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
   assert not errors
   page.screenshot(path=f'p07-evidence/social-ui-{width}.png',full_page=True)
+  page.locator('#file').set_input_files('p07-evidence/admission.json')
+  page.wait_for_function("document.querySelector('#admission').children.length===5")
+  assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+  assert not errors
+  page.screenshot(path=f'p07-evidence/admission-ui-{width}.png',full_page=True)
   page.locator('#file').set_input_files({'name':'invalid.json','mimeType':'application/json','buffer':b'{}'})
   page.wait_for_function("document.querySelector('#status').textContent==='입력 오류'")
   assert page.locator('#obs p').count()==0

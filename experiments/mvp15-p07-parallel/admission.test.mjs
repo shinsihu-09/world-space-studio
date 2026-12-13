@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {inspectResearchPopulation} from './admission.mjs';
+const state=()=>({schema:'ws-p05-isolated-v0.1',worldId:'b',revision:5,groups:[{start:0,end:1,kind:'exact',region:0},{start:1,end:100000000,kind:'synthetic',region:1}]});
+test('bounded cohort descriptor without expansion',()=>{const s=state(),raw=JSON.stringify(s),x=inspectResearchPopulation(s);assert.equal(x.population,100000000);assert.equal(x.exact,1);assert.equal(x.synthetic,99999999);assert.equal(x.commandRevision,5);assert.equal(x.agentAdmission,false);assert.equal(JSON.stringify(s),raw);assert.equal(x.geometry,'unavailable')});
+test('overlap, fake exact and wrong namespace fail closed',()=>{for(const edit of [s=>s.groups[1].start=0,s=>s.groups[1].kind='exact',s=>s.schema='wrong']){const s=state();edit(s);assert.throws(()=>inspectResearchPopulation(s),/P07_ADMISSION_/)}});

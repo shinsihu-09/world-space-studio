@@ -42,6 +42,17 @@ jobs:
         run: |
           set -o pipefail
           timeout 120s node --max-old-space-size=1024 experiments/mvp15-p07-parallel/social-experiment.mjs | tee p07-evidence/social.log
+      - name: Read-only pinned B-team contract checkout
+        uses: actions/checkout@v4
+        with:
+          ref: 58da0ef47f7764601047cf5c4b14d54504d376e5
+          path: p05-readonly
+          persist-credentials: false
+          sparse-checkout: experiments/mvp15-p05-parallel
+      - name: Native and research population admission
+        run: |
+          set -o pipefail
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-p07-parallel/admission-experiment.mjs | tee p07-evidence/admission.log
       - name: Existing regression suite
         run: |
           set -o pipefail
