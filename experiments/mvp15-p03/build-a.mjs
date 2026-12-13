@@ -14,6 +14,6 @@ once('w.initial=stock(w);return validate(w);','w.initial=stock(w);w.boundaryRoun
 once('s.plant-=q;posts.push','transfer(s,"plant",-q,next.boundaryRoundoff[a.id],e+":plant");posts.push');
 once('pl.water.river-=x;L.addSiteWater','transfer(pl.water,"river",-x,next.boundaryRoundoff[a.id],"water:river");L.addSiteWater');
 once('s.litter+=x;posts.push','transfer(s,"litter",x,next.boundaryRoundoff[id],k+":litter");posts.push');
-once('b.heat.planet.water.surface+=water;posts.push','transfer(b.heat.planet.water,"surface",water,next.boundaryRoundoff[id],"water:surface");posts.push');
+once('b.heat.planet.water.surface+=water;next.counts.waterReturnedM3+=water;','transfer(b.heat.planet.water,"surface",water,next.boundaryRoundoff[id],"water:surface");next.counts.waterReturnedM3+=water;');
 s+="\n// Explicit migration only from a fully validated legacy checkpoint; never rebase mass.\nexport async function migrateLegacy(raw){const w=await Legacy.restore(raw);w.schema=SCHEMA;w.boundaryRoundoff=openCarry();return validate(w);}\n";
 writeFileSync(out,s);console.log('P03_A_BUILD_PASS');
