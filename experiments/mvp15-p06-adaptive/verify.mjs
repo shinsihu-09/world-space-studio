@@ -17,7 +17,7 @@ async function exact(raw,count=8){
  assert.equal(await a.save(),raw);assert.equal(await b.save(),raw);
  let stats={passes:0,queries:0,hits:0,misses:0,guarded:0,groups:0,maxEntries:0};
  for(let i=0;i<count;i++){a.run(1);const q=reportRun(b,1);for(const k of Object.keys(stats))stats[k]=k==='maxEntries'?Math.max(stats[k],q[k]):stats[k]+q[k];assert.equal(await a.save(),await b.save(),'EXACT_TICK');guard()}
- assert(stats.hits+stats.misses+stats.guarded===stats.queries);
+ assert(stats.hits+stats.misses+stats.guarded===stats.queries);assert(stats.queries>0,'NATIVE_MARKET_PATH_NOT_EXECUTED');
  const save=await b.save();assert.throws(()=>b.run(4,2),/SOA_INJECTED/);assert.equal(await b.save(),save);
  const resumed=await C.restore(save);resumed.run(1);a.run(1);assert.equal(await resumed.save(),await a.save(),'RESTORE_NEXT');check(resumed.snapshot());
  return {stats,exactTicks:count,rollback:true,restoreExact:true,hash:sha(save)};
@@ -32,6 +32,7 @@ function unit(){
  assert.equal(calls,4);const s=endReport();assert.equal(s.hits,1);assert.equal(s.misses,2);assert.equal(s.guarded,2);
  // New generation/pass cannot reuse previous computation.
  const fresh=createMarketCohorts();fresh(p,o,f);assert.equal(calls,5);
+ const single={risk:0,cash:20,fee:1,foodLotPrice:2,localFoodKgC:.01};assert.equal(fresh(p,single,f),20);assert.equal(fresh(p,single,f),20);assert.equal(calls,6);assert.equal(fresh(p,{...single,foodLotPrice:3},f),20);assert.equal(calls,7);
  return s;
 }
 if(mode==='archive'){

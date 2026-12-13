@@ -16,7 +16,7 @@ export function createMarketCohorts(){
    if(r)r.guarded++;return compute(o);
   }
   // All inputs read by affordableLots (kind validity checked separately).
-  const k=JSON.stringify([o.cash,o.fee,o.localFoodKgC??0,...o.marketQuotes.flatMap(q=>[q.stockKgC,q.price])]);
+  const k=JSON.stringify([o.marketQuotes===undefined?'single':'multi',o.cash,o.fee,o.localFoodKgC??0,...(o.marketQuotes===undefined?[o.foodLotPrice]:o.marketQuotes.flatMap(q=>[q.stockKgC,q.price]))]);
   if(memo.has(k)){if(r){r.hits++;if(seen.get(k)===1)r.groups++}seen.set(k,(seen.get(k)??1)+1);return memo.get(k)}
   const result=compute(o);memo.set(k,result);seen.set(k,1);
   if(r){r.misses++;r.maxEntries=Math.max(r.maxEntries,memo.size)}

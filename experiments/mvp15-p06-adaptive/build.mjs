@@ -17,7 +17,7 @@ for(const [name,hash] of Object.entries(pins)){
   once('function affordableLots(o){check(', 'function validateQuotes(o){check(');
   once("'QUOTE');\n return Math.max(0,...o.marketQuotes.map", "'QUOTE');}\nfunction affordableLots(o){validateQuotes(o);return computeLots(o);}\nfunction computeLots(o){return Math.max(0,...o.marketQuotes.map");
   once('rankH07(p,o,mode){','rankH07(p,o,mode,marketMemo=null){');
-  once('adaptive&&o.marketQuotes!==undefined?affordableLots(o):','adaptive&&o.marketQuotes!==undefined?(marketMemo?(validateQuotes(o),marketMemo(p,o,computeLots)):affordableLots(o)):');
+  once('adaptive&&o.marketQuotes!==undefined?affordableLots(o):Math.min(localLots,cashLots)','adaptive&&o.marketQuotes!==undefined?(marketMemo?(validateQuotes(o),marketMemo(p,o,computeLots)):affordableLots(o)):(marketMemo?marketMemo(p,o,()=>Math.min(localLots,cashLots)):Math.min(localLots,cashLots))');
  }
  if(name==='policy-c02.mjs'){
   s="import {createMarketCohorts} from '../../mvp15-p06-adaptive/market-cohorts.mjs';\n"+s;
