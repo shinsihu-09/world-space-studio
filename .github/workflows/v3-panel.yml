@@ -1,0 +1,50 @@
+name: V3 panel
+on:
+  push:
+    branches: [integration/mvp15-r1]
+    paths: ['.github/workflows/v3-panel.yml']
+jobs:
+  panel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: third-verified
+          run-id: 49173779215
+          github-token: ${{ github.token }}
+          path: paired
+      - uses: actions/download-artifact@v4
+        with:
+          name: third-audit
+          run-id: 49173579097
+          github-token: ${{ github.token }}
+          path: checks
+      - uses: actions/download-artifact@v4
+        with:
+          name: module-results
+          run-id: 49173733335
+          github-token: ${{ github.token }}
+          path: modules
+      - name: Test research and native reports across three viewports
+        run: |
+          set -euo pipefail
+          python experiments/mvp15-r1-integrated/v3-report.py paired checks modules report.json
+          pip install playwright
+          python -m playwright install chromium
+          if ! fc-list :lang=ko | grep -q . ; then
+            sudo apt-get update -qq
+            sudo apt-get install -y fonts-noto-cjk
+          fi
+          cpus=$(python -c 'import os; print(",".join(map(str,sorted(os.sched_getaffinity(0))[:4])))')
+          taskset -c "$cpus" python experiments/mvp15-r1-integrated/d12-browser.py report.json ui-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d12-third-ui
+          path: ui-evidence/
+          retention-days: 7
