@@ -6,8 +6,13 @@ function verify(w,n){const m=B.metrics(w);assert.equal(m.population,n+m.births-m
 const rows=[],cases=[],start=performance.now();
 for(const [n,ticks] of [[100,8],[1000,5]]){
  const initial=B.createVillage(n,'shortage','normal','normal','infrastructure','adaptive','normal',1);let common={world:initial,belief:null};
- // Precondition: identical observations for 3 ticks, then split at same state.
- for(let r=0;r<3;r++){guard();const x=step(common.world,common.belief,{mode:'direct'});assert.equal(await W.save(x.world),await B.save(B.advance(common.world)));verify(x.world,n);common=x}
+ // E0/E1: first run kept refreshing direct memory through revision2; the occluded
+ // condition then legitimately reused age1 memory (27 A move proposals). Keep one
+ // shared history: direct at rev0, hidden with valid memory rev1/2; at rev3 TTL2
+ // expires in every arm. Independently retain direct-mode exact checks.
+ for(let r=0;r<3;r++){guard();const direct=step(common.world,common.belief,{mode:'direct',hideA:false});assert.equal(await W.save(direct.world),await B.save(B.advance(common.world)));const x=r===0?direct:step(common.world,common.belief,{mode:'direct',hideA:true});verify(x.world,n);common=x}
+ const aliveA=new Set(common.world.life.people.filter(p=>p.cellId==='A').map(p=>p.id));assert(aliveA.size>0);
+ for(const e of common.belief.entries.filter(e=>aliveA.has(e.id)&&e.cellId==='A'))assert(!e.direct||e.direct.seen===0,'PRECONDITION_MEMORY_REFRESH');
  const modes=['direct','agree','conflict','occluded'];const states=new Map(modes.map(m=>[m,{world:common.world,belief:common.belief}]));let first=null,correction=0;
  for(let r=3;r<ticks;r++){
   for(const mode of modes){guard();const s=states.get(mode),before=await W.save(s.world),old=JSON.stringify(s.belief);
@@ -25,5 +30,5 @@ for(const [n,ticks] of [[100,8],[1000,5]]){
  assert(first&&correction>0,'CORRECTION');const end=states.get('conflict'),save=await W.save(end.world),side=pack(save,end.belief),restored=await W.restore(save),b=unpack(save,side,end.world.life.cognition.worldId,end.world.revision);
  const a=step(end.world,end.belief,{mode:'direct'}),c=step(restored,b,{mode:'direct'});assert.equal(await W.save(a.world),await W.save(c.world));assert.deepEqual(a.belief,c.belief);cases.push({n,ticks,first,correction,directExact:true,ledger:true,restoreExact:true,readOnly:true});
 }
-const result={status:'P07_FUSION_PASS',fixture:'synthetic sight/hearing, same-state split at revision 3, direct correction at revision 4; regional geometry unavailable',cases,rows,wallMs:performance.now()-start,peakSampledRssBytes:peak,processHighWaterBytes:process.resourceUsage().maxRSS*1024,capBytes:cap,node:process.version,cpu:os.cpus()[0].model};
+const result={status:'P07_FUSION_PASS',fixture:'synthetic sight/hearing, direct rev0, hidden shared history rev1/2, same-state split at expired memory rev3, direct correction at rev4; regional geometry unavailable',cases,rows,wallMs:performance.now()-start,peakSampledRssBytes:peak,processHighWaterBytes:process.resourceUsage().maxRSS*1024,capBytes:cap,node:process.version,cpu:os.cpus()[0].model};
 writeFileSync('p07-evidence/fusion.json',JSON.stringify(result,null,2));console.log('P07_FUSION_PASS',JSON.stringify(result));
