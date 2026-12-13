@@ -9,12 +9,13 @@ function locate(d,n){for(const e of readdirSync(d,{withFileTypes:true})){const p
 function opts(seed){return {mode:'sensed',spatial:{initialize:true,seed},psychology:{initialize:true,seed},planning:{initialize:true},learning:{initialize:true,seed},cooperation:{initialize:true}}}
 function restoreOpts(a,lab=true){return {mode:'sensed',sidecar:a.sidecar,spatial:{save:a.spatial},psychology:{save:a.psychology},planning:{save:a.planning},learning:{save:a.learning},cooperation:{save:a.cooperation},...(lab?{invention:{save:a.invention}}:{})}}
 if(mode==='live'){
- const seed=Number(process.argv[3]),n=100,ticks=240,scenario=seed===29?'shortage':'normal',w=B.createVillage(n,scenario,'normal','normal','infrastructure','adaptive','normal',seed),raw=await B.save(w),s=await openSession(raw,{...opts(seed),invention:{initialize:true,seed}}),neutral=await openSession(raw,{...opts(seed),invention:{initialize:true,seed,influence:false}}),base=await openSession(raw,opts(seed));let saved=await s.save(),prev=decode(saved),trials=0,energy=0,loans=0,improved=0,failed=0,matched=0,history=[],paidResearch=0;
+ const seed=Number(process.argv[3]),n=100,ticks=240,scenario=seed===29?'shortage':'normal',w=B.createVillage(n,scenario,'normal','normal','infrastructure','adaptive','normal',seed),raw=await B.save(w),s=await openSession(raw,{...opts(seed),invention:{initialize:true,seed}}),neutral=await openSession(raw,{...opts(seed),invention:{initialize:true,seed,influence:false}}),base=await openSession(raw,opts(seed));let saved=await s.save(),prev=decode(saved),trials=0,energy=0,loans=0,improved=0,failed=0,matched=0,history=[],paidResearch=0;const reasons={};let lastWorld=null;
  const h=s.bind(key(w,w.life.people[0].id));
  for(let t=0;t<ticks;t++){
   // A same-state independent P11 fork only on hourly windows or actual research tick.
   // To know actual eligibility without predicting hidden receipts, fork after the actual run using its saved prior state.
   s.advance(t);const a=await s.save(),world=await B.restore(a.world),next=decode(a),events=['A','B'].flatMap(id=>next.zones[id].history.filter(e=>e.revision===t));
+  for(const r of world.life.last)if(r.kind==='work')reasons[r.reason]=(reasons[r.reason]??0)+1;lastWorld=world;
   if(t<8){base.advance(t);neutral.advance(t);const b=await base.save(),c=await neutral.save();for(const k of ['world','sidecar','spatial','psychology','planning','learning','cooperation'])assert.equal(b[k],c[k])}
   if(events.length){const fork=await openSession(saved.world,restoreOpts(saved,false));fork.advance(t);const b=await B.restore((await fork.save()).world);assert.deepEqual(world.life.last,b.life.last);assert.deepEqual(world.economy,b.economy);assert.deepEqual(world.technology,b.technology);
    for(const id of ['A','B']){const e=events.filter(x=>x.region===id),cost=e.reduce((a,b)=>a+b.energyJ,0),x=world.city.zones[id],y=b.city.zones[id];assert.equal(x.energyJ,y.energyJ-cost);assert.equal(x.dissipatedJ,y.dissipatedJ+cost);assert.equal(x.rawKg,y.rawKg);assert.equal(x.installedKg,y.installedKg)}
@@ -22,7 +23,7 @@ if(mode==='live'){
   }
   assert.equal(h.read().invention.id,h.read().identity.agentId);ledger(world);saved=a;prev=next;guard();
  }
- assert(trials>0&&energy>0&&matched>0);const z=prev.zones;assert.equal(trials,z.A.trials+z.B.trials);assert.equal(energy,z.A.energyJ+z.B.energyJ);
+ console.log('P12_E2_DIAGNOSTIC',JSON.stringify({seed,trials,energy,matched,reasons,technology:lastWorld.technology,resources:Object.fromEntries(['A','B'].map(id=>[id,{food:lastWorld.life.sites.find(s=>s.id===id).foodKgC,energy:lastWorld.city.zones[id].energyJ,raw:lastWorld.city.zones[id].rawKg,production:lastWorld.city.zones[id].services.production,firm:lastWorld.economy.firms[id]}]))}));assert(trials>0&&energy>0&&matched>0);const z=prev.zones;assert.equal(trials,z.A.trials+z.B.trials);assert.equal(energy,z.A.energyJ+z.B.energyJ);
  const r=await openSession(saved.world,restoreOpts(saved));assert.deepEqual(await r.save(),saved);await assert.rejects(()=>openSession(saved.world,{...restoreOpts(saved),invention:{save:saved.invention.replace(/"sha256":"./,'sha256":"x')}}));assert.throws(()=>s.advance(-1));assert.deepEqual(await s.save(),saved);s.advance(ticks);r.advance(ticks);assert.deepEqual(await r.save(),await s.save());
  rows.push({seed,n,ticks,scenario,trials,energy,loans,improved,failed,matched,paidResearch,history,zones:z,neutralExact8:true,restoreExact:true});
 }else if(mode==='archive'){
