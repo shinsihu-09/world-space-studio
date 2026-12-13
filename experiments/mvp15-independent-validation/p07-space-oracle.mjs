@@ -31,6 +31,7 @@ for(const [n,seed,ticks] of [[100,17,12],[100,29,12],[1000,37,8]]){
   }
   previous=next;oldWorld=world;guard()
  }
+ console.log('P07_COVERAGE',JSON.stringify({n,seed,ticks,checks,visibleCount,blocked,distant,events,filtered,moves,denied,nearActions,farActions,noiseChecks}));
  assert(moves>0&&visibleCount>0&&blocked>0&&distant>0&&events>0&&filtered>0&&noiseChecks>0&&nearActions>0&&farActions===0,'COVERAGE');
  const pair=await s.save(),resumed=await openSession(pair.world,{mode:'sensed',sidecar:pair.sidecar,spatial:{save:pair.spatial}});assert.deepEqual(await resumed.save(),pair);s.advance(ticks);resumed.advance(ticks);assert.deepEqual(await s.save(),await resumed.save());
  const h=handles.values().next().value,id=h.read().identity.agentId;s.revoke(h);assert.throws(()=>h.read());const fresh=s.bind(key(w,id)).read();assert.equal(fresh.feedback,null);assert.equal(fresh.social,null);assert.equal(fresh.decisionEvidence,null);
