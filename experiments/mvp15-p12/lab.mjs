@@ -20,8 +20,12 @@ export function advanceLab(s,previous,next){
  validate(s,previous);ok(next.revision===previous.revision+1,'CLOCK');
  const q=clone(s),old=new Map(q.people.map(p=>[p.id,p])),people=new Map(next.life.cognition.people.map(m=>[m.id,{...(old.get(m.id)??{id:m.id,tests:0,improvements:0,last:null}),alive:m.alive}]));
  if(s.influence){
-  for(const r of next.life.last.filter(r=>r.accepted&&r.kind==='work'&&['research_success','research_failed'].includes(r.reason))){
-   const id=r.cellId,z=q.zones[id],city=next.city.zones[id],p=people.get(r.agentId);ok(p&&r.expectedRevision===s.revision,'RECEIPT');
+  const research=next.technology.events.filter(e=>e.kind==='research'&&e.minute===s.revision);
+  for(const id of ids)ok(research.filter(e=>e.region===id).length===next.technology.zones[id].attempts-previous.technology.zones[id].attempts,'RESEARCH_LEDGER');
+  const receipts=new Map(next.life.last.map(r=>[r.agentId,r]));
+  for(const event of research){
+   const r=receipts.get(event.agentId),id=event.region,z=q.zones[id],city=next.city.zones[id],p=people.get(event.agentId);
+   ok(p&&r?.accepted&&r.kind==='work'&&r.cellId===id&&r.expectedRevision===s.revision&&event.energyJ===500&&nat(event.wage),'RECEIPT');
    const design=propose(s.seed,id,z.trials,z.best.design,z.history);if(!design){z.rejected++;continue}
    const result=evaluate(design,TASKS.training),energyJ=30+result.energy,loanKg=result.material;
    // The research wage and one minute of research work were already posted by original authority.
@@ -31,7 +35,7 @@ export function advanceLab(s,previous,next){
    const raw=city.rawKg,energy=city.energyJ,heat=city.dissipatedJ;city.rawKg-=loanKg;city.energyJ-=energyJ;city.dissipatedJ+=energyJ;city.rawKg+=loanKg;
    ok(city.rawKg===raw&&city.energyJ===energy-energyJ&&city.dissipatedJ===heat+energyJ,'DEBIT');
    const bestBefore=z.best.result.score,improved=result.score>bestBefore;
-   const h={region:id,revision:s.revision,actor:r.agentId,design,result,energyJ,loanKg,returnedKg:loanKg,workMinutes:1,improved,bestBefore,source:r.reason,hypothesis:'mutate-observed-best'};
+   const h={region:id,revision:s.revision,actor:r.agentId,design,result,energyJ,loanKg,returnedKg:loanKg,workMinutes:1,improved,bestBefore,source:event.success?'research_success':'research_failed',wage:event.wage,hypothesis:'mutate-observed-best'};
    z.trials++;z.workMinutes++;z.energyJ+=energyJ;z.loanKg+=loanKg;z.returnedKg+=loanKg;z[improved?'improved':'failed']++;z.best=choose(z.best,design,result);z.history.push(h);if(z.history.length>HISTORY)z.history.shift();
    p.tests++;p.improvements+=Number(improved);p.last=h;
   }
