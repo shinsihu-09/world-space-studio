@@ -1,0 +1,53 @@
+name: P07 gate fix full session regression
+on:
+  push:
+    branches: [research/mvp15-gate-fix-20261214]
+    paths: ['experiments/mvp15-p07-session/**','.github/workflows/mvp15-gate-regression.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  session:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [archive, causal, lifecycle]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        if: matrix.mode == 'archive'
+        with:
+          run-id: '49087356353'
+          name: p03-soa-1000-90day
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: archived
+      - name: Causal integration
+        run: |
+          set -euo pipefail
+          mkdir -p p07-session-evidence p07-evidence
+          timeout 120s node --test experiments/mvp15-p07-parallel/*.test.mjs | tee p07-session-evidence/unit.log
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          node experiments/mvp15-p07-parallel/build-causal.mjs
+          node experiments/mvp15-p07-parallel/build-belief.mjs
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-p07-session/verify.mjs ${{ matrix.mode }} | tee p07-session-evidence/runtime.log
+      - name: Browser
+        if: matrix.mode == 'causal'
+        run: |
+          set -euo pipefail
+          pip install playwright
+          python -m playwright install chromium
+          python experiments/mvp15-p07-session/browser.py | tee p07-session-evidence/browser.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p07-session-${{ matrix.mode }}
+          path: |
+            p07-session-evidence/
+            p07-evidence/
+            experiments/mvp15-p07-session/
+            .github/workflows/mvp15-p07-session.yml
