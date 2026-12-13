@@ -26,7 +26,7 @@ with sync_playwright() as p:
    assert sum(int(x.replace(',','')) for x in page.locator('td').all_text_contents())==1000000
    assert f"{case['stats']['personActions']:,}" in page.locator('#out').inner_text()
    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-   page.screenshot(path=str(out/f"{case['scenario']}-{w}.png"),full_page=True)
+   page.screenshot(path=str(out/f"{case.get('profile','baseline')}-{case['scenario']}-{w}.png"),full_page=True)
   bad=json.loads(report.read_text());bad['cases'][0]['gain']['total']=10000
   load({'name':'bad.json','mimeType':'application/json','buffer':json.dumps(bad).encode()},'입력 오류')
   assert not page.locator('#out').inner_text().strip()

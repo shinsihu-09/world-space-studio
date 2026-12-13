@@ -59,3 +59,64 @@ function showD12(data){
  }
  render(data.cases[0],0);status.textContent='12D 실측 보고서 · 동일 호스트 6쌍';
 }
+
+function showV2(data){
+ const out=document.getElementById('out'),status=document.getElementById('status')
+ if(data.goal!==100000||data.cases.length!==4||data.checkpoints.length!==3)throw Error()
+ const fmt=(n,p=0)=>{if(!Number.isFinite(n)||n<0)throw Error();return n.toLocaleString('ko-KR',{minimumFractionDigits:p,maximumFractionDigits:p})}
+ for(const [i,x] of data.cases.entries()){
+  if(x.profile!==(i<2?'approved':'legacy')||x.seed!==(i%2?29:37)||x.summary.active!==1000000||x.stats.personActions!==x.summary.counts.accepted+x.summary.counts.denied)throw Error()
+  for(const k of ['compute','total','durable','withInput']){
+   if(x.gain[k]!==x.results.individual[k].median/x.results.second[k].median||
+    x.algorithm[k]!==x.results.first[k].median/x.results.second[k].median)throw Error()
+  }
+ }
+ function el(p,k,t='',c=''){const v=document.createElement(k);v.textContent=t;v.className=c;p.append(v);return v}
+ const tabs=el(out,'nav','','d12tabs'),area=el(out,'div','','d12panel')
+ tabs.style.flexWrap='wrap'
+ function render(i){
+  const x=data.cases[i],s=x.stats,r=x.results.second
+  area.replaceChildren()
+  Array.from(tabs.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
+  const sec=t=>{const a=el(area,'section');el(a,'h2',t);return a}
+  function line(a,k,v){const row=el(a,'div','','metric');el(row,'span',k);el(row,'strong',v)}
+  const a=sec('100만 명 · 24시간')
+  el(a,'div',fmt(x.gain.compute,2)+'배','gain')
+  el(a,'p','개인별 계산 대비 · 표준 저장 포함 '+fmt(x.gain.total,2)+'배')
+  line(a,'같은 분포의 1차 대비',fmt(x.algorithm.compute,3)+'배')
+  for(const [k,t] of [['individual','개인별'],['first','1차 계층'],['second','2차 연산']]){
+   const ms=x.results[k].compute.median
+   line(a,t,fmt(ms,2)+' ms')
+   el(el(a,'div','','track'),'div','','fill').style.width=100*ms/x.results.individual.compute.median+'%'
+  }
+  el(a,'p','3회 중앙값 · 목표 계산 시간 '+fmt(x.target.compute,4)+' ms · 원본 전체 AI 100만 명 미검증','notice')
+  const b=sec('실제 전이와 시간 경계')
+  line(b,'논리 행동',fmt(s.personActions))
+  line(b,'집단 / 개별 전이',fmt(s.groupTransitions)+' / '+fmt(s.individualTransitions))
+  line(b,'개인 시간축에서 처리',fmt(s.privateSteps))
+  line(b,'상세 판단',fmt(s.decisions))
+  line(b,'공통 관측 재사용',fmt(100*s.observationHits/s.decisions,2)+'%')
+  line(b,'최장 전진',s.maxInterval+'분')
+  line(b,'승격 / 강등',s.splits+' / '+s.boundaries.release)
+  line(b,'초기화 / 표준 저장',fmt(r.init.median,1)+' / '+fmt(r.save.median,1)+' ms')
+  line(b,'디스크 확정 / 복원',fmt(r.disk.median,1)+' / '+fmt(r.restore.median,1)+' ms')
+  line(b,'최대 RSS 중앙값',fmt(r.rss.median/1048576,1)+' MiB')
+  const c=sec('등급별 활동 인구')
+  const table=el(c,'table'),h=el(table,'tr')
+  for(const col of ['규모','LOW','LESS','I','VI'])el(h,'th',col)
+  for(const g of ['B','M','S']){
+   const tr=el(table,'tr');el(tr,'th',g)
+   for(const k of ['L','LE','I','VI'])el(tr,'td',fmt(x.summary.classes[g+'-'+k].active))
+  }
+  el(c,'p','LOW는 집단으로 행동합니다. LESS 이상은 개인별로 판단합니다. 분포가 다른 실행의 배율은 합산하지 않습니다.')
+  const d=sec('별도 디스크 시험 · 신규 분포')
+  const ck=data.checkpoints[i%2]
+  if(ck.seed!==x.seed||!ck.rollback)throw Error()
+  for(const v of ck.log)line(d,v.time+'분 · 기록 '+fmt(v.changed)+'개',fmt(v.bytes)+' B · '+fmt(v.ms,1)+' ms')
+  el(d,'p','손상 세대 복구 확인 · 53번 복합 충격에서 42번 개인의 전환 원인은 관계, 위험, 해제, 영향력 순입니다. 정상 생태계 인과 검증은 실패했습니다.')
+ }
+ for(const [i,title] of ['신규 정상','신규 부족','기존 정상','기존 부족'].entries()){
+  const b=el(tabs,'button',title);b.onclick=()=>render(i)
+ }
+ render(0);status.textContent='2차 실측 · 동일 호스트 36회 대조'
+}
