@@ -1,0 +1,77 @@
+name: Independent full-world cloud dispatch
+on:
+  push:
+    branches: [research/mvp15-cloud-dispatch-20261214]
+    paths: ['experiments/mvp15-cloud-dispatch/**','.github/workflows/mvp15-cloud-dispatch.yml']
+permissions:
+  contents: read
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        id: [normal-100, shortage-100, normal-1000]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and dispatch
+        run: |
+          set -euo pipefail
+          mkdir -p p07-evidence
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          node experiments/mvp15-p07-parallel/build-causal.mjs
+          node experiments/mvp15-p07-parallel/build-belief.mjs
+          node experiments/mvp15-p08/build.mjs
+          node experiments/mvp15-p09/build.mjs
+          node experiments/mvp15-p10/build.mjs
+          node experiments/mvp15-p11/build.mjs
+          node --test experiments/mvp15-cloud-dispatch/manifest.test.mjs
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-cloud-dispatch/shard.mjs ${{ matrix.id }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cloud-shard-${{ matrix.id }}
+          path: cloud-evidence/
+          retention-days: 7
+  audit:
+    needs: shard
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cloud-shard-*
+          path: received
+          merge-multiple: true
+      - name: Independent replay and ledger
+        run: |
+          set -euo pipefail
+          mkdir -p p07-evidence
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          node experiments/mvp15-p07-parallel/build-causal.mjs
+          node experiments/mvp15-p07-parallel/build-belief.mjs
+          node experiments/mvp15-p08/build.mjs
+          node experiments/mvp15-p09/build.mjs
+          node experiments/mvp15-p10/build.mjs
+          node experiments/mvp15-p11/build.mjs
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-cloud-dispatch/audit.mjs
+      - name: Browser
+        run: |
+          set -euo pipefail
+          pip install playwright
+          python -m playwright install chromium
+          python experiments/mvp15-cloud-dispatch/browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cloud-audit
+          path: cloud-audit/
+          retention-days: 7
