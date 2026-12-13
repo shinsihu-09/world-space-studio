@@ -8,6 +8,8 @@ import * as P from '../mvp15-p07-parallel/generated-causal/world-p08.mjs';
 import * as G from '../mvp15-p07-parallel/generated-causal/world-p09.mjs';
 import * as Q from '../mvp15-p07-parallel/generated-causal/world-p10.mjs';
 import {initializeLearning,restoreLearning,saveLearning,advanceLearning,learningContext,learningView} from '../mvp15-p10/learning.mjs';
+import * as J from '../mvp15-p07-parallel/generated-causal/world-p11.mjs';
+import {initializeContracts,restoreContracts,saveContracts,contractContext,settleContracts,advanceContracts,contractView} from '../mvp15-p11/contracts.mjs';
 import {initializePlans,restorePlans,savePlans,advancePlans,planContext,planView} from '../mvp15-p09/planner.mjs';
 import {initializeMind,restoreMind,saveMind,advanceMind,decisionContext,mindView} from '../mvp15-p08/memory.mjs';
 import {admitGeometry,geometryDescriptor} from '../mvp15-p07-parallel/geometry.mjs';
@@ -58,7 +60,7 @@ function decode(raw,world,sidecar,mode){
  for(const m of p.entries){memoryValid(m,world.revision);ok(alive.has(m.id)&&cells.get(m.id)===m.cellId&&!mem.has(m.id),'ENTRY');mem.set(m.id,clone(m))}
  return mem;
 }
-export async function openSession(raw,{mode='legacy',provider=null,sidecar=null,maxObservers=128,spatial=null,psychology=null,planning=null,learning=null}={}){
+export async function openSession(raw,{mode='legacy',provider=null,sidecar=null,maxObservers=128,spatial=null,psychology=null,planning=null,learning=null,cooperation=null}={}){
  ok(modes.has(mode)&& (provider===null||typeof provider==='function')&&nat(maxObservers)&&maxObservers>=1&&maxObservers<=MAX,'OPTIONS');
  let world=await B.restore(raw),memory=decode(raw,world,sidecar,mode),alive=living(world),population=buildPopulation(world),last=new Map();
  ok(spatial===null||mode==='sensed'&&provider===null,'SPATIAL_OPTIONS');
@@ -68,10 +70,12 @@ export async function openSession(raw,{mode='legacy',provider=null,sidecar=null,
  let plans=planning===null?null:planning.initialize===true?initializePlans(world,planning):restorePlans(raw,world,planning.save);
  ok(learning===null||plans!==null&&psyche!==null,'LEARNING_REQUIRES_PLANNING');
  let learned=learning===null?null:learning.initialize===true?initializeLearning(world,learning):restoreLearning(raw,world,learning.save);
+ ok(cooperation===null||learned!==null&&space!==null,'COOPERATION_REQUIRES_LEARNING_SPACE');
+ let contracts=cooperation===null?null:cooperation.initialize===true?initializeContracts(world,cooperation):restoreContracts(raw,world,cooperation.save);
  const handles=new Map(),reverse=new WeakMap();let busy=false;
  const worldId=world.life.cognition.worldId;
  const available=()=>ok(!busy,'BUSY');
- function read(id){available();ok(alive.has(id),'DEAD');return last.get(id)??freeze({identity:{namespace:'P03_NATIVE',worldId,agentId:id},revision:world.revision,current:project(world,id),...(space?{currentSpace:ownPosition(space,id)}:{}),...(psyche?{psychology:mindView(psyche,id)}:{}),...(plans?{planning:planView(plans,id)}:{}),...(learned?{learning:learningView(learned,id)}:{}),decisionEvidence:null,feedback:null,social:null})}
+ function read(id){available();ok(alive.has(id),'DEAD');return last.get(id)??freeze({identity:{namespace:'P03_NATIVE',worldId,agentId:id},revision:world.revision,current:project(world,id),...(space?{currentSpace:ownPosition(space,id)}:{}),...(psyche?{psychology:mindView(psyche,id)}:{}),...(plans?{planning:planView(plans,id)}:{}),...(learned?{learning:learningView(learned,id)}:{}),...(contracts?{cooperation:contractView(contracts,id)}:{}),decisionEvidence:null,feedback:null,social:null})}
  function bind(key){available();ok(key&&Object.keys(key).length===3&&key.namespace==='P03_NATIVE'&&key.worldId===worldId&&alive.has(key.agentId)&&!handles.has(key.agentId)&&handles.size<maxObservers,'BIND');const id=key.agentId;const h=Object.freeze({read(){ok(handles.get(id)===h,'REVOKED');return read(id)}});handles.set(id,h);reverse.set(h,id);return h}
  function revoke(h){available();const id=reverse.get(h);ok(handles.get(id)===h,'REVOKED');handles.delete(id);reverse.delete(h);last.delete(id)}
  function advance(expectedRevision){
@@ -81,7 +85,7 @@ export async function openSession(raw,{mode='legacy',provider=null,sidecar=null,
    const authority=createAuthorityChannel(world,{maxObservers}),social=createSocialChannel(world,{maxObservers,limit:32});
    const caps=new Map([...handles.keys()].map(id=>[id,[authority.bind(id),social.bind(id)]]));
    const staged=new Map(),evidence=new Map(),contexts=new Map();let calls=0;
-   const next=(learned?Q:plans?G:psyche?P:W).advanceWithObservation(world,o=>{
+   const next=(contracts?J:learned?Q:plans?G:psyche?P:W).advanceWithObservation(world,o=>{
     ok(++calls===1&&o.worldId===worldId&&o.revision===world.revision,'CLOCK');
     const people=o.people.map(p=>{
      if(!alive.has(p.id))return p;
@@ -103,22 +107,22 @@ export async function openSession(raw,{mode='legacy',provider=null,sidecar=null,
      evidence.set(p.id,freeze({revision:o.revision,cellId:p.cellId,neighborId:known??null,source,modelId:frame.modelId,position:g.position,visible:g.visible,status:result.status,risk:result.risk,confidence:result.confidence,conflict:result.conflict,evidenceCount:result.evidenceCount}));
      const observed=mode==='legacy'?p:{...p,neighbor};
      if(!psyche)return observed;
-     const context=decisionContext(psyche,p.id,observed,o.revision);contexts.set(p.id,context);return {...observed,p08:context.bias,...(plans?{p09:planContext(plans,psyche,p.id,o.revision)}:{}),...(learned?{p10:learningContext(learned,psyche,p.id,observed.cellId,o.revision)}:{})};
+     const context=decisionContext(psyche,p.id,observed,o.revision);contexts.set(p.id,context);return {...observed,p08:context.bias,...(plans?{p09:planContext(plans,psyche,p.id,o.revision)}:{}),...(learned?{p10:learningContext(learned,psyche,p.id,observed.cellId,o.revision)}:{}),...(contracts?{p11:contractContext(contracts,p.id,o.revision)}:{})};
     });
     return {...o,people};
    });
-   ok(calls===1,'TRANSFORM');authority.advance(next);social.advance(next);
-   const nextAlive=living(next),nextPop=buildPopulation(next),nextCells=new Map(next.life.people.map(p=>[p.id,p.cellId])),views=new Map(),nextSpace=space?advanceSpace(space,world,next):null,nextPsyche=psyche?advanceMind(psyche,world,next,contexts):null,nextPlans=plans?advancePlans(plans,world,next):null,nextLearning=learned?advanceLearning(learned,psyche,world,next,space):null;
+   ok(calls===1,'TRANSFORM');const settled=contracts?settleContracts(contracts,world,next):null;if(settled)B.metrics(next);authority.advance(next);social.advance(next);
+   const nextAlive=living(next),nextPop=buildPopulation(next),nextCells=new Map(next.life.people.map(p=>[p.id,p.cellId])),views=new Map(),nextSpace=space?advanceSpace(space,world,next):null,nextPsyche=psyche?advanceMind(psyche,world,next,contexts):null,nextPlans=plans?advancePlans(plans,world,next):null,nextLearning=learned?advanceLearning(learned,psyche,world,next,space):null,nextContracts=contracts?advanceContracts(contracts,world,next,nextLearning,settled):null;
    for(const [id,m] of staged)if(!nextAlive.has(id)||nextCells.get(id)!==m.cellId)staged.delete(id);
-   for(const [id,[a,s]] of caps){if(!nextAlive.has(id))continue;const ar=a.read(),sr=s.read(),ev=evidence.get(id);ok(ar.revision===next.revision&&sr.revision===next.revision&&ev?.revision===world.revision,'GENERATION');views.set(id,freeze({identity:{namespace:'P03_NATIVE',worldId,agentId:id},revision:next.revision,current:ar.observation,...(nextSpace?{currentSpace:ownPosition(nextSpace,id)}:{}),...(nextPsyche?{psychology:mindView(nextPsyche,id)}:{}),...(nextPlans?{planning:planView(nextPlans,id)}:{}),...(nextLearning?{learning:learningView(nextLearning,id)}:{}),decisionEvidence:ev,feedback:ar.feedback,social:space?visibleSocial(space,id,sr):sr}))}
+   for(const [id,[a,s]] of caps){if(!nextAlive.has(id))continue;const ar=a.read(),sr=s.read(),ev=evidence.get(id);ok(ar.revision===next.revision&&sr.revision===next.revision&&ev?.revision===world.revision,'GENERATION');views.set(id,freeze({identity:{namespace:'P03_NATIVE',worldId,agentId:id},revision:next.revision,current:ar.observation,...(nextSpace?{currentSpace:ownPosition(nextSpace,id)}:{}),...(nextPsyche?{psychology:mindView(nextPsyche,id)}:{}),...(nextPlans?{planning:planView(nextPlans,id)}:{}),...(nextLearning?{learning:learningView(nextLearning,id)}:{}),...(nextContracts?{cooperation:contractView(nextContracts,id)}:{}),decisionEvidence:ev,feedback:ar.feedback,social:space?visibleSocial(space,id,sr):sr}))}
    const counts={};for(const e of evidence.values())counts[e.status]=(counts[e.status]??0)+1;
    const result=freeze({revision:next.revision,population:nextAlive.size,observed:evidence.size,counts,memories:staged.size,modelId:frame.modelId,mode});
    // Single synchronous commit after validation of world, receipts, spatial and population state.
-   world=next;memory=staged;alive=nextAlive;population=nextPop;last=views;space=nextSpace;psyche=nextPsyche;plans=nextPlans;learned=nextLearning;
+   world=next;memory=staged;alive=nextAlive;population=nextPop;last=views;space=nextSpace;psyche=nextPsyche;plans=nextPlans;learned=nextLearning;contracts=nextContracts;
    for(const [id,h] of handles)if(!alive.has(id)){handles.delete(id);reverse.delete(h)}
    return result;
   }finally{busy=false}
  }
- async function save(){available();busy=true;try{const raw=await B.save(world);return freeze({world:raw,sidecar:encode(raw,world,mode,memory),...(space?{spatial:saveSpace(raw,world,space)}:{}),...(psyche?{psychology:saveMind(raw,world,psyche)}:{}),...(plans?{planning:savePlans(raw,world,plans)}:{}),...(learned?{learning:saveLearning(raw,world,learned)}:{})})}finally{busy=false}}
+ async function save(){available();busy=true;try{const raw=await B.save(world);return freeze({world:raw,sidecar:encode(raw,world,mode,memory),...(space?{spatial:saveSpace(raw,world,space)}:{}),...(psyche?{psychology:saveMind(raw,world,psyche)}:{}),...(plans?{planning:savePlans(raw,world,plans)}:{}),...(learned?{learning:saveLearning(raw,world,learned)}:{}),...(contracts?{cooperation:saveContracts(raw,world,contracts)}:{})})}finally{busy=false}}
  return Object.freeze({bind,revoke,advance,save,population(){available();return population.summary()},person(key){available();return population.person(key)},summary(){available();return freeze({worldId,revision:world.revision,mode,memories:memory.size,activeObservers:handles.size,scope:'P03 authority; modeled sensory input; not actual native coordinates'})}});
 }
