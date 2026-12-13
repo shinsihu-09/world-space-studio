@@ -11,7 +11,7 @@ const scenario=process.argv[2]??'normal',seed=Number(process.argv[3]??37),rows=[
 const digest=s=>createHash('sha256').update(s).digest('hex');
 function run(n,method,lib){const a=performance.now(),s=lib.opening(n,scenario,seed),b=performance.now(),x=lib.advance(s,1440,method),c=performance.now(),raw=lib.save(x.state),d=performance.now();guard();return {x,raw,initialMs:b-a,advanceMs:c-b,saveMs:d-c,totalMs:d-a}}
 function record(z,lib){return {initialMs:z.initialMs,advanceMs:z.advanceMs,saveMs:z.saveMs,totalMs:z.totalMs,bytes:Buffer.byteLength(z.raw),sha256:digest(z.raw),stats:z.x.stats,summary:lib.summary(z.x.state)}}
-function detailAudit(s){const d=summary(s).detail;assert(d.identities>0&&d.calls>0&&d.plans>0&&d.expanded>0);assert.equal(d.calls,d.accepted+d.denied);assert.equal(d.calls,d.learned);assert(d.byClass['B-I']>0&&d.byClass['M-I']>0&&d.byClass['S-I']>0&&d.byClass['B-VI']>0&&d.byClass['M-VI']>0&&d.byClass['S-VI']>0);
+function detailAudit(s){const d=summary(s).detail;assert(d.identities>0&&d.calls>0&&d.plans>0&&d.expanded>0,JSON.stringify(d));assert.equal(d.calls,d.accepted+d.denied);assert.equal(d.calls,d.learned);assert(d.byClass['B-I']>0&&d.byClass['M-I']>0&&d.byClass['S-I']>0&&d.byClass['B-VI']>0&&d.byClass['M-VI']>0&&d.byClass['S-VI']>0);
  assert(s.groups.some(g=>g.detail&&g.detail.memory.length>0));assert.equal(person(s,5).cls,'B-L');assert(person(s,5).detail.calls>0);
  return d
 }
@@ -27,6 +27,7 @@ function directOracle(){const s=opening(1000,scenario,seed),g=s.groups.find(x=>x
  const native=rankH07(z.p,z.o,'adaptive').filter(x=>kinds.includes(x.kind)).sort(by)[0];assert.equal(a.nativeKind,native.kind);
  const h=s.groups.find(x=>x.cls==='B-VI'),w=project(h,s.regions,0),b=choose(h,s.regions,0);w.o.p09={revision:0,influence:true,budget:12,goal:null,blocked:{},semantic:{},trait:{industry:.5,studyPreference:.5}};
  const native2=planOptions(rankH07(w.p,w.o,'adaptive').filter(x=>kinds.includes(x.kind)),w.p,w.o).sort(by)[0];assert.equal(b.nativeKind,native2.kind);assert.deepEqual(b.trace,native2.p09);
+ const fixture={...h,hunger:0,thirst:0,fatigue:0,food:1,water:4,wallet:100};const market=s.regions.map(r=>({...r,food:1000,water:1000,cash:1000,risk:0}));const plan=choose(fixture,market,0);assert.equal(plan.trace.status,'planned');assert(plan.trace.expanded>0&&plan.quantity>=1);
  const a0=advance(s,179),a1=advance(a0.state,180),a2=advance(a1.state,720),end=advance(a2.state,1440),whole=advance(s,1440);
  assert.equal(person(a0.state,5).cls,'B-L');assert.equal(person(a1.state,5).cls,'S-VI');assert.equal(person(a2.state,5).cls,'B-L');assert(person(a2.state,5).detail.calls>0);assert.equal(save(end.state),save(whole.state));guard();return {nativeDecisionOracle:2,boundaryExact:true}}
 const oracle=directOracle();

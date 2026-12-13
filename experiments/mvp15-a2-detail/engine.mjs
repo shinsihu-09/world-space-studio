@@ -59,9 +59,10 @@ function transition(s,g,t){
  else if(g.hunger>=90)action=g.food>0?'eat':'buyFood';
  else if(g.fatigue>=180)action='rest';
  else action=g.role==='manager'||g.role==='leader'?'study':'work';
- if(action==='drink'){g.water--;g.thirst=Math.max(0,g.thirst-120);s.counts.waterConsumed=safe(s.counts.waterConsumed,k)}
- else if(action==='eat'){g.food--;g.hunger=Math.max(0,g.hunger-180);s.counts.foodConsumed=safe(s.counts.foodConsumed,k)}
- else if(action==='buyWater'||action==='buyFood'){const f=action==='buyWater'?'water':'food',price=f==='water'?1:2;accepted=g.wallet>=price&&r[f]>=k;if(accepted){g.wallet-=price;r.cash=safe(r.cash,mul(k,price));r[f]-=k;g[f]++}}
+ const qty=q?.quantity??1,amount=mul(k,qty);
+ if(action==='drink'){ok(g.water>=qty,'DRINK_BALANCE');g.water-=qty;g.thirst=Math.max(0,g.thirst-120*qty);s.counts.waterConsumed=safe(s.counts.waterConsumed,amount)}
+ else if(action==='eat'){ok(g.food>=qty,'EAT_BALANCE');g.food-=qty;g.hunger=Math.max(0,g.hunger-180*qty);s.counts.foodConsumed=safe(s.counts.foodConsumed,amount)}
+ else if(action==='buyWater'||action==='buyFood'){const f=action==='buyWater'?'water':'food',price=f==='water'?1:2*qty;accepted=g.wallet>=price&&r[f]>=amount;if(accepted){g.wallet-=price;r.cash=safe(r.cash,mul(k,price));r[f]-=amount;g[f]+=qty}}
  else if(action==='work'){accepted=r.cash>=k;if(accepted){r.cash-=k;g.wallet++;g.skill++;g.fatigue+=4}}
  else if(action==='study'){g.skill++;g.fatigue+=2}
  else if(action==='rest'||action==='shelter')g.fatigue=Math.max(0,g.fatigue-240);

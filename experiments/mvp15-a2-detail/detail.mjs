@@ -27,9 +27,9 @@ export function project(g,regions,t){
  const d=g.detail??init(g),r=regions[g.region],target=(g.region+1)%regions.length,site='R'+g.region;
  const p={id:'D12-'+g.lo,alive:true,health:1,hunger:clamp(g.hunger/90),thirst:clamp(g.thirst/60),fatigue:clamp(g.fatigue/180),skill:clamp(g.skill/100)};
  p.h07={scale:1,trait:d.trait,energy:{deficit:p.hunger*2000},water:{deficit:p.thirst*1.5},rest:{deficit:p.fatigue*480},stress:clamp((p.hunger+p.thirst+r.risk/10)/3),belief:d.belief,memory:d.memory};
- // At most one abstract unit per action is exposed to original H07 as one decision lot.
- // This is a declared observation projection; these are not actual native kgC or m3 stocks.
- const o={id:p.id,cellId:site,ageDays:7300,school:false,waterM3:Math.min(1,g.water)*.0001,foodKgC:Math.min(1,g.food)*.0002,localWaterM3:g.wallet>=1?Math.min(1,r.water)*.0001:0,localFoodKgC:g.wallet>=2?Math.min(1,r.food)*.0002:0,risk:r.risk/10,neighbor:{cellId:'R'+target,risk:regions[target].risk/10},cash:g.wallet,fee:0,foodLotPrice:2,jobOffer:{open:r.cash>=1,wage:1}};
+ // Expose actual abstract lot balances to the original rank/plan functions.
+ // The conversion is a decision input convention, not observed physical stock.
+ const o={id:p.id,cellId:site,ageDays:7300,school:false,waterM3:g.water*.0001,foodKgC:g.food*.0002,localWaterM3:g.wallet>=1?r.water*.0001:0,localFoodKgC:g.wallet>=2?r.food*.0002:0,risk:r.risk/10,neighbor:{cellId:'R'+target,risk:regions[target].risk/10},cash:g.wallet,fee:0,foodLotPrice:2,jobOffer:{open:r.cash>=1,wage:1}};
  return {d,p,o}
 }
 export function choose(g,regions,t){
@@ -48,9 +48,11 @@ export function choose(g,regions,t){
  }
  const top=options.sort((a,b)=>b.score-a.score||cmp(a.kind,b.kind))[0],tr=top.p09??null;
  assert(!precision||tr&&tr.selected===top.kind);
- assert(!['drink','seekWater'].includes(top.kind)||Math.abs(top.amount-.0001)<1e-12);
- assert(!['eat','seekFood'].includes(top.kind)||Math.abs(top.amount-.0002)<1e-12);
- return {action:toLocal(top.kind),nativeKind:top.kind,d,site:o.cellId,trace:tr,baseline,precision};
+ const water=['drink','seekWater'].includes(top.kind),food=['eat','seekFood'].includes(top.kind),unit=water?.0001:food?.0002:1;
+ const quantity=water||food?Math.round(top.amount/unit):1;
+ assert(Number.isSafeInteger(quantity)&&quantity>=1&&quantity<=(water?3:food?15:1));
+ if(water||food)assert(Math.abs(top.amount-quantity*unit)<1e-12);
+ return {action:toLocal(top.kind),nativeKind:top.kind,quantity,d,site:o.cellId,trace:tr,baseline,precision};
 }
 export function receipt(g,q,accepted,t){
  const d=q.d,k=q.nativeKind,site=q.site,reward=accepted?1:-1;
@@ -60,7 +62,7 @@ export function receipt(g,q,accepted,t){
  d.blocked=Object.fromEntries(Object.entries(d.blocked).filter(([,v])=>v>t));if(!accepted)d.blocked[key]=t+3;
  d.memory.push({kind:k,site,accepted,time:t});if(d.memory.length>12)d.memory.shift();
  d.calls++;d[accepted?'accepted':'denied']++;if(q.trace){d.plans+=Number(q.trace.status==='planned');d.changed+=Number(q.trace.status==='planned'&&q.trace.selected!==q.baseline);d.expanded+=q.trace.expanded;d.goal=q.trace.goal}
- d.last={time:t,kind:k,accepted,baseline:q.baseline,plan:q.trace?.status??null,expanded:q.trace?.expanded??0};g.detail=d
+ d.last={time:t,kind:k,quantity:q.quantity,accepted,baseline:q.baseline,plan:q.trace?.status??null,expanded:q.trace?.expanded??0};g.detail=d
 }
 export function detailSummary(s){
  const a={identities:0,calls:0,plans:0,changed:0,expanded:0,accepted:0,denied:0,learned:0,byClass:{}};
