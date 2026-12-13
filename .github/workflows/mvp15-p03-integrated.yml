@@ -1,0 +1,98 @@
+name: MVP1.5 P03 integrated SoA repair and long gate
+on:
+  push:
+    branches: [research/mvp15-p03-soa-integration-20261213]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: '49084354928'
+          name: p03-a-fixture
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: archived
+      - name: Pinned SoA and exact repaired checkpoint
+        run: |
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          timeout 120s node experiments/mvp15-p03-integrated/verify.mjs fixture
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p03-soa-fixture
+          path: p03-integrated-evidence/
+          if-no-files-found: warn
+  smoke:
+    needs: fixture
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - n: 100
+            scenario: normal
+          - n: 100
+            scenario: shortage
+          - n: 100
+            scenario: shock
+          - n: 1000
+            scenario: normal
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exact reference and persistent kernel
+        env:
+          N: ${{ matrix.n }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          node --max-old-space-size=1536 experiments/mvp15-p03-integrated/verify.mjs smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p03-soa-${{ matrix.n }}-${{ matrix.scenario }}
+          path: p03-integrated-evidence/
+          if-no-files-found: warn
+  regression:
+    needs: fixture
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          bash experiments/mvp15-p02-soa/prepare.sh
+          node --test experiments/mvp15-p02-soa/test.mjs
+          npm test
+  long:
+    needs: [fixture, smoke, regression]
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Single 1000-person 90-day validation after all prerequisites pass
+        run: |
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          node --max-old-space-size=1536 experiments/mvp15-p03-integrated/verify.mjs long
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p03-soa-1000-90day
+          path: p03-integrated-evidence/
+          if-no-files-found: warn
