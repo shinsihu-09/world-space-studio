@@ -1,0 +1,86 @@
+name: MVP1.5 P03 boundary compensation repair A
+on:
+  push:
+    branches: [research/mvp15-p03-compensated-boundary-a-20261213]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: '49076262425'
+          name: p03-diagnostic-evidence
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: archived
+      - name: Build and verify actual archived failure
+        run: |
+          node experiments/w02-renewal/build.mjs
+          node experiments/w09-recovery/build.mjs
+          node experiments/mvp15-p03/build-a.mjs
+          node --check experiments/mvp15-p03/verify-a.mjs
+          timeout 120s node experiments/mvp15-p03/verify-a.mjs fixture
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p03-a-fixture
+          path: p03-a-evidence/
+          if-no-files-found: warn
+  fresh:
+    needs: fixture
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - n: 100
+            scenario: normal
+            steps: 1440
+          - n: 100
+            scenario: shortage
+            steps: 1440
+          - n: 100
+            scenario: shock
+            steps: 4320
+          - n: 1000
+            scenario: normal
+            steps: 1440
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fresh integrated world smoke and persistence
+        env:
+          N: ${{ matrix.n }}
+          SCENARIO: ${{ matrix.scenario }}
+          STEPS: ${{ matrix.steps }}
+        run: |
+          node experiments/w02-renewal/build.mjs
+          node experiments/w09-recovery/build.mjs
+          node experiments/mvp15-p03/build-a.mjs
+          node --max-old-space-size=1536 experiments/mvp15-p03/verify-a.mjs fresh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p03-a-${{ matrix.n }}-${{ matrix.scenario }}
+          path: p03-a-evidence/
+          if-no-files-found: warn
+  regression:
+    needs: fixture
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
