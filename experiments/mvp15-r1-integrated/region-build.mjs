@@ -43,5 +43,13 @@ export function executeRegion(task){
  return {region,rows,stock:regions[region],delta:counts}
 }
 export function summary(s){`);
+once("validateSource(s);assert.deepEqual(ledger(s),s.initial);","validateSource(s);const expected={...s.initial};if(s.boundary!==undefined){ok(s.boundary&&nat(s.boundary.foodIn)&&nat(s.boundary.waterIn),'BOUNDARY');expected.food=safe(expected.food,s.boundary.foodIn);expected.water=safe(expected.water,s.boundary.waterIn)}assert.deepEqual(ledger(s),expected);");
+once("const stats={groupTransitions:0","const stats={flux:Array.from({length:REGIONS},()=>emptyFlux()),groupTransitions:0");
+once(" function execute(g,t){const old=g.region;transition(s,g,t);"," function execute(g,t){const old=g.region;transitionFlux(s,g,t,stats.flux[old]);");
+once("s.regions[x.region]=x.stock;","s.regions[x.region]=x.stock;for(const k of Object.keys(x.flux))stats.flux[x.region][k]=safe(stats.flux[x.region][k],x.flux[k]);");
+once("// Only the original transition function executes inside a worker.","function emptyFlux(){return {foodConsumed:0,waterConsumed:0,acceptedWork:0}}\nfunction transitionFlux(s,g,t,flux){const f=s.counts.foodConsumed,w=s.counts.waterConsumed,denied=g.denied;transition(s,g,t);\n flux.foodConsumed=safe(flux.foodConsumed,s.counts.foodConsumed-f);flux.waterConsumed=safe(flux.waterConsumed,s.counts.waterConsumed-w);\n if(g.lastKind==='work'&&g.denied===denied)flux.acceptedWork=safe(flux.acceptedWork,size(g))}\n // Only the original transition function executes inside a worker.");
+once("const prior=regions.map(r=>json(r));","const prior=regions.map(r=>json(r)),flux=emptyFlux();");
+once("transition(s,rows[i],time)","transitionFlux(s,rows[i],time,flux)");
+once("return {region,rows,stock:regions[region],delta:counts}","return {region,rows,stock:regions[region],delta:counts,flux}");
 fs.writeFileSync(root+'region-engine.generated.mjs',s,{flag:'wx'});
 console.log('R1_REGION_BUILD_PASS');
