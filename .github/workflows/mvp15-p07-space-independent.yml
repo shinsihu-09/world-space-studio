@@ -1,0 +1,32 @@
+name: Independent P07 spatial acceptance
+on:
+  push:
+    branches: [research/mvp15-p07-space-independent-20261214]
+    paths: ['experiments/mvp15-independent-validation/p07-space-oracle.mjs','.github/workflows/mvp15-p07-space-independent.yml']
+permissions:
+  contents: read
+jobs:
+  independent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Independent spatial and receipt oracle
+        run: |
+          set -euo pipefail
+          mkdir -p p07-evidence p07-independent-evidence
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          node experiments/mvp15-p07-parallel/build-causal.mjs
+          node experiments/mvp15-p07-parallel/build-belief.mjs
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-independent-validation/p07-space-oracle.mjs | tee p07-independent-evidence/runtime.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p07-independent-space
+          path: |
+            p07-independent-evidence/
+            experiments/mvp15-independent-validation/p07-space-oracle.mjs
+            .github/workflows/mvp15-p07-space-independent.yml
