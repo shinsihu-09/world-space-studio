@@ -1,8 +1,8 @@
 name: P05 P07 independent gate audit
 on:
   push:
-    branches: [research/mvp15-gate-audit-20261214]
-    paths: ['experiments/mvp15-gate-audit/**','.github/workflows/mvp15-gate-audit.yml']
+    branches: [research/mvp15-gate-fix-20261214]
+    paths: ['experiments/mvp15-gate-audit/**','experiments/mvp15-p07-session/**','.github/workflows/mvp15-gate-audit.yml']
 permissions:
   contents: read
   actions: read

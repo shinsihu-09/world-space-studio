@@ -59,7 +59,7 @@ export async function openSession(raw,{mode='legacy',provider=null,sidecar=null,
  const available=()=>ok(!busy,'BUSY');
  function read(id){available();ok(alive.has(id),'DEAD');return last.get(id)??freeze({identity:{namespace:'P03_NATIVE',worldId,agentId:id},revision:world.revision,current:project(world,id),decisionEvidence:null,feedback:null,social:null})}
  function bind(key){available();ok(key&&Object.keys(key).length===3&&key.namespace==='P03_NATIVE'&&key.worldId===worldId&&alive.has(key.agentId)&&!handles.has(key.agentId)&&handles.size<maxObservers,'BIND');const id=key.agentId;const h=Object.freeze({read(){ok(handles.get(id)===h,'REVOKED');return read(id)}});handles.set(id,h);reverse.set(h,id);return h}
- function revoke(h){available();const id=reverse.get(h);ok(handles.get(id)===h,'REVOKED');handles.delete(id);reverse.delete(h)}
+ function revoke(h){available();const id=reverse.get(h);ok(handles.get(id)===h,'REVOKED');handles.delete(id);reverse.delete(h);last.delete(id)}
  function advance(expectedRevision){
   available();ok(expectedRevision===world.revision,'STALE');busy=true;
   try{
