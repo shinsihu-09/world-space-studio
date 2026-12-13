@@ -33,15 +33,15 @@ export function dag(jobs,revision){
  return order;
 }
 export class Pool{
- constructor(n){
+ constructor(n,{worker='./worker.mjs',hash=digest,timeout=30000}={}){
   requireOK([1,2,4].includes(n)&&n<availableParallelism(),'CPU');
-  this.n=n;this.slots=[];this.cost=new Map();this.stats={startup:0,active:0,queue:0,ipc:0,copy:0,verify:0,wall:0,jobs:0,failures:0,assign:Array(n).fill(0)};
+  this.n=n;this.worker=worker;this.hash=hash;this.timeout=timeout;this.slots=[];this.cost=new Map();this.stats={startup:0,active:0,queue:0,ipc:0,copy:0,verify:0,wall:0,jobs:0,failures:0,assign:Array(n).fill(0)};
  }
  async open(){
   if(this.slots.length)return;
   guard();const t=now();
   await Promise.all(Array.from({length:this.n},(_,i)=>new Promise((resolve,reject)=>{
-   const w=new Worker(new URL('./worker.mjs',import.meta.url),{resourceLimits:{maxOldGenerationSizeMb:256}});
+   const w=new Worker(new URL(this.worker,import.meta.url),{resourceLimits:{maxOldGenerationSizeMb:256}});
    const s={w,dead:false,i};this.slots.push(s);
    const die=e=>{s.dead=true;s.fail?.(e);reject(e)};
    w.on('error',die);w.on('exit',()=>die(Error('EXIT')));
@@ -53,7 +53,7 @@ export class Pool{
   const t=now(),m=this.stats;
   return new Promise((resolve,reject)=>{
    let reply;
-   const timer=setTimeout(()=>fail(Error('TIMEOUT')),fault==='missing'?500:30000);
+   const timer=setTimeout(()=>fail(Error('TIMEOUT')),fault==='missing'?500:this.timeout);
    const abort=()=>fail(Error('CANCEL'));
    function clear(){clearTimeout(timer);signal?.removeEventListener('abort',abort);s.fail=s.on=null}
    function fail(e){clear();reject(e)}
@@ -67,16 +67,18 @@ export class Pool{
      }
      requireOK(!reply,'DUPLICATE');
      requireOK(['id','token','version','revision'].every(k=>r[k]===j[k]),'STALE_OWNER');
-     const a=now();requireOK(r.result&&r.hash===digest(r.result),'INVALID');
+     const a=now();requireOK(r.result&&r.hash===this.hash(r.result),'INVALID');
      if(j.kind==='region'){requireOK(r.result.ticks===input.cell.ticks+60000000n,'CLOCK');observeWorld(r.result)}
      m.verify+=now()-a;reply=r;
     }catch(e){fail(e)}
    };
-   try{guard(signal);requireOK(!s.dead,'EXIT');s.w.postMessage({job:j,input,fault});m.copy+=now()-t}catch(e){fail(e)}
+   try{guard(signal);requireOK(!s.dead,'EXIT');s.w.postMessage({job:j,input,fault},input.transfer??[]);m.copy+=now()-t}catch(e){fail(e)}
   });
  }
  async batch(rows,rev,kind,{signal,fault,at=0}={}){
   requireOK(!this.busy,'BUSY');if(!rows.length)return [];
+  const affine=rows.some(r=>r.slot!==undefined);
+  requireOK(!affine||(rows.length===this.n&&rows.every((r,i)=>r.slot===i)),'AFFINITY');
   const jobs=rows.map(r=>job(r.id,rev,kind,this.cost.get(r.id)??r.cost??1));
   const layers=dag([...jobs,job('commit',rev,'join',0,jobs.map(j=>j.id))],rev);
   const results=new Map(),start=now();this.busy=true;
@@ -86,7 +88,9 @@ export class Pool{
     const q=ready.filter(j=>j.eligible),queued=now();
     await Promise.all(this.slots.slice(0,q.length).map(async s=>{
      while(q.length){
-      const j=q.shift(),i=jobs.indexOf(j);this.stats.queue+=now()-queued;
+      const index=affine?q.findIndex(j=>rows[jobs.indexOf(j)].slot===s.i):0;
+      if(index<0)return;
+      const [j]=q.splice(index,1),i=jobs.indexOf(j);this.stats.queue+=now()-queued;
       results.set(j.id,await this.call(s,j,rows[i],i===at?fault:null,signal));
      }
     }));
