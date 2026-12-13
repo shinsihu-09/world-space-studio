@@ -1,0 +1,30 @@
+name: P05 independent smoke and crash recovery
+on:
+  push:
+    branches: [research/mvp15-p05-population-contract-parallel-20261213]
+    paths: ['experiments/mvp15-p05-parallel/**', '.github/workflows/mvp15-p05-parallel-b006.yml']
+permissions:
+  contents: read
+concurrency:
+  group: p05-b006-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  independent-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: experiments/mvp15-p05-parallel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Existing and new smoke tests (no performance benchmark)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for script in verify.mjs authority.test.mjs partition.test.mjs dynamic.test.mjs social.test.mjs diagnostic-api.test.mjs guarded-store.test.mjs; do
+            timeout --kill-after=5s 120s node --max-old-space-size=1024 "$script"
+          done
+          python -m py_compile p03-audit.py p03-audit.test.py
