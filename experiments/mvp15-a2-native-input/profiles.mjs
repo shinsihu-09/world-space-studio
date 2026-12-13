@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import * as B from '../w09-recovery/generated/world-p03.mjs';
 import {project} from '../mvp15-p07-parallel/observation.mjs';
+import {buildPopulation,nativeKey} from '../mvp15-p05-native-integration/population-index.mjs';
 const json=JSON.stringify,hash=x=>createHash('sha256').update(x).digest('hex');
 const nat=x=>Number.isSafeInteger(x)&&x>=0,ratio=x=>Number.isFinite(x)&&x>=0&&x<=1;
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
@@ -12,9 +13,11 @@ export async function sourceBundle(initial,later){
  const a=await B.restore(initial.world),b=await B.restore(later.world);
  assert(a.revision===0&&b.revision>0&&a.life.cognition.worldId===b.life.cognition.worldId);
  const minds=new Map(a.life.cognition.people.map(m=>[m.id,m])),sites=new Map(a.life.sites.map(s=>[s.id,s]));
+ const index=buildPopulation(a);
  const profiles=a.life.people.filter(p=>minds.get(p.id).alive).map(p=>{
   const m=minds.get(p.id),q=project(a,p.id),facts=Object.fromEntries(q.facts.map(f=>[f.key,f.value]));
-  for(const k of ['health','hunger','thirst','fatigue','skill'])assert.equal(facts[k],m[k]);
+  for(const k of ['health','hunger','thirst','fatigue'])assert.equal(facts[k],m[k]);
+  const row=index.person(nativeKey(a.life.cognition.worldId,'person',p.id));assert.deepEqual(row.person,p);assert.deepEqual(row.cognition,m);assert(ratio(m.skill));
   assert.equal(facts.risk,sites.get(p.cellId).risk);assert.equal(facts.waterM3,p.waterM3);assert.equal(facts.foodKgC,p.foodKgC);
   return {id:p.id,ageDays:p.ageDays,educationMinutes:p.educationMinutes,health:m.health,skill:m.skill,school:sites.get(p.cellId).school,region:p.cellId};
  }).sort((a,b)=>cmp(a.id,b.id));
@@ -34,10 +37,11 @@ export function admit(bundle){
 function pick(seed,i,rows){const n=(Math.imul((i+1)^seed,2654435761)>>>0)%rows.length;return rows[n]}
 export function seedProfiles(s,bundle,feed=true){
  const d=admit(bundle),minor=d.profiles.filter(p=>p.ageDays<6570),adult=d.profiles.filter(p=>p.ageDays>=6570);
- assert(minor.length>0&&adult.length>0);const share=minor.length/d.profiles.length,groups=[];
+ assert(minor.length>0&&adult.length>0);const share=minor.length/d.profiles.length,groups=[];let singles=0;
  function put(g,lo,hi,p){groups.push({...g,lo,hi,profile:{...p},skill:Math.round(p.skill*100),studyEvents:0})}
  for(const g of s.groups){const k=g.hi-g.lo;
   if(g.cls.endsWith('-L')&&k>1){const m=Math.floor(k*share);if(k-m)put(g,g.lo,g.hi-m,pick(s.seed,g.lo,adult));if(m)put(g,g.hi-m,g.hi,pick(s.seed,g.hi-m,minor))}
+  else if(!g.cls.endsWith('-L')){const j=singles++;const pool=Math.floor((j+1)*share)>Math.floor(j*share)?minor:adult;put(g,g.lo,g.hi,pick(s.seed,g.lo,pool))}
   else put(g,g.lo,g.hi,pick(s.seed,g.lo,d.profiles))
  }
  s.groups=groups;s.nativeSource={worldId:d.worldId,bundleSha:bundle.sha,initialSha:d.initialSha,finalSha:d.finalSha,sourcePopulation:d.profiles.length,sourceMinor:minor.length,finalRevision:d.finalRevision,feed};
