@@ -1,0 +1,28 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>세계 제작실 · P02 계산 진단</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f4;color:#192d3b;font:15px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#122b3b;color:white;padding:18px 5%;display:flex;align-items:center;justify-content:space-between;gap:12px}header span{font-size:13px;color:#a7e5da}
+main{width:min(1180px,94%);margin:30px auto}h1{font-size:25px;margin:0 0 4px}h2{font-size:15px;margin:0 0 15px}p{margin:0;color:#506572}
+.grid{display:grid;grid-template-columns:155px minmax(0,1fr) 252px;gap:14px;margin:22px 0}
+section,aside,nav{background:white;border:1px solid #d9e3e7;padding:20px;border-radius:12px;min-width:0}
+button{font:inherit;font-weight:600;width:100%;padding:10px 3px;background:white;color:#154258;border:1px solid #b5c8ce;border-radius:7px;cursor:pointer;min-height:46px;margin-bottom:9px}
+button:first-of-type{background:#09655d;color:white;border-color:#09655d}button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:3px solid #cc8500}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tile{padding:20px;background:#e4f4f0;border-radius:8px}.tile+div{background:#e6eff9}
+.tile strong{display:block;font-size:22px;margin-bottom:10px}.tile b{display:block;font-size:20px;margin:6px 0 10px}small{color:#506572}dl{margin:0}dt{color:#546874;font-size:13px}dd{margin:0 0 11px;font-size:18px;font-weight:650}
+#stream{display:flex;align-items:flex-end;gap:3px;height:84px;background:repeating-linear-gradient(#f0f4f7,#f0f4f7 1px,transparent 1px,transparent 21px);border-bottom:1px solid #bacad1}
+i{flex:1;background:#118479;max-width:16px}footer{font-size:13px;color:#526470}#status{display:block;margin-top:12px;color:#006359;font-weight:600;overflow-wrap:anywhere}#status.error{color:#a53014}
+@media(max-width:960px){.grid{grid-template-columns:1fr}nav{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}nav h2{display:none}nav button{margin:0}dl{display:grid;grid-template-columns:1fr 1fr;align-items:baseline}dd{text-align:right}}
+@media(max-width:560px){body{font-size:14px}main{margin:16px auto}section,aside,nav{padding:13px}.tile{padding:12px}.tile b{font-size:17px}h1{font-size:21px}header{padding:14px 4%}.grid{margin:14px 0;gap:10px}dd{font-size:16px}}
+</style>
+<header><b>세계 제작실</b><span>MVP 1.5　/　P02 연구판</span></header>
+<main><h1>계산 커널 진단</h1><p>합성 마을 · 초기 100명 · 정상 조건 · 시드 1</p>
+<output id="status" role="status">입장 검증 중</output>
+<div class="grid">
+<nav><h2>실행 도구</h2><button id="run" disabled>실행</button><button id="stop" disabled>정지</button><button id="save" disabled>저장</button><button id="load" disabled>복원</button></nav>
+<section><h2>지역별 창고 재고　·　<span id="revision">0</span>틱</h2><div class="tiles" id="cells"></div>
+<h2 style="margin-top:26px">최근 계산 시간　<span id="time"></span></h2><div id="stream"></div><small id="scale"></small></section>
+<aside><h2>상태 및 장부</h2><dl id="metrics"></dl></aside></div>
+<footer>W09 합성 모형 · 1틱은 모형 시간 60초입니다. 변경값은 직전 실행 구간의 시작과 끝을 비교합니다. 저장본은 이 브라우저의 별도 P02 슬롯에 보관됩니다.</footer>
+</main>
+<script type="module" src="./panel.mjs"></script></html>
