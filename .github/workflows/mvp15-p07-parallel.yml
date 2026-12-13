@@ -1,0 +1,32 @@
+name: P07 isolated observation candidate
+on:
+  push:
+    branches: [research/mvp15-p07-observation-parallel-20261213]
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Unit tests and pinned real P03 smoke
+        run: |
+          mkdir -p p07-evidence
+          set -o pipefail
+          timeout 120s node --test experiments/mvp15-p07-parallel/observation.test.mjs | tee p07-evidence/unit.log
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-p07-parallel/integration.mjs | tee p07-evidence/integration.log
+      - name: Browser
+        run: |
+          pip install playwright
+          python -m playwright install chromium
+          python experiments/mvp15-p07-parallel/browser.py | tee p07-evidence/browser.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p07-candidate-evidence
+          path: p07-evidence/
