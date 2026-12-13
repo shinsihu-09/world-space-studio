@@ -1,0 +1,120 @@
+name: Native single-world partitioned projections
+on:
+  push:
+    branches: [research/mvp15-intra-world-20261214]
+    paths: ['experiments/mvp15-intra-world/**','.github/workflows/mvp15-intra-world.yml']
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Native checkpoint and packets
+        run: |
+          set -euo pipefail
+          mkdir -p p07-evidence
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          node experiments/mvp15-p07-parallel/build-causal.mjs
+          node experiments/mvp15-p07-parallel/build-belief.mjs
+          node experiments/mvp15-p08/build.mjs
+          node experiments/mvp15-p09/build.mjs
+          node experiments/mvp15-p10/build.mjs
+          node experiments/mvp15-p11/build.mjs
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-intra-world/prepare.mjs
+          for s in 0 1 2; do
+            for c in normal-1000 shortage-100; do
+              mkdir -p "slot-$s/$c"
+              cp "intra-input/$c/manifest.json" "intra-input/$c/slot-$s.json" "slot-$s/$c/"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: full-checkpoints
+          path: intra-input/
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packet-0
+          path: slot-0/
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packet-1
+          path: slot-1/
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packet-2
+          path: slot-2/
+          retention-days: 7
+  work:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        slot: [0,1,2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: packet-${{ matrix.slot }}
+          path: intra-input
+      - name: Project assigned native agents
+        run: timeout 120s node --max-old-space-size=1024 experiments/mvp15-intra-world/worker.mjs ${{ matrix.slot }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: output-${{ matrix.slot }}
+          path: intra-output/
+          retention-days: 7
+  audit:
+    needs: work
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: full-checkpoints
+          path: intra-input
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: output-*
+          path: intra-output
+          merge-multiple: true
+      - name: Native authority comparison
+        run: |
+          set -euo pipefail
+          mkdir -p p07-evidence
+          for n in w02-renewal w09-recovery mvp2-c01 mvp15-c02 mvp15-p02 mvp15-p02-soa mvp15-p03-integrated; do node experiments/$n/build.mjs; done
+          node experiments/mvp15-p07-parallel/build-causal.mjs
+          node experiments/mvp15-p07-parallel/build-belief.mjs
+          node experiments/mvp15-p08/build.mjs
+          node experiments/mvp15-p09/build.mjs
+          node experiments/mvp15-p10/build.mjs
+          node experiments/mvp15-p11/build.mjs
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-intra-world/audit.mjs
+      - name: Browser
+        run: |
+          pip install playwright
+          python -m playwright install chromium
+          python experiments/mvp15-intra-world/browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: intra-world-audit
+          path: intra-audit/
+          retention-days: 7
