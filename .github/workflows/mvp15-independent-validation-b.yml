@@ -1,0 +1,38 @@
+name: D05 independent B006 oracle
+on:
+  push:
+    branches: [research/mvp15-independent-validation-20261213]
+    paths: ['.github/workflows/mvp15-independent-validation-b.yml','experiments/mvp15-independent-validation/b-oracle.mjs']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 58da0ef47f7764601047cf5c4b14d54504d376e5
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run bounded independent oracle
+        run: |
+          set -euo pipefail
+          mkdir -p d05-evidence
+          timeout 120s node --max-old-space-size=1024 experiments/mvp15-independent-validation/b-oracle.mjs | tee d05-evidence/oracle.log
+          git -C candidate diff --exit-code
+          git rev-parse HEAD > d05-evidence/d-head.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d05-b006-audit
+          path: |
+            d05-evidence/
+            experiments/mvp15-independent-validation/b-oracle.mjs
+            .github/workflows/mvp15-independent-validation-b.yml
