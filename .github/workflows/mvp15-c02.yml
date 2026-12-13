@@ -1,0 +1,81 @@
+name: MVP1.5 C02 owned cognition and exact optimization
+on:
+  push:
+    branches: [research/mvp15-c02-owned-cognition-20261213]
+permissions:
+  contents: read
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - n: 100
+            scenario: normal
+          - n: 100
+            scenario: shortage
+          - n: 100
+            scenario: shock
+          - n: 1000
+            scenario: normal
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Pinned baseline and isolated candidate
+        run: |
+          node experiments/w02-renewal/build.mjs
+          node experiments/w09-recovery/build.mjs
+          node experiments/mvp2-c01/build.mjs
+          node experiments/mvp15-c02/build.mjs
+          node --check experiments/mvp15-c02/benchmark.mjs
+      - name: Unprofiled timings, exact states and CPU profiles
+        env:
+          N: ${{ matrix.n }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: node experiments/mvp15-c02/benchmark.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c02-${{ matrix.n }}-${{ matrix.scenario }}
+          path: c02-evidence/
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+  aggregate:
+    needs: [measure, regression]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: c02-*
+          path: evidence
+      - name: Compare evidence without cross-run timing assumptions
+        run: |
+          mkdir -p summary
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(p.read_text()) for p in Path('evidence').glob('*/summary.json')]
+          expected={(100,'normal'),(100,'shortage'),(100,'shock'),(1000,'normal')}
+          actual={(r['n'],r['scenario']) for r in rows}
+          out={'missing':sorted(expected-actual),'results':rows,'acceptance':'discovery only; exact state and failure behavior required; speed adoption requires evidence and long-run verification'}
+          Path('summary/results.json').write_text(json.dumps(out,indent=2))
+          print(json.dumps({'missing':out['missing'],'timings':[{k:r[k] for k in ('n','scenario','baselineMs','candidateMs','speedup','wallReduction','exactTicks','exactBlockTicks','startPopulation')} for r in rows]}))
+          assert expected==actual
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c02-aggregate
+          path: summary/
