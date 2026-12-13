@@ -42,6 +42,11 @@ try{
     await page.click('#run');
     await revision(12);
     const reference=await save('ws.p04.soa.private.1');
+    await launchPanel('resident&auto&once');
+    await page.click('#run');
+    await revision(12);
+    assert.match(await page.locator('#route').textContent(),/자동 선택.*순차/);
+    assert.equal(await save(key),reference);
     await launchPanel('resident&once');
     await page.click('#run');
     await revision(12);
@@ -57,7 +62,7 @@ try{
     await launchPanel('resident');
     await save(key);
     const original=await page.evaluate(name=>localStorage.getItem(name),key);
-    const stop=await page.evaluate(()=>new Promise(resolve=>{
+    const measureStop=()=>page.evaluate(()=>new Promise(resolve=>{
       document.addEventListener('p04-start',()=>{
         const t=performance.now();
         requestAnimationFrame(()=>requestAnimationFrame(()=>{
@@ -69,8 +74,21 @@ try{
       },{once:true});
       document.querySelector('#run').click();
     }));
+    const stop=await measureStop();
     await revision(0);
     assert.equal(await save(key),original);
+    await launchPanel('serial');
+    const serialStop=await measureStop();
+    const serialStopRevision=Number(await page.locator('#revision').textContent());
+    assert(Number.isSafeInteger(serialStopRevision)&&serialStopRevision%12===0);
+    const serialStopped=await save('ws.p04.soa.private.1');
+    assert(await page.evaluate(async({raw,revision})=>{
+      const B=await import('../w09-recovery/generated/world-p03.mjs');
+      const {restore}=await import('../mvp15-p02-soa/out-p03/kernel.mjs');
+      const baseline=await restore(await B.save(B.createVillage(100)));
+      for(let i=0;i<revision;i+=12)baseline.run(12);
+      return raw===await baseline.save();
+    },{raw:serialStopped,revision:serialStopRevision}));
     await launchPanel('resident&once&r04-fault');
     await page.click('#run');
     await revision(12);
@@ -78,7 +96,7 @@ try{
     assert.equal(await save(key),reference);
     await page.screenshot({path:output+'/fallback-'+width+'.png',fullPage:true});
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({width,height,chromium:browser.version(),stop,
+    console.log(JSON.stringify({width,height,chromium:browser.version(),stop,serialStop,serialStopRevision,
       exact:true,restore:true,fallback:true,noOverflow:true,pageErrors:errors}));
     await context.close();
   }

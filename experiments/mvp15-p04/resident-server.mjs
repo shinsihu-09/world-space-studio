@@ -1,7 +1,7 @@
 import {createServer} from 'node:http';
 import {createReadStream,statSync} from 'node:fs';
 import {extname,resolve,sep} from 'node:path';
-import {residentSession} from './resident.mjs';
+import {openResidentRoute} from './resident.mjs';
 import {residentRoute} from './resident-route.mjs';
 
 const root=resolve(import.meta.dirname,'../..'), port=Number(process.env.R04_PANEL_PORT??0);
@@ -47,7 +47,7 @@ const server=createServer(async(req,res)=>{
       const request=await body(req);
       if(request.raw){
         await k?.close();
-        k=await residentSession(request.raw,2);
+        k=await openResidentRoute(request.raw,'100-normal',12,[],request.auto?0:2);
       }
       if(!k)throw Error('체크포인트 누락');
       const t=performance.now();

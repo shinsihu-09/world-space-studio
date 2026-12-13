@@ -16,7 +16,7 @@ export function cpuBudget() {
 export function residentRoute(caseName,count,calibration=[],{ready=0,waitMs=0}={}) {
   const cpu=cpuBudget(),ram=Math.min(freemem()*.7,cap-process.memoryUsage.rss());
   const options=calibration.filter(row=>row.case===caseName&&row.node===process.version&&
-    row.host===hostname()&&row.cpu===cpu.logical&&row.quota===(cpu.quota??null)).map(row=>{
+    row.host===hostname()&&row.cpu===cpu.logical&&row.quota===(cpu.quota===Infinity?'max':cpu.quota)).map(row=>{
     const serial=count/240*row.serialMedian;
     const estimate=count/240*row.candidateMedian+(ready===row.n?0:row.startup)+waitMs;
     const eligible=row.wins>=2&&row.wallGain>=.05&&row.p95Growth<=.10&&

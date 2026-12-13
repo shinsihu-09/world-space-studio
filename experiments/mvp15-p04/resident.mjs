@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {Pool,guard} from './pool.mjs';
-import {cpuBudget} from './resident-route.mjs';
+import {cpuBudget,residentRoute} from './resident-route.mjs';
 import {restore as candidate} from './out-resident/kernel.mjs';
 import {restore as reference} from '../mvp15-p02-soa/out-p03/kernel.mjs';
 import {digest,maxPeople,project,readOptions,requireResident,width} from './resident-wire.mjs';
@@ -138,5 +138,33 @@ export async function residentSession(raw,workers) {
         committedEpoch,...stats,pool:structuredClone(pool.stats)};
     },
     async close(){requireResident(!busy,'BUSY');await pool.close();invalidate();}
+  });
+}
+
+// Only the explicitly forced test path can use an unaccepted candidate.
+// The normal runner opens the path selected from matching measurement evidence.
+export async function openResidentRoute(raw,caseName,count,calibration=[],forcedWorkers=0){
+  const decision=residentRoute(caseName,count,calibration);
+  const selected=forcedWorkers||decision.workers;
+  if(selected)return residentSession(raw,selected);
+  let kernel=await reference(raw),busy=false,revision=kernel.summary().revision;
+  return Object.freeze({
+    async run(ticks,{signal}={}){
+      requireResident(!busy,'BUSY');
+      busy=true;
+      try{
+        guard(signal);
+        const next=await reference(await kernel.save());
+        next.run(ticks);
+        guard(signal);
+        kernel=next;
+        revision=next.summary().revision;
+      }finally{busy=false;}
+    },
+    save(){requireResident(!busy,'BUSY');return kernel.save();},
+    summary(){requireResident(!busy,'BUSY');return kernel.summary();},
+    diagnostics(){return {route:'serial',reason:'PAIRED_GATE',decision,queue:0,active:0,
+      workerStatus:[],committedEpoch:revision?revision-1:null};},
+    async close(){}
   });
 }

@@ -22,7 +22,7 @@
 
 숫자는 FP64로 유지한다. 일부 선택적 관측에서 +Infinity는 누락, -Infinity는 null이다. 원본 유한 값은 예약값과 충돌할 수 없다. 현재 P03은 개별 시장 호가 배열을 생성하지 않으므로 그 배열이 있는 입력은 원본 순차 경로로 복구할 범위다. 학교와 일자리 플래그는 유효한 원본 불리언을 사용한다. A/B 외 장소는 후보에서 거부한다. 새 사람은 슬롯을 추가한다. 새 세션, 행 제거·재정렬, 세대 불연속, 오류 시 전체 초기화가 일어난다. 사망행에서는 생존 표지만으로 결정을 제외한다. 시장과 생활 루프의 정렬은 원본이 담당하고, ID는 워커에서 수치화하거나 변경하지 않는다.
 
-작업 선후 관계와 FIFO 완료 표기는 기존 P04 DAG·워커 풀을 사용한다. 각 shard는 replica를 소유한 워커에 고정한다. 따라서 replica를 무단 이동시키는 작업 훔치기를 사용하지 않는다. 성능 게이트에서 승인받은 동일 호스트측 보정 자료가 없으면 자동 경로 결정은 순차다. 루프백 브라우저 진단의 `?resident`는 격리된 후보를 시험하기 위한 명시적 선택이다.
+작업 선후 관계와 FIFO 완료 표기는 기존 P04 DAG·워커 풀을 사용한다. 각 shard는 replica를 소유한 워커에 고정한다. 따라서 replica를 무단 이동시키는 작업 훔치기를 사용하지 않는다. 성능 게이트에서 승인받은 동일 호스트측 보정 자료가 없으면 자동 경로 결정은 순차다. 루프백 브라우저 진단의 `?resident`는 격리된 후보를 시험하기 위한 명시적 선택이다. `?resident&auto`는 수락 자료가 없을 때 실제 P03 순차 경로로 계산한다.
 
 ## 재현
 
@@ -31,6 +31,7 @@
 ```bash
 bash experiments/mvp15-p04/build.sh
 node --max-old-space-size=1280 experiments/mvp15-p04/prepare.mjs /path/to/unpacked-P03-evidence
+node --test experiments/mvp15-p04/resident-wire.test.mjs
 node --max-old-space-size=1280 experiments/mvp15-p04/resident-faults.mjs
 node --max-old-space-size=1280 experiments/mvp15-p04/resident-exact.mjs 1
 node --max-old-space-size=1280 experiments/mvp15-p04/resident-exact.mjs 2
