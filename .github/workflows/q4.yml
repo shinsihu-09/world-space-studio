@@ -1,0 +1,43 @@
+name: Q4 paired
+on:
+  push:
+    branches: [integration/mvp15-r1]
+    paths: ['.github/workflows/q4.yml']
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          set -eu
+          R=experiments/mvp15-r1-integrated
+          mkdir results
+          export UV_THREADPOOL_SIZE=1
+          C=$(python -c 'import os;print(",".join(map(str,sorted(os.sched_getaffinity(0))[:4])))')
+          taskset -c "$C" bash $R/layers-build.sh
+          node $R/v2-build.mjs
+          node $R/v3-build.mjs
+          time node $R/q-build.mjs
+          for p in approved legacy; do
+            for s in normal shortage; do
+              for i in 1 2 3; do
+                M="fourth third second individual"
+                if [ "$i" = 2 ]; then M="individual second third fourth"; fi
+                for m in $M; do
+                  taskset -c "$C" timeout 180 node --v8-pool-size=1 --max-old-space-size=1024 $R/q-trial.generated.mjs $s $p $m $i
+                done
+              done
+              python -c "import json,glob; a=[json.load(open(f)) for f in glob.glob('results/$s-$p-*.json')];assert len(a)==12 and all(len({x[k] for x in a})==1 for k in ['initial','final','next','host'])"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: q4
+          path: results/*.json
